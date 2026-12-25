@@ -15,33 +15,19 @@ Cancel, the application closes and changes nothing.
 
 1. **Connect your VPN** if the domains are internal. The application never touches the VPN.
 2. **New Profile** (Ctrl+N): enter a name.
-3. **Configuration**: paste domains, one per line, or import `.xlsx`, `.csv` or `.txt`. Add the WAF
-   subnets, one per line, if you want to compare with them, and choose the [DNS resolver](#dns-resolver). Changes save automatically.
+3. **Configuration**: paste domains, one per line, or import `.xlsx`, `.csv` or `.txt`, and
+   choose the [DNS resolver](#dns-resolver). Changes save automatically.
 4. **Run NSLookup** (F5). Results appear as they arrive. Pause lets active lookups finish; Cancel
    stops them and keeps every completed result.
-5. Click a result for details and raw output. Use **Export** for reports.
+5. **Results** opens with the DNS results. Click a row for details and raw output.
+6. Open an [analysis](#analysis) tab, enter your rules and apply them. This sends no DNS query.
+7. Use **Export** for reports.
 
 ### Domains
 
 - Spaces around a domain, upper case and a final dot are normalised. The original text is kept.
 - Invalid lines are marked red and duplicates amber. Neither is removed without you asking.
 - Only fully qualified names are accepted. URLs, ports and IP addresses are reported as invalid.
-
-### Subnets
-
-```text
-10.0.14.0/24  Primary site
-10.0.18.0/24
-192.0.2.7
-2001:db8:14::/48
-```
-
-`10.0.14.5/24` is refused with a suggestion, because it is unclear whether the host or the network
-is meant. When ranges overlap, the most specific one is shown.
-
-Subnets are optional. Leave the field empty to look up DNS only: the WAF status is then "Not
-Evaluated", and the results count resolved, unresolved and failed lookups. Lines that start with `#` are
-comments.
 
 ### DNS resolver
 
@@ -65,28 +51,6 @@ comments.
 internet, the application lists the servers and asks you to confirm. This includes custom servers with a
 public address. Public servers usually do not know internal names, so NXDOMAIN is normal there.
 
-### Compare resolvers
-
-The results have two views. **Lookups** has one row per domain and server. **Comparison** has one row per
-domain with the answer of every server, and names what differs: WAF status, DNS status, IPs, internal
-against public addresses, CNAME or subnet. Filter it to the domains with differences. Click a row for
-the details and raw output of each server.
-
-A difference is not always a fault. Large services give different addresses to different DNS servers.
-A server without a usable answer, such as a timeout, is not compared.
-
-### Status
-
-| Status | Meaning |
-|---|---|
-| Matched | Every resolved address is in a configured subnet |
-| Not Matched | No resolved address is |
-| Mixed | Some are and some are not |
-| Unresolved | The DNS server answered, but there is no address (NXDOMAIN, no records) |
-| Error | No usable answer: timeout, SERVFAIL, REFUSED, network error or unknown output |
-| Not Evaluated | The inspection had no WAF subnets. DNS Status shows what the lookup returned |
-| Cancelled | The lookup did not run |
-
 ### Lookup settings
 
 | Setting | Default | Range | Note |
@@ -98,20 +62,104 @@ A server without a usable answer, such as a timeout, is not compared.
 | Retry delay | 1000 ms | 0 to 10000 | Added before a retry |
 
 **Retry Failed** creates a new inspection. It repeats only the failed domains, copies the other
-results with their original times, and uses the subnets and settings of the earlier inspection.
+results with their original times, and uses the settings of the earlier inspection.
+
+### DNS status
+
+| Group | Meaning |
+|---|---|
+| Resolved | There is at least one address |
+| Unresolved | The DNS server answered, but there is no address (NXDOMAIN, no records) |
+| Error | No usable answer: timeout, SERVFAIL, REFUSED, network error or unknown output |
+| Cancelled | The lookup did not run |
+
+## Analysis
+
+An analysis compares the stored answers with rules that you enter. It never looks anything up.
+
+1. Open a tab under **Results** and enter the rules on the right, or choose a saved configuration.
+2. Choose **Apply Comparison** or **Apply Analysis**.
+3. Change the rules and apply again whenever you like. Each analysis is kept; the list above the results
+   switches between them, and **Rules Used** shows the rules of the one you see.
+
+The "…" menu creates, renames, duplicates and deletes configurations. **Available in all profiles** offers
+a configuration everywhere, for example for a network that several profiles share. **Import…** reads rules from Excel, CSV
+or text, with an optional column for labels.
+
+### Address rules
+
+```text
+10.0.14.0/24  Primary site
+192.0.2.7
+2001:db8:14::/48
+# a comment
+```
+
+`10.0.14.5/24` is refused with a suggestion, because it is unclear whether the host or the network
+is meant. When ranges overlap, the most specific one is shown.
+
+### Internal WAF and Custom Analysis
+
+Both compare every resolved address with address rules. Use Internal WAF for your WAF networks and Custom
+Analysis for anything else, such as a customer, a data centre or a partner.
+
+### Radware Cloud WAF
+
+The application contains no Radware names or addresses. Enter reference data from a source you trust, and
+note the source and its date; both appear in reports.
+
+| CNAME rule | Matches |
+|---|---|
+| `edge.example.net` | This name in the CNAME chain |
+| `*.example.net` | Any name below `example.net` |
+| `*.example.net > *.example.org` | Both names, in this order |
+
+One matching name in the chain is enough. If you enter CNAME rules and address rules and only one kind
+matches, the status is Mixed.
+
+### Analysis status
+
+| Status | Meaning |
+|---|---|
+| Matched | Everything that was compared fits the rules |
+| Not Matched | Nothing fits |
+| Mixed | Some of it fits |
+| Not Evaluated | There were no rules, or no address to compare |
+| Insufficient Data | Radware only: the answer has neither a CNAME nor an address of the kind the rules need |
+
+A match says that DNS fits your rules. It does not prove that traffic passes through a WAF or that a
+site is protected.
+
+### Resolver Comparison
+
+One row per domain with the answer of every server, and what differs: DNS status, IPs, internal against
+public addresses, or CNAME. It needs an inspection made with **Compare resolvers**.
+
+A difference is not always a fault. Large services give different addresses to different DNS servers.
+A server without a usable answer, such as a timeout, is not compared.
 
 ## History and comparison
 
-Every inspection is saved with the domains, subnets, DNS servers and settings it used. Later changes
+Every inspection is saved with the domains, DNS servers and settings it used. Later changes
 to the profile do not affect it. Select two inspections of one profile (Ctrl+click) and choose
 **Compare**. If an inspection used several DNS servers, only servers that both used are compared. Addresses are compared only when both inspections got a real answer, so a timeout is
 never shown as a removed address.
 
+The lower table lists the analyses of the selected inspection. **View** opens one with its rules. You can
+apply other rules to an old inspection at any time, or compare two analyses of the same module.
+
 ## Export
 
 Reports go to `exports/<profile>/` in the storage folder and never overwrite a file. If raw output is
-too long for an Excel cell, a complete `.txt` file is saved next to the workbook. A resolver comparison has its own Excel sheet
-and its own section in the text file; in CSV each row names the server.
+too long for an Excel cell, a complete `.txt` file is saved next to the workbook.
+
+| Report | Content |
+|---|---|
+| DNS results | What the DNS servers answered, with raw output. No analysis |
+| Analysis or comparison | The tab you see, all or filtered rows, with the rules that were used |
+| Combined | DNS results, raw output and the newest analysis of every module |
+
+Each report names the module, the configuration and the times of the inspection and the analysis.
 
 ## Backup and storage
 

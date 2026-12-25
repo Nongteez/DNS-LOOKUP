@@ -193,6 +193,8 @@ and impact; then mark the old one "Superseded by ADR-nnn". All records below are
 
 ## ADR-019: Optional subnets and Not Evaluated
 
+Superseded by ADR-020: a lookup has no WAF status any more.
+
 - **Context:** the owner wants inspections without WAF subnets (SUB-06). Before, a run was refused.
 - **Alternatives:** Not Evaluated for resolved lookups only, with Unresolved and Error as before; an
   empty WAF status.
@@ -203,6 +205,57 @@ and impact; then mark the old one "Superseded by ADR-nnn". All records below are
 - **Consequences:** code that counts, filters or retries must use `outcome`, not `waf_status`. No
   migration is needed.
 
+## ADR-020: DNS resolution is separate from analysis
+
+- **Context:** the owner approved the change from a WAF-specific inspection to a platform for several
+  analyses of the same answers (version 1.2.0).
+- **Alternatives:** keep the WAF status in the results and add columns for each new check; look up again
+  for each analysis.
+- **Decision:** a lookup stores only what DNS answered. Modules in `analysis` judge the stored results.
+  The package can reach neither processes nor the network, which a test checks.
+- **Reasoning:** one lookup serves every question, the DNS servers see each name once, and evidence and
+  opinion stay apart.
+- **Consequences:** a new module does not touch the DNS engine. The word "Matched" exists only in an
+  analysis.
+
+## ADR-021: Declared modules in an internal registry
+
+- **Context:** more modules are planned, and plugins that load code are not allowed.
+- **Alternatives:** one view, form, table and report per module; loading modules from a folder.
+- **Decision:** a module declares its fields, statuses and texts. One generic view, one editor, one
+  storage format and one report builder use the declaration. `MODULES` is a tuple in the source.
+- **Reasoning:** three rule modules differ only in their fields and their judgement.
+- **Consequences:** the suggested file for each view does not exist. A module with a different kind of
+  result, such as the resolver comparison, brings its own view. `requires_network` exists, although no module uses it
+  yet; the service refuses such a module without consent.
+
+## ADR-022: Configurations are editable, analysis sessions are not
+
+- **Context:** rules must be reusable, and earlier results must not change.
+- **Alternatives:** results that follow the current rules; one analysis per module and inspection.
+- **Decision:** configurations save automatically, for one profile or for all. Every Apply stores a new
+  session with a copy of the rules. The resolver comparison has no rules, so it is calculated when shown.
+- **Reasoning:** a report stays reproducible after the rules were changed or deleted.
+- **Consequences:** many sessions can collect; the user can delete them in the history.
+
+## ADR-023: Migration 0003 converts and then removes the old columns
+
+- **Context:** version 1.1.0 stored subnets and WAF status with profiles and results.
+- **Alternatives:** keep the old columns unused; drop them without conversion.
+- **Decision:** convert to configurations and analysis sessions in one transaction, then drop the columns.
+- **Reasoning:** two places for the same fact would drift apart. ADR-018 covers the question and the backup.
+- **Consequences:** version 1.1.0 cannot open the updated data; the backup made before the update can be
+  used with it. Unresolved and Error move to the DNS status and are Not Evaluated in the converted analysis.
+
+## ADR-024: Radware rules judge only what the answer holds
+
+- **Context:** an answer may lack a CNAME, and `nslookup` can hide the chain.
+- **Alternatives:** Not Matched for every missing record.
+- **Decision:** each kind of rule is judged if the answer has that kind of record. If nothing can be
+  judged, the status is Insufficient Data. Two different outcomes give Mixed. No reference data is shipped.
+- **Reasoning:** missing evidence is not evidence of a wrong configuration.
+- **Consequences:** with both kinds of rules, a domain without a CNAME is judged by its addresses alone; the message says so.
+
 ## Accepted deviations from the specification
 
 | Specification | Implementation | Reason |
@@ -212,4 +265,7 @@ and impact; then mark the old one "Superseded by ADR-nnn". All records below are
 | `lookup_worker.py` | Part of `worker_manager.py` | The worker is a few lines |
 | `PySide6` | `PySide6-Essentials` | ADR-001 |
 | Dependency list | `defusedxml` added | `openpyxl` uses it to block XML attacks |
+| `ui/analysis_views/` with a view per module | One generic view and two special ones | ADR-021 |
+| `models/analysis_profile.py` per module | One `AnalysisConfiguration` | ADR-021 |
+| Tab "DNS Resolver Comparison" | "Resolver Comparison" | Fits the smallest window |
 | Storage folder remembered | `location.json` in the user's configuration folder | ADR-008 |

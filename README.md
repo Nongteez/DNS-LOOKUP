@@ -1,7 +1,8 @@
 # WAF DNS Inspector
 
 A desktop application for security and network engineers. It looks up many domains with the
-computer's own `nslookup` and shows which of them resolve to your Internal WAF subnets. It can ask the system DNS server, a public
+computer's own `nslookup` and stores the answers.
+It then compares them with your Internal WAF subnets, Radware Cloud WAF reference data or custom rules, without another lookup. It can ask the system DNS server, a public
 or custom server, or several servers and compare their answers.
 
 All data stays on the computer. There is no account, no telemetry and no cloud service. Domain names go
@@ -43,7 +44,7 @@ default storage folder is there; choose another folder if you do not want that.
 
 ## Status
 
-Version 1.1.0 works from source on Windows 11 and is ready for user acceptance testing. There is no
+Version 1.2.0 works from source on Windows 11 and is ready for user acceptance testing. There is no
 usable Windows package yet: it must be signed, or Smart App Control blocks it. macOS is **not tested**. Details:
 [progress](docs/project-memory/PROGRESS.md) and
 [test report](docs/project-memory/TEST_REPORT.md).

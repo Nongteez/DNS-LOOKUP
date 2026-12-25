@@ -23,6 +23,8 @@ Limitations that concern users are explained in the
 | ISS-016 | Autosave stored nothing; Run then found no domains | UI | High | Fixed 2026-12-25 | TEST-004 |
 | ISS-017 | Closing after a failed save lost changes without a question | UI | Medium | Fixed 2026-12-25 | TEST-004 |
 | ISS-018 | Letters such as "ß" were changed to another domain name | Validation | Low | Fixed 2026-12-25 | TEST-004 |
+| ISS-019 | Closing during an export or analysis could cut it off | Storage | Low | Fixed 2026-12-25 | ANA-001 |
+| ISS-020 | `nslookup` does not always show the whole CNAME chain | DNS engine | Low | Limitation | None |
 
 ### ISS-001
 
@@ -79,4 +81,10 @@ Limitations that concern users are explained in the
   inactive when it fires, so autosave always returned without saving. Existing tests acted before the
   timer fired.
 - Fix: a separate flag records unsaved changes, and a run analyses the current text first.
-- Evidence: `test_run_without_subnets.py`. These tests fail on commit `7a8435e`.
+- Evidence: `test_run_after_editing.py`. These tests fail on commit `7a8435e`.
+
+### ISS-020
+
+- Which aliases are printed depends on the operating system and the DNS server.
+- Effect: a Radware CNAME rule can give Not Matched or Insufficient Data although the chain exists. Check
+  the raw output before drawing conclusions.

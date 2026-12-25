@@ -2,12 +2,13 @@
 
 ## Purpose
 
-WAF DNS Inspector answers one question for many domains at once: does DNS point to our Internal WAF?
-It runs the operating system's `nslookup` on the user's computer and compares every resolved address
-with the Internal WAF subnets configured in a profile.
+WAF DNS Inspector looks up many domains at once with the operating system's `nslookup`, stores the
+answers, and analyses them as often as needed without another lookup. It began with one question, does DNS
+point to our Internal WAF, and now has separate modules for Internal WAF, Radware Cloud WAF, custom
+rules and the comparison of DNS servers.
 
-A match shows that DNS agrees with the configured networks. It does not prove that web traffic passes
-through the WAF.
+A match shows that DNS agrees with the rules the user entered. It does not prove that web traffic passes
+through a WAF.
 
 ## Users and use cases
 
@@ -23,13 +24,14 @@ For IT security and network engineers who:
 
 1. Connect the VPN if the domains are internal.
 2. Create or open a profile.
-3. Enter or import domains, then add WAF subnets (optional) and choose one DNS server or several to compare.
+3. Enter or import domains and choose one DNS server or several to compare.
 4. Run the lookup and follow the results as they arrive.
-5. Review, compare with an earlier inspection, and export.
+5. Open an analysis tab, enter or choose rules, and apply them to the stored results.
+6. Review, compare with an earlier inspection or analysis, and export.
 
 ## Main features
 
-Profiles, domain import (Excel, CSV, text), subnet and label configuration, choice of system,
+Profiles, domain import (Excel, CSV, text), analysis modules with saved rules, choice of system,
 public or custom DNS servers, comparison of up to ten servers, rate-limited lookups with pause, resume, cancel and retry, live results, automatic history,
 comparison, export (Excel, CSV, text), backup and restore, light, dark and system themes.
 
@@ -40,7 +42,7 @@ tested on each platform is in the [test report](project-memory/TEST_REPORT.md).
 
 ## Scope
 
-In scope: A and AAAA lookups through native `nslookup`, CNAME chains, subnet matching, local storage
+In scope: A and AAAA lookups through native `nslookup`, CNAME chains, local analysis of the answers, local storage
 and reports.
 
 Not goals:
@@ -53,5 +55,5 @@ Not goals:
 
 ## Stage
 
-Version 1.1.0 is feature-complete from source, ready for user acceptance testing, and not released. See
+Version 1.2.0 is feature-complete from source, ready for user acceptance testing, and not released. See
 [PROGRESS.md](project-memory/PROGRESS.md).

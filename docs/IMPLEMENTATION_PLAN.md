@@ -34,3 +34,16 @@ Written before production code. Each phase ends with its own check.
 | engineering:testing-strategy | Read and applied | Test pyramid; focus on critical paths and boundaries |
 | design:design-system | Read and applied | Token categories, component states, documentation format |
 | superpowers (brainstorming, writing-plans, test-driven-development, systematic-debugging, requesting-code-review, verification-before-completion) | **Not available**: listed in the plugin directory but not enabled in the session | Not used |
+
+## Version 1.2.0: modular analysis
+
+Written before the refactoring; the result is in the
+[session log](project-memory/sessions/2026-12-25-modular-analysis.md).
+
+| Step | Deliverable | Check |
+|---|---|---|
+| 1 | Confirm the fix of the Run defect | Real window and real `nslookup` |
+| 2 | DNS results without WAF status; `analysis` package and registry | Layer test, engine tests |
+| 3 | Migration 0003, configurations and analysis sessions | Database written by the 1.1.0 code |
+| 4 | Results tabs, configuration page, history, reports | UI tests, screenshots in both themes |
+| 5 | Proof that analysis starts no process | Processes counted in tests and in a real run |

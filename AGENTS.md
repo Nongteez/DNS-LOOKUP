@@ -20,8 +20,8 @@ you rely on it. If they disagree, trust the code and correct the document.
 ## Project
 
 WAF DNS Inspector is a desktop application for security and network engineers. It looks up many
-domains with the computer's own `nslookup` and compares the addresses with configured Internal WAF
-subnets. Python 3.12+, PySide6 (Qt 6), SQLite, openpyxl, pytest, Ruff, PyInstaller. Targets are
+domains with the computer's own `nslookup`, stores the answers, and analyses the stored answers with
+separate modules: Internal WAF, Radware Cloud WAF, custom rules and resolver comparison. Python 3.12+, PySide6 (Qt 6), SQLite, openpyxl, pytest, Ruff, PyInstaller. Targets are
 Windows and macOS.
 
 ## Protected behaviour
@@ -37,6 +37,10 @@ Do not change these without the owner's approval and an entry in
   inspection controller enforces this, not only the UI.
 - One rate limiter covers all workers and retries.
 - Stored inspections never change. A retry creates a new inspection.
+- An analysis reads stored results and never starts a lookup. Applying rules again adds an analysis
+  session; it never replaces one.
+- A module that needs the network declares `requires_network` and runs only after the user agrees.
+- Reference data comes from the user. Never ship, guess or download provider names or addresses.
 - Text the user entered is kept as typed, including invalid lines.
 - The UI never claims that traffic passes through the WAF or that a site is protected.
 - The application never touches the VPN.
@@ -44,7 +48,10 @@ Do not change these without the owner's approval and an entry in
 ## Architecture rules
 
 - Widgets do not run SQL, start processes or perform lookups. They use the services in `AppContext`.
-- `models`, `core`, `platform`, `storage`, `services` and `workers` never import `ui`.
+- `models`, `core`, `analysis`, `platform`, `storage`, `services` and `workers` never import `ui`.
+- `analysis` imports only `models` and `core`. A new module is a class and a line in
+  `analysis/registry.py`; see [ARCHITECTURE.md](docs/ARCHITECTURE.md#analysis-modules). Code is never
+  loaded from files or settings.
 - Slow work runs through `workers.task.run_in_background` or the inspection controller. Only the UI
   thread changes controller state or widgets.
 - Never edit a released migration. Add the next numbered file.

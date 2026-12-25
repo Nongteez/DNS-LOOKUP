@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last updated | 2026-12-25 |
-| Version in source | 1.1.0, not released |
+| Version in source | 1.2.0, not released |
 | Phase | 6, quality assurance; packaging waits for approval |
 | Current task | None in progress |
 | Next action | [TEST-003](TASKS.md#test-003), user acceptance testing |
@@ -20,6 +20,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | 3 Profiles and storage | Verified | Integration tests |
 | 4 DNS engine | In Progress | Verified on Windows with public names; VPN and macOS open |
 | 5 Results and history | Verified | Integration and UI tests |
+| 5b Analysis modules | Verified | Unit, integration and UI tests; real run on Windows |
 | 6 Quality and packaging | In Progress | The Windows package has never been started; no macOS package |
 
 ## Features
@@ -28,10 +29,15 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 
 | Feature | Requirements | Status | Evidence or gap |
 |---|---|---|---|
-| Profile management | PROF-01 to 04 | Verified | `test_app.py`, `test_run_without_subnets.py`, `test_storage.py` |
+| Profile management | PROF-01 to 04 | Verified | `test_app.py`, `test_run_after_editing.py`, `test_storage.py` |
 | Domain input and import | IMP-01 to 05 | Verified | `test_import_export.py`, `test_validators.py`, `test_startup.py` |
-| Subnet matching and status | SUB-01 to 05 | Verified | `test_subnet_matcher.py` |
-| Inspections without subnets | SUB-06 | Verified | `test_run_without_subnets.py`, real run in a Windows window |
+| Lookup without analysis | ANA-01 | Verified | `test_run_after_editing.py`, real run in a Windows window |
+| Internal WAF | SUB-01 to 05 | Verified | `test_subnet_matcher.py`, `test_analysis_workspace.py` |
+| Radware Cloud WAF | ANA-06, 07 | Verified | `test_analysis_modules.py`; never compared with real Radware reference data |
+| Custom Analysis | ANA-08 | Verified | `test_analysis_modules.py`, `test_analysis_workspace.py` |
+| Analysis without lookups | ANA-02 | Verified | Processes counted in tests and in a real run: none |
+| Analysis sessions and configurations | ANA-03 to 05, 09 to 11 | Verified | `test_analysis_sessions.py`, `test_analysis_workspace.py` |
+| Update from version 1.1.0 | STO-02 | Verified | `test_storage.py`, and a database written by the 1.1.0 code |
 | DNS engine on Windows | DNS-01 to 05 | Verified | `test_dns_parser.py`, `test_execution.py`, real smoke test |
 | Localised Windows errors | DNS-04 | Implemented | Known English reasons are recognised in translated sentences, the rest is "Unrecognised output"; no real localised sample |
 | DNS engine on macOS | DNS-05, RES-04 | Implemented | Synthetic output only |
@@ -42,22 +48,22 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Execution settings and controls | EXE-01 to 07 | Verified | `test_execution.py`, `test_inspection.py`, `test_app.py` |
 | Results page | UI-01 to 03 | Verified | `test_app.py`, `test_startup.py` |
 | History and comparison | HIS-01 to 03 | Verified | `test_inspection.py`, `test_app.py` |
-| Export | EXP-01 to 03 | Verified | `test_import_export.py` |
+| Export | EXP-01 to 04 | Verified | `test_import_export.py`, `test_analysis_sessions.py`, `test_resolver_runs.py` |
 | Local storage and backup | STO-01 to 03 | Verified | `test_storage.py`, `test_app.py`, `test_startup.py` |
 | Security controls | SEC-01 to 03 | Verified | Tests and source review |
 | Synthetic test data | SEC-04 | Verified | Search of the repository on 2026-12-25 |
 | Application icon | PKG-01, 02 | Verified | `test_launchers.py`; seen on the shortcut and the window |
-| Windows Desktop shortcut | PLT-01 | Verified | Opened directly for 1.0.0; for 1.1.0 its command was run with a temporary data folder |
+| Windows Desktop shortcut | PLT-01 | Verified | Opened directly for 1.0.0; for 1.1.0 its command was run with a temporary data folder; not opened again for 1.2.0 |
 | macOS source launcher and menu bar | PLT-02 | Implemented | Script logic and menu content tested on Windows only |
 | Themes and icons | UX-01, 02 | Verified | UI test and screenshots |
 | Accessibility | UX-03 | In Progress | Keyboard tested, contrast calculated by `test_design.py`; no screen reader test (UI-002) |
 | High DPI and resizing | UX-04 | Implemented | Resizing tested, one page rendered at 150%; no real scaled display |
 | Runs on Windows | PLT-01 | Verified | From source on Windows 11 |
 | Runs on macOS | PLT-02 | Implemented | Never started on a Mac |
-| Windows package | PKG-01 | Blocked | 1.0.0 built, 1.1.0 not; an unsigned `.exe` is blocked here (PKG-001) |
+| Windows package | PKG-01 | Blocked | 1.0.0 built, later versions not; an unsigned `.exe` is blocked here (PKG-001) |
 | Windows installer | PKG-01 | Implemented | Script written, never compiled |
 | macOS package | PKG-02 | Implemented | Build script and configuration written, never run |
-| Automated tests | QA-01 | Verified | 299 passed |
+| Automated tests | QA-01 | Verified | 350 passed |
 
 ## Missing features
 

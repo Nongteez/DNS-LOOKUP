@@ -5,17 +5,16 @@ history belongs in the [session logs](sessions/).
 
 ## State
 
-Version 1.1.0 works from source on Windows 11 and is ready for user acceptance testing. It is not
+Version 1.2.0 works from source on Windows 11 and is ready for user acceptance testing. It is not
 released, and there is no package of this version. No code is half finished.
 
-- **Last completed task:** TEST-004, independent review: autosave fixed (ISS-016), subnets optional
-  (ADR-019).
-- **Before that:** DNS-002 with multi-resolver comparison, TEST-001 and UI-001.
+- **Last completed task:** ANA-001, modular analysis workspace (ADR-020 to ADR-024).
+- **Before that:** TEST-004, independent review, autosave fixed (ISS-016); DNS-002 with multi-resolver comparison, TEST-001 and UI-001.
 - **Earlier:** SETUP-001 (Git, icon, shortcut), DOC-001 (documentation), BUILD-001 (application).
 
 | Implemented and tested on Windows | Implemented, not verified | Still to be done |
 |---|---|---|
-| Profiles, import, matching, lookups, resolver selection, comparison, results, history, export, storage, themes, icon, Desktop shortcut | macOS support, menus and scripts, VPN and internal DNS, installer, packages | [TASKS.md](TASKS.md) |
+| Profiles, import, lookups, resolver selection, DNS results, analysis modules, comparison, history, export, storage, themes, icon, Desktop shortcut | macOS support, menus and scripts, VPN and internal DNS, installer, packages | [TASKS.md](TASKS.md) |
 
 ## Next task
 
@@ -37,8 +36,8 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"
 
 ## Good to know
 
-- The owner updated their own data to database version 2 on 2026-12-25; the backup made before it is in
-  their backups folder. If a later version asks to update data, do not answer for the owner.
+- The owner's data has database version 2. Version 1.2.0 asks once to update it to version 3. Do not answer
+  for the owner.
 - Always use `--storage-dir` during development. Otherwise the application opens the owner's real data.
 - The owner uses the application through the Desktop shortcut. It runs this source folder, so a broken
   change breaks the owner's application. A running window keeps the old code until it is restarted.
@@ -50,8 +49,9 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"
 - `dist/` holds the unsigned Windows build of version 1.0.0. Do not commit it. Do not build a new one
   without approval.
 - After changing a drawing in `packaging/icon`, run `python packaging/make_icon.py`.
-- Use `LookupResult.outcome` to count, filter or retry; `waf_status` hides failures when there are no
-  subnets (ADR-019).
+- `LookupResult.state` groups DNS statuses for counts, filters and retries. Statuses such as Matched exist
+  only in `AnalysisResult`.
+- To add an analysis module, follow [ARCHITECTURE.md](../ARCHITECTURE.md#analysis-modules).
 - UI tests must also wait past the timers (250 ms analysis, 600 ms autosave), not only act at once.
 - Windows `nslookup` returns exit code 0 for failures. Never use the exit code as a result.
 - A UI test that ends during a run must stop it; see the fixtures in `tests/ui/conftest.py`.
@@ -63,10 +63,10 @@ Problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Recently changed
 
-Autosave, the status model, results, history, exports and comparison. The file list is in the
-[session log](sessions/2026-12-25-final-qa.md).
+The status model, storage (migration 0003), results, history, exports and configuration page. The file
+list is in the [session log](sessions/2026-12-25-modular-analysis.md).
 
 ## Related documents
 
-[Architecture](../ARCHITECTURE.md), [decisions](DECISIONS.md) (start with ADR-002 to ADR-005 and ADR-014
-to ADR-019), [test report](TEST_REPORT.md), [progress](PROGRESS.md).
+[Architecture](../ARCHITECTURE.md), [decisions](DECISIONS.md) (start with ADR-002 to ADR-005 ADR-014
+to ADR-018 and ADR-020 to ADR-024), [test report](TEST_REPORT.md), [progress](PROGRESS.md).

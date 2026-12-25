@@ -5,7 +5,25 @@ User-facing changes by version. Work items are in
 
 ## Unreleased
 
-Numbered 1.1.0 in the source. Neither 1.0.0 nor 1.1.0 has been released.
+Numbered 1.2.0 in the source. No version has been released.
+
+### 1.2.0
+
+- DNS lookups and analysis are separate. Look up once, then analyse the stored results as often as you like
+  without another DNS query
+- Results have a tab for DNS Results, Internal WAF, Radware Cloud WAF, Custom Analysis and Resolver
+  Comparison
+- Internal WAF subnets moved from the configuration to the Internal WAF tab. Change them and choose
+  Apply Comparison to see the new result at once
+- Radware Cloud WAF compares CNAMEs and addresses with reference data that you enter. No Radware data is
+  included
+- Rules can be saved under several names, shared with all profiles and imported from Excel, CSV or text
+- Every analysis is kept. History shows the analyses of each inspection and can open, compare, export and
+  delete them
+- Reports for DNS results, each analysis, the resolver comparison, and a combined report
+- Existing subnets and WAF results are converted when the data is updated. Version 1.1.0 cannot open the
+  updated data
+- Switching the theme is faster, and closing the window no longer interrupts a running export
 
 ### 1.1.0
 

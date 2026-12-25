@@ -1,7 +1,13 @@
 # Architecture
 
 ```text
-ui  ->  app.AppContext  ->  workers  ->  services  ->  storage, core, platform  ->  models
+ui  ->  app.AppContext  ->  workers  ->  services  ->  analysis, storage, core, platform  ->  models
+```
+
+DNS resolution and analysis are separate:
+
+```text
+Profile -> Run NSLookup -> stored DNS results -> analysis modules -> analysis sessions -> reports
 ```
 
 Nothing below `ui` imports it, except the entry point `main.py`, which builds the window. Widgets never
@@ -18,10 +24,11 @@ the Desktop folder (`platform.desktop_path`).
 | `models` | Plain dataclasses and enums; `resolver.py` holds the built-in DNS servers |
 | `core` | Validation, subnet matching, parsing, rate limiting, one lookup attempt |
 | `platform` | Processes, `nslookup` location, macOS scoped DNS, Desktop folder |
+| `analysis` | Modules that judge stored results: declarations, rules, engines, registry. No Qt, storage or processes |
 | `storage` | SQLite connection, migrations, repositories, folder layout |
-| `services` | Profiles, history, custom resolvers, resolver comparison, lookups with retries, import, export, settings, storage location |
+| `services` | Profiles, history, analyses and their configurations, custom resolvers, lookups with retries, import, reports, export, settings, storage location |
 | `workers` | Inspection controller and background tasks |
-| `ui` | Tokens, components, table models, dialogs, pages |
+| `ui` | Tokens, components, table models, dialogs, pages, and `analysis_views` for the tabs of the results |
 
 ## One inspection
 
@@ -35,7 +42,36 @@ the Desktop folder (`platform.desktop_path`).
 If the application stops during a run, the next start marks the session as interrupted and keeps the
 finished results.
 
+## Analysis modules
+
+| Module | ID | Rules |
+|---|---|---|
+| Internal WAF | `internal_waf` | Addresses and CIDR ranges with labels |
+| Radware Cloud WAF | `radware_cwaf` | CNAME targets, patterns and chains; addresses and CIDR ranges; source and date of the data |
+| Custom Analysis | `custom_cidr` | Addresses and CIDR ranges with labels |
+| Resolver Comparison | `dns_comparison` | None; needs two DNS servers. Calculated when shown, not stored |
+
+`AnalysisModule` declares ID, name, icon, description, note, minimum number of servers and
+`requires_network`. `RuleAnalyzer` adds the configuration fields, statuses, validation and `analyze`.
+From this declaration the application builds the tab (`RulesView`), the editor and import
+(`RulesPanel`), storage and the reports.
+
+`AnalysisService.apply` reads the results of a finished inspection, runs the module and stores an
+analysis session: a copy of the rules, the counts and one result per lookup. It has no access to
+`nslookup`; `test_design.py` checks the imports and the UI tests count the processes.
+
+To add a module that uses rules: create a subclass of `AddressAnalyzer` or `RuleAnalyzer`, add it to
+`MODULES` in `registry.py`, and add tests. Storage, UI, history and reports need no change. A module with a
+different kind of view also needs a branch in `ResultsPage._create_view`.
+
+A Radware rule set is judged by what the answer holds. CNAME rules match when one name of the chain
+matches. Address rules compare every address. Different outcomes give Mixed. An answer without the kind
+of record that the rules need gives Insufficient Data.
+
 ## Details that are easy to break
+
+- Analysis views are built when their tab is first opened. Use `ResultsPage.view_of`.
+- `AppContext.close` waits for background tasks before it closes the database.
 
 - `nslookup` gets a third of the query timeout as its own `-timeout`, which leaves room for its retry
   before the process is stopped.

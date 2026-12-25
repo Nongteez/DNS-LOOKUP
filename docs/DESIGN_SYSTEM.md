@@ -20,29 +20,44 @@ button is neutral so that it never competes with a status.
 
 ## Status
 
-Every status has an icon, a word and a colour.
+Every status has an icon, a word and a colour. A DNS status and an analysis status are never mixed in one
+column.
 
 | Status | Icon | Token |
 |---|---|---|
 | Matched | circle-check | `success` |
 | Not Matched | circle-x | `danger` |
 | Mixed | triangle-alert | `warning` |
+| Resolved | circle-check | `success` |
 | Unresolved | circle-question-mark | `neutral` |
 | Error | circle-alert | `error`, a deeper red so the bar can tell it from Not Matched |
-| Not Evaluated | circle-minus | `info`. The DNS Status column shows the icon of a failed lookup |
+| Not Evaluated | circle-minus | `neutral` |
+| Insufficient Data | circle-dashed | `info` |
 | Pending / Running / Cancelled | clock / loader-circle / ban | `text_muted` / `info` / `text_muted` |
 
 ## Components
 
 | Component | Notes |
 |---|---|
-| `Button` | Variants: default, primary, danger, ghost, link, tab, nav, segment. Icon-only needs a tooltip |
+| `Button` | Variants: default, primary, danger, ghost, link, tab, subtab, nav, segment. Icon-only needs a tooltip |
 | `Banner`, `Toast`, `EmptyState` | Inline message, short confirmation, empty page with next step |
 | `ResolverSelector` | Single or compare mode, server address, warning for public servers |
 | `LineEditor` | Line numbers, marked lines, file drop |
+| `TabBar` | Page tabs with an underline. `secondary` tabs are smaller, filled and have an icon |
+| `MetricStrip` | Numbers with names and a distribution bar, without cards. Uses two rows when space is short |
+| `RulesView`, `RulesPanel` | Results of an analysis on the left; its rules and the primary action on the right. Details replace the rules while they are open |
 | `DataTable` | Row selection, Enter to open |
 | `ElidedLabel` | Ellipsis and full text as tooltip |
 | `Dialog` | Title, text, content, buttons. Cancel is the default for destructive actions |
+
+## Analysis tabs
+
+- The first tab holds the DNS results; the others follow the module registry. No tab for a module that does not
+  exist.
+- The page header keeps the only button that starts lookups. Apply buttons say in their tooltip that no
+  DNS query is sent.
+- An analysis without a result shows an empty state that names the next step, never zeros.
+- Every analysis shows the module's note about what the result does not prove.
 
 ## Accessibility
 

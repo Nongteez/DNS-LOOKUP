@@ -8,12 +8,13 @@ python -m pytest tests/unit   # one group; the groups can run at the same time
 Tests never use the user's data: the remembered storage location and the clipboard are replaced.
 
 No automated test sends a DNS query: `FakeRunner` in `tests/conftest.py` stands in for `nslookup`.
+`runner.calls` lists every process that would have started, which proves that an analysis starts none.
 
 | Group | Covers |
 |---|---|
-| `tests/unit` | Validation, matching, Windows and macOS parsing, commands, retries, timeouts, rate limiting, resolvers, contrast, layer rules |
-| `tests/integration` | Persistence, migrations, resolver comparison, backup and restore, runs, pause, resume, cancel, history, import, export, icon files, launcher scripts |
-| `tests/ui` | First launch, data update, resolver selection, comparison view, macOS menus, dialogs, navigation, themes, filters, live updates, keyboard use, window sizes, 10,000 rows |
+| `tests/unit` | Validation, matching, analysis modules, Windows and macOS parsing, commands, retries, timeouts, rate limiting, resolvers, contrast, layer rules |
+| `tests/integration` | Persistence, migrations, analysis sessions, reports, resolver comparison, backup and restore, runs, pause, resume, cancel, history, import, export, icon files, launcher scripts |
+| `tests/ui` | First launch, data update, resolver selection, analysis tabs, comparison view, macOS menus, dialogs, navigation, themes, filters, live updates, keyboard use, window sizes, 10,000 rows |
 
 ## Manual checks
 

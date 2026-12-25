@@ -13,7 +13,7 @@ under [Proposed](#proposed-not-approved).
 | ID | Requirement |
 |---|---|
 | PROF-01 | Create, open, rename, duplicate, delete, search and sort profiles |
-| PROF-02 | Show domain count, subnet count, last inspection date and summary for each profile |
+| PROF-02 | Show domain count, last inspection date and summary for each profile |
 | PROF-03 | Reject empty names and handle duplicates; confirm before deleting |
 | PROF-04 | Open the configuration directly after a profile is created |
 
@@ -29,14 +29,32 @@ under [Proposed](#proposed-not-approved).
 
 ### WAF subnets
 
+Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis, not to the lookup.
+
 | ID | Requirement |
 |---|---|
-| SUB-01 | Accept several IPv4 and IPv6 ranges and single addresses, with optional labels, per profile |
-| SUB-02 | Validate before execution and detect duplicates |
+| SUB-01 | Accept several IPv4 and IPv6 ranges and single addresses, with optional labels, in saved configurations |
+| SUB-02 | Validate before an analysis is applied and detect duplicates |
 | SUB-03 | Match with `ipaddress`, never by text prefix |
-| SUB-04 | Classify as Matched, Not Matched, Mixed, Unresolved, Error, Pending, Running, Cancelled or Not Evaluated |
+| SUB-04 | Classify as Matched, Not Matched, Mixed or Not Evaluated |
 | SUB-05 | State that a match does not prove WAF traffic; never claim protection or bypass |
-| SUB-06 | Subnets are optional. Without them every completed lookup is Not Evaluated, and DNS results, history, retry and exports still work. Invalid subnet text is refused |
+| SUB-06 | Superseded by ANA-01: a lookup never needs subnets |
+
+### Analysis
+
+| ID | Requirement |
+|---|---|
+| ANA-01 | A lookup is independent of every analysis. DNS results are stored and shown without a WAF status |
+| ANA-02 | An analysis reads stored results and starts no lookup, also when tabs change or rules are applied again |
+| ANA-03 | One inspection has any number of analysis sessions; applying again never replaces an earlier one |
+| ANA-04 | Several named configurations per module, for one profile or for all profiles |
+| ANA-05 | Import rules from Excel, CSV and text, with labels |
+| ANA-06 | Radware Cloud WAF: rules for CNAME targets, patterns, chains and addresses; record source and date of the reference data; ship no unverified data |
+| ANA-07 | Not Evaluated without rules; Insufficient Data when the answer lacks what the Radware rules need |
+| ANA-08 | Custom Analysis: address and CIDR rules that are independent of the other modules |
+| ANA-09 | Modules are declared in an internal registry; no code is loaded from outside |
+| ANA-10 | A module that needs the network must declare it and get the user's agreement |
+| ANA-11 | Open, repeat, compare, export and delete analyses from history without a lookup |
 
 ### DNS engine
 
@@ -70,8 +88,8 @@ under [Proposed](#proposed-not-approved).
 |---|---|
 | CMP-01 | Look up every domain with several DNS servers in one inspection (Single and Compare modes) |
 | CMP-02 | One query delay covers all servers, workers and retries |
-| CMP-03 | Show provider, requested server, IPv4 and IPv6 addresses, CNAME, subnet, WAF status, DNS status and duration for each server |
-| CMP-04 | Highlight differences in addresses, CNAMEs, DNS status, subnets, and internal against public addresses |
+| CMP-03 | Show provider, requested server, IPv4 and IPv6 addresses, CNAME, DNS status and duration for each server |
+| CMP-04 | Highlight differences in addresses, CNAMEs, DNS status, and internal against public addresses |
 | CMP-05 | Details and raw output per server, search, filters, history and historical comparison |
 | CMP-06 | Include the comparison in the Excel, CSV and text exports |
 
@@ -93,13 +111,14 @@ under [Proposed](#proposed-not-approved).
 |---|---|
 | UI-01 | Live summary, distribution bar, progress, elapsed and remaining time |
 | UI-02 | Table with search, sort, filters, columns, copying, multi-selection and retry of a selection |
-| UI-03 | Details with per-address match and raw output that can be copied |
+| UI-03 | Details with raw output, and per-address matches in an analysis that can be copied |
 | HIS-01 | Save every inspection automatically with snapshots of its configuration |
 | HIS-02 | View, export and delete earlier inspections; stored data never changes |
-| HIS-03 | Compare two inspections of one profile, including status transitions; for each DNS server when several were used |
-| EXP-01 | Export to Excel (four sheets, plus one for a resolver comparison), CSV and text; all or filtered results |
+| HIS-03 | Compare the DNS results of two inspections of one profile; for each DNS server when several were used |
+| EXP-01 | Export DNS results, each analysis, the resolver comparison or a combined report to Excel, CSV and text; all or filtered rows |
 | EXP-02 | Keep complete raw output when an Excel cell is too small |
 | EXP-03 | Clear, safe file names that never overwrite a file |
+| EXP-04 | Name the module, the configuration, the inspection time and the analysis time in the report |
 
 ## Non-functional requirements
 
@@ -131,3 +150,4 @@ None.
 | ID | Proposal | Result |
 |---|---|---|
 | PROP-01 | Named public DNS choices | Approved by the owner on 2026-12-25; now RES-07 to RES-11 and CMP-01 to CMP-06 |
+| PROP-02 | Modular analysis workspace (version 1.2.0) | Approved by the owner on 2026-12-25; now ANA-01 to ANA-11 and EXP-04 |
