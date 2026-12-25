@@ -1,5 +1,8 @@
 # Build guide
 
+> Building a package needs the owner's approval. The last Windows build in `dist/` is version 1.0.0 and
+> does not contain the current features.
+
 Build on the system you build for; PyInstaller cannot cross-compile. The user of a package does not
 need Python.
 

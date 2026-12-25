@@ -56,7 +56,23 @@ under [Proposed](#proposed-not-approved).
 | RES-03 | Work with a VPN that the user connected; never control the VPN |
 | RES-04 | Respect macOS split DNS and scoped resolvers |
 | RES-05 | Show the DNS server used when it is known |
-| RES-06 | Never force a public DNS service. A user may enter a public server as the custom server |
+| RES-06 | Never force a public DNS service or fall back to another provider |
+| RES-07 | Choose System default, Cloudflare, Google, Quad9, OpenDNS or a custom resolver per profile, with its primary or secondary address |
+| RES-08 | Save, edit and delete custom resolvers with a primary and an optional secondary address |
+| RES-09 | Ask for confirmation before domains are sent to a public DNS server |
+| RES-10 | Show the `nslookup` command before a run |
+| RES-11 | Record the requested server separately from the server `nslookup` reports; never claim who answered |
+
+### Multi-resolver comparison
+
+| ID | Requirement |
+|---|---|
+| CMP-01 | Look up every domain with several DNS servers in one inspection (Single and Compare modes) |
+| CMP-02 | One query delay covers all servers, workers and retries |
+| CMP-03 | Show provider, requested server, IPv4 and IPv6 addresses, CNAME, subnet, WAF status, DNS status and duration for each server |
+| CMP-04 | Highlight differences in addresses, CNAMEs, DNS status, subnets, and internal against public addresses |
+| CMP-05 | Details and raw output per server, search, filters, history and historical comparison |
+| CMP-06 | Include the comparison in the Excel, CSV and text exports |
 
 ### Execution
 
@@ -79,8 +95,8 @@ under [Proposed](#proposed-not-approved).
 | UI-03 | Details with per-address match and raw output that can be copied |
 | HIS-01 | Save every inspection automatically with snapshots of its configuration |
 | HIS-02 | View, export and delete earlier inspections; stored data never changes |
-| HIS-03 | Compare two inspections of one profile, including status transitions |
-| EXP-01 | Export to Excel (four sheets), CSV and text; all or filtered results |
+| HIS-03 | Compare two inspections of one profile, including status transitions; for each DNS server when several were used |
+| EXP-01 | Export to Excel (four sheets, plus one for a resolver comparison), CSV and text; all or filtered results |
 | EXP-02 | Keep complete raw output when an Excel cell is too small |
 | EXP-03 | Clear, safe file names that never overwrite a file |
 
@@ -97,16 +113,20 @@ under [Proposed](#proposed-not-approved).
 | SEC-04 | Synthetic test data only; no customer data in the repository |
 | UX-01 | Light, dark and system themes from central design tokens |
 | UX-02 | Lucide SVG icons; no emojis |
-| UX-03 | Keyboard use, visible focus, tooltips, sufficient contrast, status not by colour alone |
+| UX-03 | Keyboard use, visible focus, tooltips, WCAG AA contrast, status not by colour alone |
 | UX-04 | High-DPI displays and resizable layouts |
 | PLT-01 | Run on Windows |
-| PLT-02 | Run on macOS |
+| PLT-02 | Run on macOS, with its native menu bar and shortcuts |
 | PKG-01 | Windows package with application icon that needs no Python; optional installer |
 | PKG-02 | macOS `.app` with application icon that needs no Python; optional DMG |
 | QA-01 | Automated unit, integration and UI tests with mocked DNS |
 
 ## Proposed (not approved)
 
-| ID | Proposal | Open question for the owner |
+None.
+
+## Approved proposals
+
+| ID | Proposal | Result |
 |---|---|---|
-| PROP-01 | Named public DNS choices, such as Google or Cloudflare, in the DNS server panel | The task brief of 2026-12-25 mentions "public DNS options", but no behaviour is specified. Queries for internal names would reach a third party. Is it wanted, and with which warning? To be settled in DNS-002. |
+| PROP-01 | Named public DNS choices | Approved by the owner on 2026-12-25; now RES-07 to RES-11 and CMP-01 to CMP-06 |

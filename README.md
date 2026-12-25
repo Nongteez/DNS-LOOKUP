@@ -1,9 +1,11 @@
 # WAF DNS Inspector
 
 A desktop application for security and network engineers. It looks up many domains with the
-computer's own `nslookup` and shows which of them resolve to your Internal WAF subnets.
+computer's own `nslookup` and shows which of them resolve to your Internal WAF subnets. It can ask the system DNS server, a public
+or custom server, or several servers and compare their answers.
 
-All data stays on the computer. There is no account, no telemetry and no cloud service.
+All data stays on the computer. There is no account, no telemetry and no cloud service. Domain names go
+to a public DNS server only if you select one and confirm it for each run.
 
 > A match shows that DNS points to a configured WAF network. It does not prove that web traffic
 > passes through the WAF or that protection is switched on.
@@ -41,8 +43,8 @@ default storage folder is there; choose another folder if you do not want that.
 
 ## Status
 
-Works from source on Windows 11. The Windows package is built but **not yet usable**, because it is
-unsigned and Smart App Control blocks it. macOS is **not tested**. Details:
+Version 1.1.0 works from source on Windows 11 and is ready for user acceptance testing. There is no
+usable Windows package yet: it must be signed, or Smart App Control blocks it. macOS is **not tested**. Details:
 [progress](docs/project-memory/PROGRESS.md) and
 [test report](docs/project-memory/TEST_REPORT.md).
 

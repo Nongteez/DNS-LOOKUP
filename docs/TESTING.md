@@ -5,17 +5,20 @@ python -m pytest              # everything
 python -m pytest tests/unit   # one group; the groups can run at the same time
 ```
 
+Tests never use the user's data: the remembered storage location and the clipboard are replaced.
+
 No automated test sends a DNS query: `FakeRunner` in `tests/conftest.py` stands in for `nslookup`.
 
 | Group | Covers |
 |---|---|
-| `tests/unit` | Validation, matching, Windows and macOS parsing, commands, retries, timeouts, rate limiting |
-| `tests/integration` | Persistence, migrations, backup and restore, runs, pause, resume, cancel, history, import, export, icon files, launcher scripts |
-| `tests/ui` | Dialogs, navigation, themes, filters, live updates, keyboard use, window sizes, 10,000 rows |
+| `tests/unit` | Validation, matching, Windows and macOS parsing, commands, retries, timeouts, rate limiting, resolvers, contrast, layer rules |
+| `tests/integration` | Persistence, migrations, resolver comparison, backup and restore, runs, pause, resume, cancel, history, import, export, icon files, launcher scripts |
+| `tests/ui` | First launch, data update, resolver selection, comparison view, macOS menus, dialogs, navigation, themes, filters, live updates, keyboard use, window sizes, 10,000 rows |
 
 ## Manual checks
 
-- `python scripts/smoke_real_nslookup.py` sends five queries for public example names.
+- `python scripts/smoke_real_nslookup.py` sends five queries for public example names. With `--public` it
+  also compares the system server with all built-in public servers (27 queries).
 - `python scripts/screenshots.py OUTPUT_FOLDER` renders all pages in both themes.
 
 ## Results and open checks

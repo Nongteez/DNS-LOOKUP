@@ -12,7 +12,7 @@ button is neutral so that it never competes with a status.
 
 | Group | Values |
 |---|---|
-| Colour | `LIGHT` and `DARK` palettes with the same names |
+| Colour | `LIGHT` and `DARK` palettes with the same names. `border_control` marks editable fields |
 | Type | Caption 12, body 13, section 14, title 19; monospace for domains and raw output |
 | Space | 4, 8, 12, 16, 24 |
 | Radius | 4, 6, 8 |
@@ -35,8 +35,9 @@ Every status has an icon, a word and a colour.
 
 | Component | Notes |
 |---|---|
-| `Button` | Variants: default, primary, danger, ghost, link, tab, nav. Icon-only needs a tooltip |
+| `Button` | Variants: default, primary, danger, ghost, link, tab, nav, segment. Icon-only needs a tooltip |
 | `Banner`, `Toast`, `EmptyState` | Inline message, short confirmation, empty page with next step |
+| `ResolverSelector` | Single or compare mode, server address, warning for public servers |
 | `LineEditor` | Line numbers, marked lines, file drop |
 | `DataTable` | Row selection, Enter to open |
 | `ElidedLabel` | Ellipsis and full text as tooltip |
@@ -44,8 +45,17 @@ Every status has an icon, a word and a colour.
 
 ## Accessibility
 
+Text and status colours reach 4.5:1 on every surface, including hovered and selected rows; the edges of
+fields and the focus colour reach 3:1. `tests/unit/test_design.py` calculates this for both palettes, so
+change a colour there first.
+
+Messages (`Toast`) appear in the title row, the one place without controls on every page. Lists and
+number fields ignore the mouse wheel, so scrolling cannot change a setting. On macOS the commands in
+`ui/commands.py` form the native menu bar; on Windows they are shortcuts.
+
 Every control is reachable with Tab and has a visible focus state and an accessible name. The theme
 follows the system, including the title bar. Icons are drawn at three times their size for high-DPI
 displays.
 
-Render all pages for review with `python scripts/screenshots.py OUTPUT_FOLDER`.
+Render all pages for review with `python scripts/screenshots.py OUTPUT_FOLDER`. Set
+`QT_SCALE_FACTOR=1.5` to see them scaled.

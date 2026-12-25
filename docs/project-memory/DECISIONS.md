@@ -19,6 +19,11 @@ and impact; then mark the old one "Superseded by ADR-nnn". All records below are
 | [ADR-011](#adr-011-agentsmd-is-canonical) | `AGENTS.md` is canonical |
 | [ADR-012](#adr-012-original-icon-generated-from-svg) | Original icon, generated from SVG |
 | [ADR-013](#adr-013-shortcut-to-the-source-installation) | Shortcut to the source installation |
+| [ADR-014](#adr-014-resolvers-are-stored-as-snapshots) | Resolvers are stored as snapshots |
+| [ADR-015](#adr-015-confirmation-for-public-dns) | Confirmation for public DNS |
+| [ADR-016](#adr-016-no-automatic-failover) | No automatic failover |
+| [ADR-017](#adr-017-one-inspection-for-a-comparison) | One inspection for a comparison |
+| [ADR-018](#adr-018-ask-before-updating-saved-data) | Ask before updating saved data |
 
 ## ADR-001: PySide6 for the user interface
 
@@ -55,6 +60,8 @@ and impact; then mark the old one "Superseded by ADR-nnn". All records below are
 - **Decision:** use the computer's DNS server. A custom address is an explicit choice per profile.
 - **Reasoning:** correct answers through a VPN, and no disclosure to third parties.
 - **Consequences:** results depend on the network, so the server is stored with every result.
+- **Extended:** the owner approved named public servers on 2026-12-25. The default did not change; see
+  ADR-015 and ADR-016.
 
 ## ADR-005: One global rate limiter
 
@@ -138,6 +145,51 @@ and impact; then mark the old one "Superseded by ADR-nnn". All records below are
 - **Reasoning:** uses the signed Python, needs no administrator rights and changes no security setting.
 - **Consequences:** it depends on the project folder and the environment; run the script again after
   either moves. Replace it with the signed package when PKG-001 is done.
+
+## ADR-014: Resolvers are stored as snapshots
+
+- **Context:** custom resolvers can be changed or deleted, but inspections are evidence (ADR-009).
+- **Alternatives:** store only a reference to the resolver.
+- **Decision:** profiles and inspections store the whole resolver. Custom resolvers are shared by all
+  profiles in the table `dns_presets`. A profile takes over a changed resolver when it is opened.
+- **Reasoning:** history cannot change, and a deleted resolver does not break a profile.
+- **Consequences:** the same name can stand for different addresses in old inspections, so the address is
+  always shown with it.
+
+## ADR-015: Confirmation for public DNS
+
+- **Context:** internal names must not leak to third parties by accident.
+- **Alternatives:** a warning without a question; one confirmation per profile; a list of known providers.
+- **Decision:** ask for every run and retry, with Cancel as the default button. The controller refuses to
+  start without it. A server is public if its address is, whatever its name; tunnelled IPv6 counts too.
+- **Reasoning:** the domain list changes between runs, and custom servers can be public as well.
+- **Consequences:** one more click for each run. System default is not covered, because the
+  application does not choose that server.
+
+## ADR-016: No automatic failover
+
+- **Context:** resolvers have a primary and a secondary address.
+- **Alternatives:** ask the secondary address when the primary fails.
+- **Decision:** the secondary address is used only when it is selected. Retries ask the same server.
+- **Reasoning:** the user must know which server a result came from.
+- **Consequences:** when a server is down, its lookups fail and the user decides what to do.
+
+## ADR-017: One inspection for a comparison
+
+- **Context:** several servers must be compared without extra load on DNS.
+- **Alternatives:** one inspection per server; parallel queries to different servers.
+- **Decision:** one inspection with a row for each domain and server. All servers are asked for a domain
+  before the next one. The single rate limiter (ADR-005) covers all of them. At most ten servers.
+- **Reasoning:** the answers for a domain are close together in time, and the delay cannot be bypassed.
+- **Consequences:** duration grows with the number of servers; the application shows the estimate.
+
+## ADR-018: Ask before updating saved data
+
+- **Context:** the new version needs migration 0002, and the owner's data must not be converted silently.
+- **Alternatives:** migrate at once after a backup.
+- **Decision:** ask at the start, explain that older versions cannot open the result, and back up first.
+- **Reasoning:** the user can stop and close the application without any change.
+- **Consequences:** one question after each update that has a migration.
 
 ## Accepted deviations from the specification
 

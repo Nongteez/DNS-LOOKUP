@@ -16,20 +16,21 @@ For IT security and network engineers who:
 - check that a list of applications resolves to the WAF
 - find domains that point elsewhere, or only partly to the WAF
 - compare results before and after a DNS change
+- compare the answers of internal and public DNS servers
 - hand over a report with the raw evidence
 
 ## Workflow
 
 1. Connect the VPN if the domains are internal.
 2. Create or open a profile.
-3. Enter or import domains, then add WAF subnets and choose the DNS server.
+3. Enter or import domains, then add WAF subnets and choose one DNS server or several to compare.
 4. Run the lookup and follow the results as they arrive.
 5. Review, compare with an earlier inspection, and export.
 
 ## Main features
 
-Profiles, domain import (Excel, CSV, text), subnet and label configuration, system or custom DNS
-server, rate-limited lookups with pause, resume, cancel and retry, live results, automatic history,
+Profiles, domain import (Excel, CSV, text), subnet and label configuration, choice of system,
+public or custom DNS servers, comparison of up to ten servers, rate-limited lookups with pause, resume, cancel and retry, live results, automatic history,
 comparison, export (Excel, CSV, text), backup and restore, light, dark and system themes.
 
 ## Platforms and technology
@@ -52,5 +53,5 @@ Not goals:
 
 ## Stage
 
-Version 1.0.0 is feature-complete from source and has not been released. See
+Version 1.1.0 is feature-complete from source, ready for user acceptance testing, and not released. See
 [PROGRESS.md](project-memory/PROGRESS.md).

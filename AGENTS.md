@@ -31,7 +31,10 @@ Do not change these without the owner's approval and an entry in
 
 - The DNS server's address is never reported as an application address.
 - DNS results are never invented. Unknown output becomes "Unrecognised output" with the raw text.
-- The system DNS server is the default. No public DNS server is preset or forced.
+- The system DNS server is the default. Public DNS servers are offered but never forced, and there is
+  no automatic change to another server.
+- Domains go to a public DNS server only after the user confirms it for that run or retry. The
+  inspection controller enforces this, not only the UI.
 - One rate limiter covers all workers and retries.
 - Stored inspections never change. A retry creates a new inspection.
 - Text the user entered is kept as typed, including invalid lines.
@@ -107,7 +110,7 @@ in `REQUIREMENTS.md`.
 Also update `CHANGELOG.md` for changes that users notice, and any technical document that is no
 longer true.
 
-Do not commit, push or publish unless the owner asks.
+Do not commit, push or publish unless the owner asks. Do not build a package without approval.
 
 ### Statuses
 

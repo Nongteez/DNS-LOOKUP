@@ -8,15 +8,18 @@ Limitations that concern users are explained in the
 | ISS-001 | Unsigned Windows package is blocked | Packaging | High | Open | PKG-001 |
 | ISS-002 | macOS is unverified | Platform | High | Open | MAC-001 |
 | ISS-003 | Company name in tests | Tests | Medium | Fixed 2026-12-25 | TEST-002 |
-| ISS-004 | Low contrast on selected and hovered rows | UI | Medium | Open | UI-001 |
+| ISS-004 | Low contrast on selected and hovered rows | UI | Medium | Fixed 2026-12-25 | UI-001 |
 | ISS-005 | No version control | Repository | High | Fixed 2026-12-25 | REPO-001 |
 | ISS-006 | Windows `nslookup` ignores NRPT rules | DNS engine | Medium | Limitation | NET-001 |
 | ISS-007 | Localised Windows errors are not recognised | DNS parser | Low | Limitation | DNS-001 |
 | ISS-008 | An interceptor can answer in place of the DNS server | DNS engine | Low | Limitation | None |
-| ISS-009 | Only the last attempt's raw output is kept | History | Low | By design | None |
-| ISS-010 | Some backups are never removed | Storage | Low | Open | None |
-| ISS-011 | A message can cover controls in a small window | UI | Low | Open | None |
+| ISS-009 | Only the last attempt's raw output is kept | History | Low | Fixed 2026-12-25 | DNS-002 |
+| ISS-010 | Some backups are never removed | Storage | Low | Fixed 2026-12-25 | DNS-002 |
+| ISS-011 | A message can cover controls in a small window | UI | Low | Fixed 2026-12-25 | DNS-002 |
 | ISS-012 | Git repository inside OneDrive | Repository | Medium | Open | REPO-002 |
+| ISS-013 | Tunnelled IPv6 forms of public servers needed no confirmation | DNS engine | Medium | Fixed 2026-12-25 | DNS-002 |
+| ISS-014 | Damaged rows in the database caused an unclear error | Storage | Low | Fixed 2026-12-25 | DNS-002 |
+| ISS-015 | System default can be a public server | DNS engine | Low | Limitation | None |
 
 ### ISS-001
 
@@ -31,26 +34,11 @@ Limitations that concern users are explained in the
 - Workaround: none.
 - Resolution: test on a Mac.
 
-### ISS-004
-
-Calculated from `ui/themes/tokens.py`; the target for normal text is 4.5:1.
-
-| Theme | Text | Background | Ratio |
-|---|---|---|---|
-| Light | `success` | `selected` | 4.24 |
-| Light | `success` | `hover` | 4.41 |
-| Light | `text_muted` | `selected` | 4.45 |
-| Dark | `error` | `selected` | 4.12 |
-| Dark | `text_muted` | `selected` | 4.14 |
-
-- Effect: slightly harder to read. An icon and a word still show the status.
-- Resolution: adjust the tokens.
-
 ### ISS-006
 
 - Some VPNs send only certain names to an internal server through the Name Resolution Policy Table.
   `nslookup` does not read it, so internal names can fail while browsers work.
-- Workaround: enter the internal DNS server as the custom server.
+- Workaround: add the internal DNS server as Custom DNS.
 
 ### ISS-007
 
@@ -63,22 +51,6 @@ Calculated from `ui/themes/tokens.py`; the target for normal text is 4.5:1.
   was answered.
 - Effect: the server shown is the one that was asked, not proof of who answered.
 
-### ISS-009
-
-- When a lookup is retried, the retry count is kept but the output of earlier attempts is not.
-
-### ISS-010
-
-- The ten newest automatic daily backups are kept. Backups made by the user, before a migration and
-  before a restore stay until the user deletes them.
-- Workaround: delete old files in the `backups` folder.
-
-### ISS-011
-
-- Reproduce: at 1000 x 640, open Configuration directly after an inspection ends. The completion
-  message lies over the lower edge of the panels until it disappears.
-- Workaround: wait or scroll.
-
 ### ISS-012
 
 - The project folder, including `.git`, is synchronised by OneDrive. It can lock or duplicate files
@@ -88,3 +60,9 @@ Calculated from `ui/themes/tokens.py`; the target for normal text is 4.5:1.
 - Workaround: let OneDrive finish before switching computers; keep only one computer working on the
   folder; run `git fsck` if something looks wrong.
 - Resolution: REPO-002.
+
+### ISS-015
+
+- If the computer or its router uses a public DNS server, System default sends names there, exactly as
+  every other program does. The application asks for confirmation only for servers it selects itself.
+- Workaround: choose an internal server as Custom DNS.

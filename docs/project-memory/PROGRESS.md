@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | Last updated | 2026-12-25 |
-| Version in source | 1.0.0, not released |
-| Phase | 6, quality assurance and packaging |
+| Version in source | 1.1.0, not released |
+| Phase | 6, quality assurance; packaging waits for approval |
 | Current task | None in progress |
-| Next action | [DNS-002](TASKS.md#dns-002), DNS resolver selection |
+| Next action | [TEST-003](TASKS.md#test-003), user acceptance testing |
 
 Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 [TEST_REPORT.md](TEST_REPORT.md).
@@ -19,7 +19,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | 2 UI foundation | Verified | UI tests and screenshots on Windows |
 | 3 Profiles and storage | Verified | Integration tests |
 | 4 DNS engine | In Progress | Verified on Windows with public names; VPN and macOS open |
-| 5 Results and history | Verified | Integration and UI tests; small gaps in TEST-001 |
+| 5 Results and history | Verified | Integration and UI tests |
 | 6 Quality and packaging | In Progress | The Windows package has never been started; no macOS package |
 
 ## Features
@@ -29,38 +29,38 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Feature | Requirements | Status | Evidence or gap |
 |---|---|---|---|
 | Profile management | PROF-01 to 04 | Verified | `test_app.py`, `test_storage.py` |
-| Domain input and import | IMP-01 to 05 | Verified | `test_import_export.py`, `test_validators.py`; the drop action itself is untested |
+| Domain input and import | IMP-01 to 05 | Verified | `test_import_export.py`, `test_validators.py`, `test_startup.py` |
 | Subnet matching and status | SUB-01 to 05 | Verified | `test_subnet_matcher.py` |
 | DNS engine on Windows | DNS-01 to 05 | Verified | `test_dns_parser.py`, `test_execution.py`, real smoke test |
-| Localised Windows errors | DNS-04 | Implemented | Shown as "Unrecognised output"; no real localised sample |
+| Localised Windows errors | DNS-04 | Implemented | Known English reasons are recognised in translated sentences, the rest is "Unrecognised output"; no real localised sample |
 | DNS engine on macOS | DNS-05, RES-04 | Implemented | Synthetic output only |
-| System and custom resolver | RES-01, 02, 05, 06 | Verified | Tests and smoke test; custom server only against an address where nothing listens |
+| Resolver selection and custom resolvers | RES-01, 02, 05 to 08, 10, 11 | Verified | `test_resolvers.py` (unit and UI), real smoke test with all public servers; no custom server that answers was available |
+| Confirmation for public DNS | RES-09 | Verified | `test_resolver_runs.py`, `test_resolvers.py`, real smoke test |
+| Multi-resolver comparison | CMP-01 to 06 | Verified | `test_resolver_runs.py`, `test_resolvers.py`, real smoke test |
 | VPN and internal DNS | RES-03 | Implemented | Never tried with a VPN |
 | Execution settings and controls | EXE-01 to 07 | Verified | `test_execution.py`, `test_inspection.py`, `test_app.py` |
-| Results page | UI-01 to 03 | Verified | `test_app.py`; copy actions are untested |
+| Results page | UI-01 to 03 | Verified | `test_app.py`, `test_startup.py` |
 | History and comparison | HIS-01 to 03 | Verified | `test_inspection.py`, `test_app.py` |
 | Export | EXP-01 to 03 | Verified | `test_import_export.py` |
-| Local storage and backup | STO-01 to 03 | Verified | `test_storage.py`, `test_app.py`; first-launch flow and daily backup are untested |
+| Local storage and backup | STO-01 to 03 | Verified | `test_storage.py`, `test_app.py`, `test_startup.py` |
 | Security controls | SEC-01 to 03 | Verified | Tests and source review |
 | Synthetic test data | SEC-04 | Verified | Search of the repository on 2026-12-25 |
 | Application icon | PKG-01, 02 | Verified | `test_launchers.py`; seen on the shortcut and the window |
-| Windows Desktop shortcut | PLT-01 | Verified | Application started through the shortcut |
-| macOS source launcher | PLT-02 | Implemented | Script logic tested with stand-in commands only |
-| Extended resolver selection | PROP-01 | Not Started | DNS-002 |
+| Windows Desktop shortcut | PLT-01 | Verified | Opened directly for 1.0.0; for 1.1.0 its command was run with a temporary data folder |
+| macOS source launcher and menu bar | PLT-02 | Implemented | Script logic and menu content tested on Windows only |
 | Themes and icons | UX-01, 02 | Verified | UI test and screenshots |
-| Accessibility | UX-03 | In Progress | Keyboard tested; contrast gaps (UI-001), no screen reader test |
-| High DPI and resizing | UX-04 | Implemented | Resizing tested; no real scaled display |
+| Accessibility | UX-03 | In Progress | Keyboard tested, contrast calculated by `test_design.py`; no screen reader test (UI-002) |
+| High DPI and resizing | UX-04 | Implemented | Resizing tested, one page rendered at 150%; no real scaled display |
 | Runs on Windows | PLT-01 | Verified | From source on Windows 11 |
 | Runs on macOS | PLT-02 | Implemented | Never started on a Mac |
-| Windows package | PKG-01 | Blocked | Built; an unsigned `.exe` is blocked here (PKG-001) |
+| Windows package | PKG-01 | Blocked | 1.0.0 built, 1.1.0 not; an unsigned `.exe` is blocked here (PKG-001) |
 | Windows installer | PKG-01 | Implemented | Script written, never compiled |
 | macOS package | PKG-02 | Implemented | Build script and configuration written, never run |
-| Automated tests | QA-01 | Verified | 176 passed |
+| Automated tests | QA-01 | Verified | 275 passed |
 
 ## Missing features
 
 No approved requirement is without an implementation. What is missing is evidence, listed above.
-The next feature, resolver selection (DNS-002), still needs its requirements.
 
 ## Blockers
 
@@ -71,4 +71,3 @@ The next feature, resolver selection (DNS-002), still needs its requirements.
 | No authorised VPN environment | NET-001 | A test by someone with VPN access |
 | No license chosen | LIC-001 | Decision |
 | Project is inside OneDrive | REPO-002 | A new location |
-| Scope of resolver selection is open | DNS-002 | Answers to the questions in the task |

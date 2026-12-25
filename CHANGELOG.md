@@ -5,9 +5,27 @@ User-facing changes by version. Work items are in
 
 ## Unreleased
 
-The first version, numbered 1.0.0 in the source. It has not been released.
+Numbered 1.1.0 in the source. Neither 1.0.0 nor 1.1.0 has been released.
 
-### Added
+### 1.1.0
+
+- Choose the DNS server for each profile: system default, Cloudflare, Google, Quad9, OpenDNS or a saved
+  custom server, with its primary or secondary address
+- Compare up to ten DNS servers in one inspection, with highlighted differences, details for each
+  server, history and exports
+- Confirmation before domain names are sent to a public DNS server
+- Preview of the `nslookup` command
+- Output of all attempts is kept when a lookup is retried
+- Exports name the DNS provider and the requested server. "Server" columns are now called "Reported
+  Server", and the summary counts domains and lookups separately
+- Better contrast in both themes; messages no longer cover controls; clearer layout in small windows
+- Scrolling over a list or number field no longer changes it
+- Native menu bar and shortcuts on macOS (not yet tested on a Mac)
+- The last ten automatic backups of each kind are kept; backups you create are never removed
+- The first start with existing data asks before the database is updated. Version 1.0.0 cannot open the
+  updated data
+
+### 1.0.0
 
 - Profiles with domains, Internal WAF subnets, DNS server and lookup settings
 - Domain import from Excel, CSV and text files with a preview
