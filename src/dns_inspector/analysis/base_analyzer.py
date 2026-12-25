@@ -98,7 +98,8 @@ class RuleAnalyzer(AnalysisModule, ABC):
     action: ClassVar[str] = "Apply Comparison"
     default_name: ClassVar[str]  # of the first configuration
     provider_ids: ClassVar[tuple[str, ...]] = ()  # built-in references; empty: no providers
-    default_provider: ClassVar[str] = ""  # of references that name none
+    # Of references that were stored before they could name a provider or none.
+    default_provider: ClassVar[str] = ""
     combines: ClassVar[bool] = False  # one analysis may use several references
 
     def check(self, values: dict[str, str]) -> dict[str, FieldCheck]:

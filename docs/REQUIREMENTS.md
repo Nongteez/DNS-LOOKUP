@@ -61,11 +61,15 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 | ANA-09 | Modules are declared in an internal registry; no code is loaded from outside |
 | ANA-10 | A module that needs the network must declare it and get the user's agreement |
 | ANA-11 | Open, repeat, compare, export and delete analyses from history without a lookup |
-| ANA-12 | Built-in references for Radware Cloud WAF, Cloudflare, AWS and Microsoft Azure, only with entries from the provider's documentation, with source and date. They cannot be changed or deleted; a change makes a copy. Nothing is downloaded |
+| ANA-12 | Built-in references for Radware Cloud WAF, Cloudflare, AWS and Microsoft Azure, only with entries from the provider's documentation, with source and date. They cannot be changed or deleted; changes can be saved as a copy. Nothing is downloaded |
 | ANA-13 | Create, edit and delete reference profiles with CNAMEs, addresses, source, date and an optional logo |
 | ANA-14 | Provider column in the reference tabs: logos only, only with stored evidence, several if several match; names in tooltip, search, details and exports |
 | ANA-15 | Custom Analysis compares with several references if the user selects them, and keeps their evidence apart |
 | ANA-16 | Finished analyses keep provider, references and logo when a profile is changed or deleted |
+| ANA-17 | Both reference tabs offer "Not used", all presets and all custom profiles; new profiles start with "Not used", earlier selections stay |
+| ANA-18 | "Not used" compares with rules entered by hand. They name no provider in results, details, exports and history, whatever they contain, and are kept while another reference is selected |
+| ANA-19 | A saved reference profile changes only with an explicit save; unsaved edits are not lost without a question |
+| ANA-20 | Analysis tabs filter by status, provider, DNS status, match type, DNS records, DNS server and reference profile, only with values that the inspection contains. OR within a category, AND between categories and with the search |
 
 ### DNS engine
 
@@ -181,3 +185,4 @@ None.
 | PROP-06 | DNS Comparison tab | Requested by the owner on 2026-12-25; now CMP-07 to CMP-10 |
 | PROP-07 | Automatic domain normalization | Requested by the owner on 2026-12-25; now IMP-08 to IMP-11 |
 | PROP-08 | Provider presets, logos and reference profiles | Requested by the owner on 2026-12-25; now ANA-12 to ANA-16 and STO-05 |
+| PROP-09 | Reference selection, manual rules and analysis filters | Requested by the owner on 2026-12-25; now ANA-17 to ANA-20 |

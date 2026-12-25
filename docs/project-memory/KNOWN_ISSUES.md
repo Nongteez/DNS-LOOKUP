@@ -28,6 +28,7 @@ Limitations that concern users are explained in the
 | ISS-021 | The speed test with 10,000 rows can exceed its limit of one second | Tests | Low | Open | None |
 | ISS-022 | A database backup does not contain the images of reference profiles | Storage | Low | Limitation | None |
 | ISS-023 | Provider presets are incomplete and can become outdated | Analysis | Low | Limitation | None |
+| ISS-024 | Unsaved edits of a reference profile exist only in memory | UI | Low | Limitation | None |
 
 ### ISS-001
 
@@ -92,6 +93,7 @@ Limitations that concern users are explained in the
 - Commit `f469182` failed the same way in the same minutes, so UI-005 did not cause it. The same test passed
   earlier that day; the speed of the computer changes. It passed again
   later. The limit was not raised.
+- For UI-008 it failed 2 of 12 times with commit `b6639fd` and 4 of 12 times with the new code, run in turn.
 
 ### ISS-022
 
@@ -103,6 +105,11 @@ Limitations that concern users are explained in the
 - They hold only documented names (ADR-030). Not covered: other services, AWS China, Azure Government, the older
   `radwarecloud.com` names, and address ranges of AWS, Azure and Radware.
 - Effect: no logo and Not Matched, never a wrong provider. Workaround: a reference profile with the missing entries.
+
+### ISS-024
+
+- After a crash the edits since the last Save are gone; closing the window normally asks first. Manual rules are not
+  affected, they are saved automatically. Applied rules are always in the analysis and can be saved from Rules Used.
 
 ### ISS-020
 

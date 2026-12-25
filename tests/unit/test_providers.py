@@ -62,7 +62,7 @@ def test_the_four_presets_are_complete_and_valid():
 def test_modules_offer_the_right_presets():
     assert {m.id: m.provider_ids for m in RULE_MODULES} == {
         "internal_waf": (),
-        "radware_cwaf": ("radware",),
+        "radware_cwaf": ("radware", "cloudflare", "aws", "azure"),
         "custom_cidr": ("radware", "cloudflare", "aws", "azure"),
     }
 

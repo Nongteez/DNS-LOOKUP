@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QStackedWidget, QVBoxLayou
 
 from dns_inspector.analysis.base_analyzer import RuleAnalyzer
 from dns_inspector.analysis.providers import ProviderMatch, find_providers
+from dns_inspector.analysis.result_filter import ResultFilter
 from dns_inspector.app import AppContext
 from dns_inspector.core.clock import local_text, plural
 from dns_inspector.models.analysis_profile import PRESET_PREFIX
@@ -23,7 +24,7 @@ from dns_inspector.models.inspection import InspectionSession
 from dns_inspector.models.lookup_result import LookupResult
 from dns_inspector.services.reports import AnalysisData, analysis_report
 from dns_inspector.ui.actions import Notify
-from dns_inspector.ui.analysis_views.base_view import ResultsView, checkable_menu
+from dns_inspector.ui.analysis_views.base_view import ResultsView
 from dns_inspector.ui.analysis_views.rules_panel import RulesPanel
 from dns_inspector.ui.components.basic import (
     Button,
@@ -33,13 +34,14 @@ from dns_inspector.ui.components.basic import (
 )
 from dns_inspector.ui.components.editor import LineEditor
 from dns_inspector.ui.components.facts import Fact, FactGroup
+from dns_inspector.ui.components.filter_panel import FilterPanel
 from dns_inspector.ui.components.provider_logo import LogoCells, provider_tooltip
 from dns_inspector.ui.components.summary import Metric, SummaryCards
 from dns_inspector.ui.components.table import DataTable
 from dns_inspector.ui.dialogs.base import Dialog, show_error
 from dns_inspector.ui.status_style import ANALYSIS_STYLE, analysis_parts
 from dns_inspector.ui.table_models.list_model import ListColumn, ListFilter, ListModel
-from dns_inspector.ui.text import tooltip
+from dns_inspector.ui.text import button_text, tooltip
 from dns_inspector.ui.themes.tokens import Space
 from dns_inspector.workers.task import run_in_background
 
@@ -106,6 +108,7 @@ class RulesView(ResultsView):
         self.analyses: list[AnalysisSession] = []
         self._by_position: dict[int, AnalysisResult] = {}
         self._providers: dict[int, list[ProviderMatch]] = {}
+        self._options = ResultFilter(module)
         self._applying = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -177,9 +180,9 @@ class RulesView(ResultsView):
     def _filter_row(self) -> QHBoxLayout:
         what = "provider, CNAME, IP or rule" if self.module.uses_cname else "IP or rule"
         row = self._toolbar(f"Search domain, {what}")
-        self.status_actions = checkable_menu(
-            self.filter_menu, [(s, s.label) for s in self.module.statuses], self._apply_filter
-        )
+        self.filters = FilterPanel(self.filter_menu, self.images)
+        self.filters.show_categories(self._options.categories)
+        self.filters.changed.connect(self._apply_filter)
         self.search.textChanged.connect(self._apply_filter)
         return row
 
@@ -214,7 +217,7 @@ class RulesView(ResultsView):
         self._show_analysis(found or (self.analyses[0] if self.analyses else None))
         # A preset is not stored, so the panel cannot know by itself that it was in use.
         used = self.analysis.config_id if self.analysis else ""
-        if used.startswith(PRESET_PREFIX) and self.panel.is_blank:
+        if used.startswith(PRESET_PREFIX) and self.panel.is_undecided:
             self._load_references()
 
     def show_analysis(self, analysis_id: str) -> None:
@@ -239,7 +242,12 @@ class RulesView(ResultsView):
             for position, found in self._by_position.items()
             if analysis
         }
+        # The old filter does not know the new rows.
+        self.filter.set_filter(None)
+        self._options = ResultFilter(self.module, analysis, rows, self._providers_in)
         self.model.set_rows(rows)
+        self.filters.show_categories(self._options.categories)
+        self._apply_filter()
         if analysis:
             self.analysis_box.setCurrentIndex(self.analyses.index(analysis))
             self.analysis_box.setToolTip(tooltip(self.analysis_box.currentText()))
@@ -253,6 +261,8 @@ class RulesView(ResultsView):
 
     def refresh(self) -> None:
         """Called when a run ends and when the tab is opened."""
+        if not self.live:
+            self.panel.sync()
         if self.analysis is None:
             self._reload()
         else:
@@ -291,9 +301,11 @@ class RulesView(ResultsView):
                 "The analysis is available when the inspection is finished."
             )
         if not has_rules:
+            how = "Enter the rules on the right"
+            if self.module.provider_ids:
+                how = "Choose a reference or enter rules on the right"
             return "No reference rules yet", (
-                f"{self.module.description} Enter the rules on the right, then choose "
-                f"{self.module.action}."
+                f"{self.module.description} {how}, then choose {self.module.action}."
             )
         return "Not analysed yet", (
             f"Choose {self.module.action} to compare {plural(len(self.results), 'stored result')} "
@@ -306,7 +318,11 @@ class RulesView(ResultsView):
         if not self.session or self.live or self._applying or not self.panel.flush():
             return
         inspection_id = self.session.id
-        config = replace(self.panel.current, values=self.panel.values())
+        used = self.panel.references()[0]
+        # A profile from another tab is used with the rules of this one.
+        config = replace(
+            self.panel.current, module_id=self.module.id, name=used.name, values=used.values
+        )
         more = self.panel.more()
         self._applying = True
         self._update_state()
@@ -412,11 +428,11 @@ class RulesView(ResultsView):
         return self.filter.rowCount(), self.model.rowCount(), self.filter.is_active
 
     def _apply_filter(self) -> None:
-        chosen = {s for s, action in self.status_actions.items() if action.isChecked()}
+        chosen, options = self.filters.chosen(), self._options
         needle = self.search.text().strip().casefold()
 
         def accepts(row: AnalysisRow) -> bool:
-            if chosen and row.analysis.status not in chosen:
+            if not options.accepts(row, chosen):
                 return False
             texts = [*row.lookup.search_text]
             texts += [t for m in row.analysis.matches for t in (m.rule or "", m.label)]
@@ -424,16 +440,12 @@ class RulesView(ResultsView):
             return not needle or any(needle in t.casefold() for t in texts)
 
         self.filter.set_filter(accepts if chosen or needle else None)
-        text = "Filter"
-        if chosen:
-            text = next(iter(chosen)).label if len(chosen) == 1 else f"{len(chosen)} statuses"
-        self.status_button.setText(text)
+        self.status_button.setText(button_text(self.filters.summary()))
         self.update_shown()
 
     def clear_filters(self) -> None:
         self.search.clear()
-        for action in self.status_actions.values():
-            action.setChecked(False)
+        self.filters.clear()
 
     def report(self, *, filtered: bool):
         if not self.session or not self.analysis:

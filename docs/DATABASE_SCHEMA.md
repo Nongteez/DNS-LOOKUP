@@ -8,8 +8,8 @@ The source is `src/dns_inspector/storage/migrations/`.
 | `profiles` | Name (unique without regard to case), domain text as typed, DNS and execution settings, cached counts |
 | `sessions` | One inspection: times, status, `parent_id` for a retry, and JSON snapshots of domains, DNS, settings and DNS summary |
 | `results` | One row per domain and DNS server: resolver, requested server, DNS status, addresses, CNAME chain, command, output, output of earlier attempts, exit code, duration |
-| `analysis_configs` | Saved rules of a module: name, fields as typed (`values_json`, with `provider` and the ID of the `logo`), and the profile they belong to; without a profile they are offered in every profile |
-| `analysis_sessions` | One finished analysis of an inspection: module, copy of the configuration (more references under `more_references`), counts, time. Written once |
+| `analysis_configs` | Saved rules of a module: name, fields as typed (`values_json`, with `provider` and the ID of the `logo`; `manual` marks the rules of "Not used"), and the profile they belong to; without a profile they are offered in every profile |
+| `analysis_sessions` | One finished analysis of an inspection: module, copy of the configuration (more references under `more_references`, the name of a profile with unsaved edits under `edited`), counts, time. Written once |
 | `analysis_results` | One row per lookup of an analysis: status, compared values with the rule each one matched and, if there are several, its `reference`, message |
 | `dns_presets` | Custom resolvers: name, primary and optional secondary server |
 

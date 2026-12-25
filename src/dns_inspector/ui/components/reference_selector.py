@@ -1,13 +1,15 @@
-"""Drop-down list of reference profiles: built-in presets, the user's own, and a new one."""
+"""Drop-down list of reference profiles: none, built-in presets, the user's own, a new one."""
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 
 from PySide6.QtCore import QModelIndex, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QPainter, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import QComboBox, QStyledItemDelegate, QStyleOptionViewItem
 
+from dns_inspector.analysis.registry import rule_module
 from dns_inspector.models.analysis_profile import AnalysisConfiguration
 from dns_inspector.ui.components.basic import ignore_wheel
 from dns_inspector.ui.components.provider_logo import LogoImages
@@ -17,12 +19,15 @@ from dns_inspector.ui.themes.tokens import Size, Space
 
 _ID = Qt.ItemDataRole.UserRole + 1
 _CREATE = "create"
+_LINE = Qt.ItemDataRole.UserRole + 2  # a line above this item starts a new section
+NOT_USED = "Not used"
 
 
 class _Items(QStyledItemDelegate):
     """Marks the selected reference; Qt shows only what the pointer is over."""
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+        full = option.rect.right()
         chosen = index.row() == self.parent().currentIndex()
         if chosen:
             option.rect = option.rect.adjusted(0, 0, -(Size.ICON + Space.SM), 0)
@@ -31,15 +36,30 @@ class _Items(QStyledItemDelegate):
             top = option.rect.top() + (option.rect.height() - Size.ICON) // 2
             area = QRect(option.rect.right() + Space.XS, top, Size.ICON, Size.ICON)
             theme().icon("check", "text").paint(painter, area)
+        if index.data(_LINE):
+            painter.setPen(theme().color("border"))
+            painter.drawLine(option.rect.left(), option.rect.top(), full, option.rect.top())
+
+
+def reference_names(configs: Sequence[AnalysisConfiguration]) -> dict[str, str]:
+    """Texts by ID. Data of earlier versions may have the same name on two tabs."""
+    count = Counter(c.name.casefold() for c in configs if not c.is_preset)
+    names = {}
+    for config in configs:
+        notes = ["all profiles"] if config.is_shared and config.id and not config.is_preset else []
+        if count[config.name.casefold()] > 1 and not config.is_preset:
+            notes.append(rule_module(config.module_id).name)
+        names[config.id] = f"{config.name} ({', '.join(notes)})" if notes else config.name
+    return names
 
 
 class ReferenceSelector(QComboBox):
     chosen = Signal(str)  # configuration ID
     create_requested = Signal()
 
-    def __init__(self, images: LogoImages, name: str, default_provider: str) -> None:
+    def __init__(self, images: LogoImages, name: str) -> None:
         super().__init__()
-        self._images, self._default = images, default_provider
+        self._images = images
         self._shown: tuple[list, list, str] = ([], [], "")
         self._items = QStandardItemModel(self)
         self.setModel(self._items)
@@ -49,7 +69,7 @@ class ReferenceSelector(QComboBox):
         self.setMinimumHeight(Size.LOGO + Space.SM)
         self.setMinimumContentsLength(12)
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.setMaxVisibleItems(12)
+        self.setMaxVisibleItems(14)
         ignore_wheel(self)
         self.activated.connect(self._activated)
         theme().changed.connect(self._repaint)
@@ -64,15 +84,23 @@ class ReferenceSelector(QComboBox):
         current: str,
     ) -> None:
         self._shown = (list(presets), list(own), current)
+        """`current` is empty when no reference is used."""
         self._items.clear()
+        none = QStandardItem(self._images.framed("minus"), NOT_USED)
+        none.setData("", _ID)
+        none.setToolTip("Compare with rules that you enter yourself. Matches name no provider.")
+        none.setSizeHint(QSize(0, Size.LOGO + Space.SM))
+        self._items.appendRow(none)
         self._add_heading("Built-in Presets")
         for config in presets:
-            self._add(config)
+            self._add(config, config.name)
         self._add_heading("Custom Profiles")
+        names = reference_names(own)
         for config in own:
-            self._add(config)
+            self._add(config, names[config.id])
         create = QStandardItem(self._images.framed("plus"), "Create Reference Profile…")
         create.setData(_CREATE, _ID)
+        create.setData(True, _LINE)
         create.setSizeHint(QSize(0, Size.LOGO + Space.SM))
         self._items.appendRow(create)
         self.select(current)
@@ -91,13 +119,12 @@ class ReferenceSelector(QComboBox):
         item.setFont(font)
         item.setForeground(theme().color("text_muted"))
         item.setSizeHint(QSize(0, 28))
+        item.setData(True, _LINE)
         self._items.appendRow(item)
 
-    def _add(self, config: AnalysisConfiguration) -> None:
-        provider = config.values.get("provider") or self._default
+    def _add(self, config: AnalysisConfiguration, text: str) -> None:
+        provider = config.values.get("provider", "")
         icon = self._images.icon(provider, config.values.get("logo", ""))
-        shared = config.is_shared and config.id and not config.is_preset
-        text = f"{config.name} (all profiles)" if shared else config.name
         item = QStandardItem(icon, text)
         item.setData(config.id, _ID)
         item.setToolTip(tooltip(text))

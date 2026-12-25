@@ -213,9 +213,15 @@ class ResultsPage(QWidget):
     def flush(self) -> bool:
         return all([view.panel.flush() for view in self.rule_views])
 
+    def unsaved_references(self) -> list[str]:
+        """Names of the reference profiles and presets with changes that were not saved."""
+        found = [name for view in self.rule_views for name in view.panel.unsaved_names()]
+        return list(dict.fromkeys(found))
+
     def discard(self) -> None:
         for view in self.rule_views:
             view.panel.discard()
+            view.panel.drafts.clear()
 
     # -- loading -------------------------------------------------------------------
 

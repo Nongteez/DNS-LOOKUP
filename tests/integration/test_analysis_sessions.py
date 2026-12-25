@@ -59,6 +59,8 @@ def inspection(inspect, runner):
 
 
 def rules(engine, profile, text, module="internal_waf", name="Main", key="addresses"):
+    if name == "Main" and module != "internal_waf":
+        name = f"Main {module}"  # the reference modules share their names
     return engine.create_configuration(module, profile.id, name, {key: text})
 
 

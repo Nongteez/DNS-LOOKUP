@@ -8,9 +8,9 @@ history belongs in the [session logs](sessions/).
 Version 1.2.0 works from source on Windows 11 and the owner has accepted everything up to UI-005. It is not
 released, and there is no package of this version. No code is half finished.
 
-- **Last completed task:** UI-007, provider presets, logos and reference profiles (ADR-030). No database change. **The
-  owner has not accepted it yet.**
-- **Before that:** UI-006, automatic domain normalization (ADR-029), **also not accepted yet**; UI-005, DNS Comparison tab (ADR-028);
+- **Last completed task:** UI-008, "Not used" with manual rules, the same references on both tabs, analysis filters
+  (ADR-031). No database change. **The owner has not accepted it yet.**
+- **Before that:** UI-007, provider presets, logos and reference profiles (ADR-030), **not accepted yet**; UI-006, automatic domain normalization (ADR-029), **also not accepted yet**; UI-005, DNS Comparison tab (ADR-028);
   UI-004, clearer configuration workspace, duplicate option and resolver check boxes (ADR-027);
   UI-003, clearer results workspace (ADR-026); REPO-003, renamed to DNS Inspector (ADR-025); ANA-001, modular analysis workspace (ADR-020 to ADR-024); TEST-004, independent review, autosave fixed (ISS-016); DNS-002 with multi-resolver comparison, TEST-001 and UI-001.
 - **Earlier:** SETUP-001 (Git, icon, shortcut), DOC-001 (documentation), BUILD-001 (application).
@@ -21,7 +21,8 @@ released, and there is no package of this version. No code is half finished.
 
 ## Next task
 
-The owner reviews UI-006 and UI-007, then decides about packaging (PKG-001), which needs approval and
+The owner reviews UI-006, UI-007 and UI-008. They have also announced a change of resolver logos and execution settings;
+it was not started and needs their task description. Then the owner decides about packaging (PKG-001), which needs approval and
 a certificate. UI-002 is open; everything else is blocked.
 
 ## Commands
@@ -57,6 +58,8 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"  # this computer; new 
 - To add an analysis module, follow [ARCHITECTURE.md](../ARCHITECTURE.md#analysis-modules).
 - Two modules compare DNS servers: `side_by_side` is DNS Comparison, `dns_comparison` is Resolver Comparison.
 - Provider data is only in `analysis/providers.py`. Check the sources in ADR-030 before you change it, and set the new date.
+- Edits of a reference profile are not stored until Save. In UI tests, clear `panel.drafts` or answer the question when
+  the window closes; the fixture in `tests/ui/conftest.py` does this.
 - The owner's original logo files were in `.pytest_cache/assets/providers`, a folder that Git ignores and pytest may
   clear. The copies in `src/dns_inspector/assets/providers` are identical.
 - A widget must connect `theme().changed` to a method, not to a lambda: a lambda outlives the widget.
@@ -76,8 +79,8 @@ Problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Recently changed
 
-Reference presets, logos, Provider column (UI-007), web addresses as input (UI-006); before that configuration page, duplicate handling, resolver selection, command preview; before that results tabs, summary cards, status row, Inspection Details; before that the product name and the analysis
-modules. See the session logs of the [provider references](sessions/2026-12-25-provider-references.md), the
+Reference list, manual rules, analysis filters (UI-008); reference presets, logos, Provider column (UI-007), web addresses as input (UI-006); before that configuration page, duplicate handling, resolver selection, command preview; before that results tabs, summary cards, status row, Inspection Details; before that the product name and the analysis
+modules. See the session logs of the [reference selection](sessions/2026-12-25-reference-selection-filters.md), the [provider references](sessions/2026-12-25-provider-references.md), the
 [configuration workspace](sessions/2026-12-25-configuration-workspace-ui.md), the [results workspace](sessions/2026-12-25-results-workspace-ui.md), the
 [rename](sessions/2026-12-25-rename-dns-inspector.md) and the
 [analysis workspace](sessions/2026-12-25-modular-analysis.md).
@@ -85,4 +88,4 @@ modules. See the session logs of the [provider references](sessions/2026-12-25-p
 ## Related documents
 
 [Architecture](../ARCHITECTURE.md), [decisions](DECISIONS.md) (start with ADR-002 to ADR-005, ADR-014
-to ADR-018 and ADR-020 to ADR-030), [test report](TEST_REPORT.md), [progress](PROGRESS.md).
+to ADR-018 and ADR-020 to ADR-031), [test report](TEST_REPORT.md), [progress](PROGRESS.md).

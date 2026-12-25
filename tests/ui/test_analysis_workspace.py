@@ -103,7 +103,7 @@ def test_internal_waf_workflow(qtbot, context, results):
     texts = " ".join(texts_in(view.details))
     assert "10.0.14.0/24 (Main)" in texts and "No matching rule" in texts
     view.clear_filters()
-    view.status_actions[AnalysisStatus.NOT_EVALUATED].setChecked(True)
+    view.filters.box("status", AnalysisStatus.NOT_EVALUATED).setChecked(True)
     assert [r.lookup.domain for r in view.filter.visible_rows()] == ["h3.example.com"]
 
 
@@ -111,7 +111,7 @@ def test_radware_needs_rules_and_evidence(qtbot, results):
     results.show_module("radware_cwaf")
     view = results.current_view
     assert not view.panel.apply_button.isEnabled()
-    assert all(not text for text in view.panel.values().values())
+    assert all(not editor.toPlainText() for editor in list(view.panel.editors.values())[:2])
     enter(view, "*.edge.example.net Edge", "cnames")
     view.panel.editors["source"].setText("Onboarding note")
     view.panel.editors["updated"].setText("yesterday")
@@ -162,25 +162,21 @@ def test_configurations_can_be_saved_and_selected(qtbot, window, context, profil
 
     name("Partner network")
     panel.create()
-    assert not any(panel.values().values())
+    assert not any(panel.values().values()) and panel.current.name == "Partner network"
     enter(results.current_view, "192.0.2.0/24")
+    panel.save_changes()
     panel.set_shared(True)
     names = [panel.selector.itemText(i) for i in range(panel.selector.count())]
     own = names[names.index("Custom Profiles") + 1 : -1]
-    assert "Partner network (all profiles)" in own and len(own) == 2
-    first = next(c for c in panel.configurations if c.name == "Reference list")
-    panel.choose(first.id)
+    assert own == ["Partner network (all profiles)"]
+    panel.choose("")  # the manual rules are still there
     assert panel.values()["addresses"] == "10.0.14.0/24"
-    name("Renamed")
-    panel.rename()
-    assert panel.current.name == "Renamed"
-    answer_dialog(press("Delete"))
-    panel.delete()
-    assert panel.current.name == "Partner network"
+    assert panel.current.is_manual and panel.selector.currentText() == "Not used"
 
     other = context.profiles.create("Other")
     window.open_profile(other.id)
     results.show_module("custom_cidr")
+    panel.choose(next(c.id for c in panel.configurations if "Partner" in c.name))
     assert panel.values()["addresses"] == "192.0.2.0/24"  # shared with every profile
     panel._build_menu()
     assert [a.isChecked() for a in panel._menu.actions() if a.isCheckable()] == [True]

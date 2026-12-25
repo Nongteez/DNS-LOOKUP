@@ -44,7 +44,7 @@ class ReferenceDialog(Dialog):
         super().__init__(parent, title, width=720)
         self._module, self._logos, self._save_profile = module, logos, save
         self._values = dict(values or {})
-        self._provider = self._values.get("provider") or module.default_provider
+        self._provider = self._values.get("provider", "")
         self._new_logo = b""
         self.result_value: object = None
 

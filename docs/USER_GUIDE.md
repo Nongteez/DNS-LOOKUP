@@ -138,6 +138,13 @@ Compares every resolved address with your WAF networks.
 ### Radware Cloud WAF and Custom Analysis
 
 Both compare CNAMEs and addresses with a **reference**. Choose one in the list and select **Apply**. Nothing is looked up again.
+Both tabs offer the same list:
+
+- **Not used:** enter or import the rules yourself. They are saved automatically for this profile and tab, and are still
+  there when you return from another reference. A match says Matched but names no provider and shows no logo, even if
+  a rule looks like a provider's name. Without rules nothing is evaluated.
+- **Built-in Presets:** the four providers below.
+- **Custom Profiles:** your own references.
 
 | Built-in preset | CNAMEs | Addresses |
 |---|---|---|
@@ -147,11 +154,15 @@ Both compare CNAMEs and addresses with a **reference**. Choose one in the list a
 | Microsoft Azure (Front Door, App Service, public IP names) | `*.azurefd.net`, `*.azurewebsites.net`, `*.cloudapp.azure.com` | None |
 
 The presets come from the documentation of the providers, last checked on 2026-12-25, and are never updated over the
-network. The Radware tab offers only the Radware preset; Custom Analysis offers all four. A preset cannot be changed: when you
-edit its rules, you get your own copy.
+network. A preset cannot be changed; save your changes as a profile of your own.
 
-An AWS CloudFront name does not count as Radware. If one of your Radware sites uses a certain CloudFront name, enter that
-exact name in a reference profile of your own.
+When you edit a profile or a preset, "Unsaved changes" appears. You can apply the edited rules without saving; the analysis is
+then marked "(edited)". **Save** changes the profile, **Discard** returns to the saved rules. Until then your edits are
+kept while the application is open, and closing it asks first.
+
+An AWS CloudFront name does not count as Radware. If one of your Radware sites uses a certain CloudFront name, duplicate
+the Radware preset and add that exact name; the copy still counts as Radware. A profile made with **Create Reference
+Profile…** stands for itself and shows its own name and logo.
 
 **Create Reference Profile…** at the end of the list makes your own reference with CNAMEs, addresses, source, date and a
 logo. **Edit Reference Profile…** is in the "…" menu. A logo can be PNG, JPG or SVG, up to 2 MB and from 16 to 4096
@@ -172,6 +183,14 @@ reference and the matching rule. You can also search for a provider's name. Repo
 
 One matching name in the chain is enough. If you enter CNAME rules and address rules and only one kind
 matches, the status is Mixed.
+
+### Filter an analysis
+
+**Filter** above the results offers what the inspection contains: analysis status, provider, DNS status, type of match,
+DNS records, DNS server and, with several references, the reference that matched. Several options in one section show rows
+with any of them; sections and the search text apply together. **No Provider** finds rows without a provider, also those
+that match your manual rules. **Show all** clears the filter. Internal WAF has no provider section. Exports of filtered
+rows follow the filter; the cards above always count all rows.
 
 ### Analysis status
 

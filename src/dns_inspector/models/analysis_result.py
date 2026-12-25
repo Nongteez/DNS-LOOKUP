@@ -87,8 +87,12 @@ class Reference:
 
 
 def same_rules(first: dict[str, str], second: dict[str, str]) -> bool:
-    """An empty field is the same as a missing one, and a logo is no rule."""
-    one, two = ({k: v for k, v in d.items() if v and k != "logo"} for d in (first, second))
+    """An empty field is the same as a missing one; logo and provider are no rules.
+
+    Manual rules are never the same as a reference profile, because they name no provider.
+    """
+    no_rule = ("logo", "provider", "edited")
+    one, two = ({k: v for k, v in d.items() if v and k not in no_rule} for d in (first, second))
     return one == two
 
 

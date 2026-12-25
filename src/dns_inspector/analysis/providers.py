@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 
 from dns_inspector.analysis.base_analyzer import RuleAnalyzer
 from dns_inspector.core.errors import ValidationError
+from dns_inspector.models.analysis_profile import EDITED, MANUAL
 from dns_inspector.models.analysis_result import (
     AnalysisResult,
     AnalysisSession,
@@ -212,11 +213,13 @@ def find_providers(
         return []
     found: dict[str, ProviderMatch] = {}
     for index, reference in enumerate(session.all_references):
+        if reference.values.get(MANUAL):
+            continue  # the user chose not to name a provider, whatever the rules look like
         mark = reference.id if index else ""
         evidence = tuple(m for m in result.matches if m.rule is not None and m.reference == mark)
         if not evidence:
             continue
-        provider_id = reference.values.get("provider") or module.default_provider
+        provider_id = reference.values.get("provider", module.default_provider)
         preset = provider_preset(provider_id)
         key = provider_id if preset else f"reference {reference.id}"
         logo = reference.values.get("logo", "")
@@ -231,7 +234,7 @@ def find_providers(
                 sources=tuple(dict.fromkeys((*before.sources, *source))),
             )
         else:
-            name = preset.name if preset else reference.name
+            name = preset.name if preset else reference.values.get(EDITED) or reference.name
             found[key] = ProviderMatch(
                 name, preset.id if preset else "", logo, (reference.name,), evidence, source
             )

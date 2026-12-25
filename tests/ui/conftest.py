@@ -23,8 +23,15 @@ def context(qapp, tmp_path, resolver):
 def window(qtbot, context):
     w = MainWindow(context)
     w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-    # Closing during a run opens a confirmation, so stop any run first.
-    qtbot.addWidget(w, before_close_func=lambda _: context.inspections.shutdown())
+
+    # Closing during a run or with unsaved references opens a confirmation.
+    def stop(_):
+        context.inspections.shutdown()
+        for view in w.workspace.results.rule_views:
+            view.panel.discard()
+            view.panel.drafts.clear()
+
+    qtbot.addWidget(w, before_close_func=stop)
     w.show()
     return w
 

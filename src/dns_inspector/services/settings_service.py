@@ -17,6 +17,8 @@ class AppSettings:
     theme: str = "system"
     hidden_columns: list[str] = field(default_factory=list)
     window_geometry: str = ""
+    # The reference that was chosen last, by "module/profile". Empty: manual rules.
+    references: dict[str, str] = field(default_factory=dict)
 
 
 class SettingsService:
@@ -43,6 +45,7 @@ class SettingsService:
         if defaults.theme not in THEMES:
             defaults.theme = "system"
         defaults.hidden_columns = [c for c in defaults.hidden_columns if isinstance(c, str)]
+        defaults.references = {k: v for k, v in defaults.references.items() if isinstance(v, str)}
         return defaults
 
     def save(self) -> None:

@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from dns_inspector.analysis.providers import PRESETS, analyze_references
-from dns_inspector.analysis.registry import rule_module
+from dns_inspector.analysis.registry import RULE_MODULES, rule_module
 from dns_inspector.core.clock import utc_now
 from dns_inspector.core.errors import StorageError, ValidationError
 from dns_inspector.core.validators import MAX_PROFILE_NAME, validate_name
-from dns_inspector.models.analysis_profile import PRESET_PREFIX, AnalysisConfiguration
+from dns_inspector.models.analysis_profile import (
+    MANUAL,
+    MANUAL_NAME,
+    PRESET_PREFIX,
+    AnalysisConfiguration,
+)
 from dns_inspector.models.analysis_result import AnalysisRow, AnalysisSession, Reference
 from dns_inspector.models.inspection import InspectionSession, SessionStatus
 from dns_inspector.models.lookup_result import LookupResult
@@ -54,7 +59,41 @@ class AnalysisService:
     # -- configurations --------------------------------------------------------
 
     def configurations(self, module_id: str, profile_id: str) -> list[AnalysisConfiguration]:
-        return self._analyses.configurations(module_id, profile_id)
+        """The user's own configurations, last edited first.
+
+        All modules with provider references have the same fields and share their profiles.
+        """
+        module = rule_module(module_id)
+        ids = [module.id]
+        if module.provider_ids:
+            ids += [m.id for m in RULE_MODULES if m.provider_ids and m.id != module.id]
+        found = []
+        for source in map(rule_module, ids):
+            for config in self._analyses.configurations(source.id, profile_id):
+                if config.is_manual:
+                    continue
+                if source.provider_ids:
+                    config.values.setdefault("provider", source.default_provider)
+                found.append(config)
+        return sorted(found, key=lambda c: c.updated_at, reverse=True)
+
+    def manual(self, module_id: str, profile_id: str) -> AnalysisConfiguration:
+        """The rules entered without a reference profile; without an ID until they are saved."""
+        for config in self._analyses.configurations(module_id, profile_id):
+            if config.is_manual:
+                config.name = MANUAL_NAME
+                return config
+        return AnalysisConfiguration("", module_id, MANUAL_NAME, profile_id, {MANUAL: "yes"})
+
+    def save_manual(self, config: AnalysisConfiguration) -> None:
+        config.id = config.id or uuid.uuid4().hex
+        stored = replace(config)
+        try:
+            self._analyses.save_configuration(stored)
+        except ValidationError:  # a reference profile of the user has this name
+            stored.name = f"{MANUAL_NAME} {config.id[:8]}"
+            self._analyses.save_configuration(stored)
+        config.created_at, config.updated_at = stored.created_at, stored.updated_at
 
     def presets(self, module_id: str) -> list[AnalysisConfiguration]:
         """The built-in references of a module. They are templates and never stored."""
@@ -75,12 +114,21 @@ class AnalysisService:
         config = AnalysisConfiguration(
             uuid.uuid4().hex,
             rule_module(module_id).id,
-            validate_name(name, CONFIG_NAME),
+            self._new_name(module_id, profile_id, name),
             profile_id,
             dict(values or {}),
         )
         self._analyses.save_configuration(config)
         return config
+
+    def _new_name(self, module_id: str, profile_id: str | None, name: str) -> str:
+        """Checks the modules that share their profiles; the database knows only one."""
+        name = validate_name(name, CONFIG_NAME)
+        if rule_module(module_id).provider_ids and profile_id:
+            taken = {c.name.casefold() for c in self.configurations(module_id, profile_id)}
+            if name.casefold() in taken:
+                raise ValidationError(f"A configuration named “{name}” already exists here")
+        return name
 
     def free_name(self, module_id: str, profile_id: str, wanted: str) -> str:
         """`wanted`, or the same with a number when it is taken."""
@@ -109,6 +157,8 @@ class AnalysisService:
         self, config_id: str, name: str, values: dict[str, str]
     ) -> AnalysisConfiguration:
         config = self._configuration(config_id)
+        if name.strip().casefold() != config.name.casefold():
+            name = self._new_name(config.module_id, config.profile_id, name)
         config.name, config.values = validate_name(name, CONFIG_NAME), dict(values)
         self._analyses.save_configuration(config)
         return config

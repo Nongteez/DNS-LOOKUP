@@ -24,6 +24,9 @@ Numbered 1.2.0 in the source. No version has been released.
 - **Reference profiles** of your own can have a logo (PNG, JPG or SVG). It is stored only on this computer
 - A **Provider** column shows the logos of the providers that really match. Details, search and reports use their names
 - Custom Analysis can compare with several references at once
+- Both reference tabs offer all presets, your own profiles and **Not used** for rules that you enter yourself and that
+  name no provider. Changes to a saved profile are stored only when you choose Save
+- **Filters** in the analysis tabs for provider, DNS status, type of match, records, DNS server and reference
 - Rules can be saved under several names, shared with all profiles and imported from Excel, CSV or text
 - Every analysis is kept. History shows the analyses of each inspection and can open, compare, export and
   delete them

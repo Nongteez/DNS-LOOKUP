@@ -57,7 +57,8 @@ column.
 | `RulesView`, `RulesPanel` | Results of an analysis on the left; its rules and the primary action on the right. Details replace the rules while they are open |
 | `LogoImages`, `ProviderLogo` | A provider logo in a white circle with a thin border, in both themes. The logo is scaled to fit with free space, never cut or recoloured. Without a logo: the `cloud` icon |
 | `LogoCells` | Table cells with logos only. "—" without a provider, "+2" when not all fit. Names are in the tooltip, the accessible text and the copied row |
-| `ReferenceSelector` | List with the headings Built-in Presets and Custom Profiles, logo, name and a check mark for the selected one |
+| `ReferenceSelector` | "Not used" with a `minus` icon, then thin lines between the sections with the headings Built-in Presets and Custom Profiles, logo, name and a check mark for the selected one |
+| `FilterPanel` | Filter menu of an analysis: check boxes in sections, with status icons or logos. Stays open while selecting, scrolls, and ends with "Show all" |
 | `ReferenceDialog` | Create or edit a reference profile, with a logo preview |
 | `DataTable` | Row selection, Enter to open, hovered row marked |
 | `PinnedTable` | A `DataTable` whose first column stays visible while the others scroll sideways |
@@ -105,6 +106,8 @@ def details_facts(self) -> list[FactGroup]: ...  # its part of Inspection Detail
 - **Inspection Details:** built by `ui/inspection_facts.py`. The requested and the reported DNS server are
   separate lines. A value that was not recorded says so and is never estimated.
 - **Toolbar:** search, Filter, number shown; on the right the actions of the tab, and Export last.
+- **Filter button:** "Filter", the name of the only option, "2 statuses" or "3 filters". Options of one section are
+  alternatives; sections apply together and with the search. A section that cannot hide a row is left out.
 
 ## Analysis tabs
 
@@ -114,7 +117,7 @@ def details_facts(self) -> list[FactGroup]: ...  # its part of Inspection Detail
   DNS query is sent.
 - An analysis without a result shows an empty state that names the next step, never zeros.
 - The Provider column follows the domain. It shows a logo only when a stored match proves it, never from the selected
-  reference alone. A logo is no status and does not say that a site is protected.
+  reference alone. Manual rules never have a logo. A logo is no status and does not say that a site is protected.
 - Every analysis shows the module's note about what the result does not prove.
 
 ## Brand

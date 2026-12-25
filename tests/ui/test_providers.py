@@ -7,6 +7,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QStyleOptionViewItem
 
+from dns_inspector.models.analysis_result import AnalysisStatus
 from dns_inspector.models.lookup_result import DnsStatus
 from dns_inspector.platform.command_runner import CommandOutput
 from dns_inspector.ui.components.provider_logo import LogoCells, LogoImages, ProviderLogo
@@ -99,15 +100,15 @@ def test_presets_are_chosen_and_analysed_without_lookups(qtbot, runner, custom, 
     selector = custom.panel.selector
     texts = [selector.itemText(i) for i in range(selector.count())]
     assert texts == [
-        "Built-in Presets", "Radware Cloud WAF", "Cloudflare", "AWS", "Microsoft Azure",
-        "Custom Profiles", "Reference list", "Create Reference Profile…",
+        "Not used", "Built-in Presets", "Radware Cloud WAF", "Cloudflare", "AWS",
+        "Microsoft Azure", "Custom Profiles", "Create Reference Profile…",
     ]  # fmt: skip
     headings = [i for i in range(selector.count()) if not selector.model().item(i).isEnabled()]
-    assert headings == [0, 5]
-    assert all(not selector.itemIcon(i).isNull() for i in (1, 2, 3, 4, 6, 7))
+    assert headings == [1, 6]
+    assert all(not selector.itemIcon(i).isNull() for i in (0, 2, 3, 4, 5, 7))
 
-    selector.setCurrentIndex(3)
-    selector.activated.emit(3)
+    selector.setCurrentIndex(4)
+    selector.activated.emit(4)
     values = custom.panel.values()
     assert "*.cloudfront.net" in values["cnames"] and values["source"] and values["updated"]
     assert custom.panel.origin.isVisible() and custom.panel.selector.currentText() == "AWS"
@@ -228,21 +229,22 @@ def test_missing_logos_fall_back(context, picture, monkeypatch):
     assert images.pixmap("aws", logo, 32).toImage() != built_in
 
 
-def test_editing_a_preset_makes_a_copy(qtbot, custom, context):
+def test_a_changed_preset_is_saved_only_as_a_copy(qtbot, custom, context):
     panel, profile = custom.panel, custom.session.profile_id
     panel.choose("preset:aws")
     panel.editors["cnames"].setPlainText("d13wrwt4cu6u6r.cloudfront.net")
-    apply(qtbot, custom)
+    apply(qtbot, custom)  # works without saving
+    assert context.analyses.configurations("custom_cidr", profile) == []
+    assert custom.analysis.title == "AWS (edited)" and panel.unsaved.isVisible()
+    assert shown(custom)["h1.example.com"] == ["AWS"] and shown(custom)["h2.example.com"] == []
+
+    answer_dialog(lambda dialog: dialog.save_button.click())
+    panel.save_button.click()
     (copy,) = context.analyses.configurations("custom_cidr", profile)
     assert copy.name == "AWS (custom)" and copy.values["provider"] == "aws"
-    assert panel.current.id == copy.id and not panel.origin.isVisible()
-    assert shown(custom)["h1.example.com"] == ["AWS"] and shown(custom)["h2.example.com"] == []
+    assert panel.current.id == copy.id and not panel.unsaved.isVisible()
     panel.choose("preset:aws")
-    assert "*.cloudfront.net" in panel.values()["cnames"]
-    text = panel.editors["cnames"].toPlainText()
-    panel.editors["cnames"].setPlainText("x")
-    panel.editors["cnames"].setPlainText(text)
-    assert panel.flush() and len(context.analyses.configurations("custom_cidr", profile)) == 1
+    assert "*.cloudfront.net" in panel.values()["cnames"] and not panel.has_changes
     panel._build_menu()
     enabled = {a.text(): a.isEnabled() for a in panel._menu.actions() if a.text()}
     assert not enabled["Edit Reference Profile…"] and not enabled["Delete…"]
@@ -403,4 +405,5 @@ def test_layout_fits(qtbot, window, custom, context, size):
 def test_enter_rules_for_names_in_custom_analysis(qtbot, custom):
     enter(custom, "edge.example.net", "cnames")
     apply(qtbot, custom)
-    assert shown(custom)["h4.example.com"] == ["Reference list"]
+    assert custom.filter.row_at(4).analysis.status is AnalysisStatus.MATCHED
+    assert shown(custom)["h4.example.com"] == []  # manual rules name nobody

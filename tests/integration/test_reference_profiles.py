@@ -221,7 +221,9 @@ def test_presets_are_templates(context):
     assert [c.name for c in service.presets("custom_cidr")] == [
         "Radware Cloud WAF", "Cloudflare", "AWS", "Microsoft Azure",
     ]  # fmt: skip
-    assert [c.id for c in service.presets("radware_cwaf")] == ["preset:radware"]
+    assert [c.id for c in service.presets("radware_cwaf")] == [
+        "preset:radware", "preset:cloudflare", "preset:aws", "preset:azure",
+    ]  # fmt: skip
     assert service.presets("internal_waf") == []
     preset = service.presets("custom_cidr")[2]
     preset.values["cnames"] = "changed.example.net"
@@ -270,7 +272,7 @@ def test_an_analysis_keeps_references_and_logos(context, inspection, runner, tmp
 
 def test_only_custom_analysis_combines_references(context, inspection):
     service = context.analyses
-    (radware,) = service.presets("radware_cwaf")
+    radware = service.presets("radware_cwaf")[0]
     with pytest.raises(ValidationError, match="one reference"):
         service.apply(inspection.id, radware, [radware])
     done = service.apply(inspection.id, radware)

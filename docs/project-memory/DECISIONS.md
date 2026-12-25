@@ -339,13 +339,14 @@ Superseded by ADR-020: a lookup has no WAF status any more.
   database; one tab per provider.
 - **Decision:**
   - Presets are code in `analysis/providers.py`, with IDs such as `preset:aws`. They are never stored as
-    configurations. The first change makes a copy named "AWS (custom)" that keeps the provider.
+    configurations. The first change makes a copy named "AWS (custom)" that keeps the provider (changed by ADR-031:
+    only when the user saves).
   - Provider and logo are the keys `provider` and `logo` among the stored values, so every analysis keeps them.
     Additional references are stored in the same field under `more_references`. The database schema does not change.
   - A provider is derived from the stored matches when shown. No match, no provider.
   - Custom Analysis can use several references. Each is judged alone and the most telling status wins: Matched, Mixed,
     Not Matched, Insufficient Data, Not Evaluated. One reference gives exactly the result it gave before.
-  - References on the Radware tab always count as Radware. AWS CloudFront names are Radware only if the user enters
+  - Replaced by ADR-031: references on the Radware tab always count as Radware. AWS CloudFront names are Radware only if the user enters
     them there or in a profile of their own.
   - Images are checked, drawn again as PNG and stored under a random ID in `assets/providers` of the storage folder.
     SVG files with scripts, links to other files or embedded content are refused.
@@ -370,6 +371,29 @@ Superseded by ADR-020: a lookup has no WAF status any more.
 
   Radware's support pages also show an older name below `radwarecloud.com`. It is not included, because the current guide
   does not use it.
+
+## ADR-031: Manual rules, shared references and analysis filters
+
+- **Context:** the Radware tab offered only its own preset, rules could not be entered without a provider's name, and
+  analysis tabs could be filtered by status only.
+- **Alternatives:** store "Not used" as no configuration at all (manual rules would be lost); a new column for it (a
+  migration that older versions cannot open); autosave for profiles as before; a dialog at every switch with unsaved edits.
+- **Decision:**
+  - Manual rules are a configuration with the value `manual`, one per module and profile. Every analysis copies the value,
+    so its results stay without a provider, also if an identical profile is created later.
+  - Both reference tabs offer the presets and profiles of both. A profile that was stored on the Radware tab before
+    this decision still counts as Radware. A new profile counts as itself; a copy of a preset keeps the provider.
+  - Edits of a profile or preset stay in memory until Save or Discard, one draft per profile. Switching keeps them,
+    applying uses them and marks the analysis "(edited)", closing the window asks. Internal WAF keeps its autosave.
+  - The selection is a preference in `settings.json`. Without one, the profile edited last on that tab is
+    selected as before, otherwise "Not used".
+  - Filter options are read from the stored rows of the shown analysis. A row with several providers is found by each of
+    them. "No Provider" depends on evidence, not on a logo file.
+- **Reasoning:** the marker travels with the existing snapshot, so history, exports, backup and copies need no extra
+  code and the schema stays at version 3.
+- **Consequences:** the selection is not part of a backup and is not copied when a profile is duplicated; the rules are.
+  Drafts are lost if the application crashes. Rules that were stored automatically as "Radware reference" or "Reference
+  list" remain custom profiles.
 
 ## Accepted deviations from the specification
 

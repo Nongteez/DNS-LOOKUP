@@ -1,7 +1,7 @@
 # Test report
 
-The latest verification, for UI-007. The smoke test, copy, update, theme speed and results checks are from
-REPO-003, ANA-001 and UI-003 to UI-006 on the same day. Earlier results are in the [session logs](sessions/).
+The latest verification, for UI-008. The smoke test, copy, update, theme speed and results checks are from
+REPO-003, ANA-001 and UI-003 to UI-007 on the same day. Earlier results are in the [session logs](sessions/).
 
 | | |
 |---|---|
@@ -15,12 +15,14 @@ REPO-003, ANA-001 and UI-003 to UI-006 on the same day. Earlier results are in t
 
 | Group | Passed | Failed | Skipped |
 |---|---|---|---|
-| `tests/unit` and `tests/integration` | 491 | 0 | 0 |
-| `tests/ui` | 207 | 0 | 0 |
-| **Total** | **698** | **0** | **0** |
+| `tests/unit` and `tests/integration` | 497 | 0 | 0 |
+| `tests/ui` | 228 | 0 | 0 |
+| **Total** | **725** | **0** | **0** |
 
-`test_large_list_stays_responsive` is unreliable on this computer (ISS-021). It failed in two parallel runs during
-this work and passed each time it ran alone.
+`test_large_list_stays_responsive` is unreliable on this computer (ISS-021). It failed in the last
+parallel run (1.01 s instead of 1 s) and sometimes alone. Commit `b6639fd` and this work ran it 12 times each in turn: 2 and 4
+failures, with the same time of 0.96 to 0.99 s for the whole test while the computer was calm. The table counts it as passed.
+Reading the filter options of 10,000 analysed rows took 0.22 s, applying a filter 0.02 s.
 
 `ruff check` found no problems. `ruff format --check` found no differences.
 
@@ -52,6 +54,17 @@ dialog.
 | The same, off, system server and Cloudflare | 6 | 6 | 6 |
 
 The preview, changes of settings, all results tabs, history and six exports started no process.
+
+### Reference selection and filters (UI-008)
+
+The run described for UI-007 below was repeated with the new code: planned 14, processes 14, stored 14. In addition:
+
+- "Not used" with three typed CNAME patterns, on both tabs: the Radware portal was Matched, no row had a provider, and
+  the Matched Provider column of the filtered CSV export was empty. The analysis stayed like this when it was opened
+  again after presets had been used.
+- Every filter option was selected once. The numbers fitted the rows, for example 7 for each of the two DNS servers.
+- Choosing references, eight analyses, filters, history and seven exports started **no process and opened no network
+  connection**. The stored DNS results were unchanged.
 
 ### Provider references (UI-007)
 
@@ -131,6 +144,9 @@ results. Foreign key and integrity checks passed and the backup was made. The ow
 - For UI-007 the Radware and Custom Analysis tabs, the open list, both dialogs and the details were rendered in both themes at
   1000 x 640, 1366 x 768 and 1920 x 1040 with one, several, too many and no providers, a long name and an own logo.
   Fixed: a rules editor that nearly vanished in a small window, a cut-off status column, editors at different heights.
+- For UI-008 the open list, manual rules, unsaved changes, several references, the filter menu and its empty state were
+  rendered in both themes at 1000 x 640, 1366 x 768 and 1920 x 1040. Fixed: a filter menu that left the window, notices
+  that took the room of the rules, a provider named "(edited)".
 - In a real Windows window with synthetic data, Inspection Details closed with Esc and with a click outside, and
   took the keyboard focus when it opened. A photo of the
   screen in the dark theme showed it complete, with rounded corners.

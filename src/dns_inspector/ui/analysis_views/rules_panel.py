@@ -22,7 +22,7 @@ from dns_inspector.analysis.base_analyzer import ConfigField, FieldCheck, RuleAn
 from dns_inspector.app import AppContext
 from dns_inspector.core.clock import plural
 from dns_inspector.core.errors import AppError
-from dns_inspector.models.analysis_profile import AnalysisConfiguration
+from dns_inspector.models.analysis_profile import EDITED, MANUAL, AnalysisConfiguration
 from dns_inspector.models.analysis_result import Reference, same_rules
 from dns_inspector.ui.components.basic import (
     Button,
@@ -34,7 +34,7 @@ from dns_inspector.ui.components.basic import (
 )
 from dns_inspector.ui.components.editor import LineEditor
 from dns_inspector.ui.components.provider_logo import LogoImages
-from dns_inspector.ui.components.reference_selector import ReferenceSelector
+from dns_inspector.ui.components.reference_selector import ReferenceSelector, reference_names
 from dns_inspector.ui.dialogs.base import NameDialog, confirm, show_error
 from dns_inspector.ui.dialogs.import_dialog import ImportDialog, rule_import
 from dns_inspector.ui.dialogs.reference_dialog import ReferenceDialog, Save
@@ -46,7 +46,11 @@ MORE = "Compare Also With…"
 
 
 class RulesPanel(QFrame):
-    """Edits are saved automatically, like the profile configuration."""
+    """Lists of addresses and manual rules are saved automatically, like the profile.
+
+    A reference profile changes only when the user saves it. Until then the panel keeps the
+    edited text, also while another reference is selected.
+    """
 
     changed = Signal()  # the rules, or which configuration is selected
     apply_requested = Signal()
@@ -59,6 +63,9 @@ class RulesPanel(QFrame):
         self._module = module
         self._images = images
         self._more: list[str] = []  # IDs of the references that are used in addition
+        self.drafts: dict[tuple[str, str], dict[str, str]] = {}  # by profile and reference
+        self._stale = False  # the shown analysis used other rules
+        self._decided = False  # the selection was made by the user, not by default
         self._profile_id = ""
         self._loading = False
         self._dirty = False
@@ -77,7 +84,7 @@ class RulesPanel(QFrame):
         top.setContentsMargins(0, 0, Space.SM, 0)
         name = f"{module.name} configuration"
         if module.provider_ids:
-            self.selector = ReferenceSelector(images, name, module.default_provider)
+            self.selector = ReferenceSelector(images, name)
             self.selector.chosen.connect(self.choose)
             self.selector.create_requested.connect(self.create)
         else:
@@ -96,9 +103,7 @@ class RulesPanel(QFrame):
         self.menu_button.setMenu(self._menu)
         top.addWidget(self.menu_button)
         outer.addLayout(top)
-        self.origin = label(
-            "Built-in preset. Your first change makes a copy.", "caption", wrap=True
-        )
+        self.origin = label("", "caption", wrap=True)
         self.origin.hide()
 
         body = QWidget()
@@ -111,6 +116,20 @@ class RulesPanel(QFrame):
         for field in module.fields:
             self._add_field(form, field)
         outer.addWidget(scroll(body), 1)
+        self.unsaved = QWidget()
+        row = QHBoxLayout(self.unsaved)
+        row.setContentsMargins(0, 0, Space.SM, 0)
+        row.setSpacing(Space.XS)
+        self._unsaved_text = label("", "warning")
+        row.addWidget(self._unsaved_text, 1)
+        row.addWidget(
+            Button("Discard", variant="ghost", on_click=self.discard_changes,
+                   tooltip="Return to the saved reference")
+        )  # fmt: skip
+        self.save_button = Button("Save", on_click=self.save_changes)
+        row.addWidget(self.save_button)
+        self.unsaved.hide()
+        outer.addWidget(self.unsaved)
         self.stale = label("", "warning", wrap=True)
         self.stale.hide()
         outer.addWidget(self.stale)
@@ -172,35 +191,80 @@ class RulesPanel(QFrame):
         form.addSpacing(Space.SM)
 
     def set_stale(self, stale: bool) -> None:
-        self.stale.setText("Rules changed since this analysis" if stale else "")
-        self.stale.setVisible(stale)
+        self._stale = stale
+        self._show_changes()
 
     # -- data ------------------------------------------------------------------------
 
     def _blank(self) -> AnalysisConfiguration:
         """Shown until the first edit creates a stored configuration."""
+        if self._module.provider_ids:
+            return self._context.analyses.manual(self._module.id, self._profile_id)
         return AnalysisConfiguration("", self._module.id, self._module.default_name, None)
 
-    def load(self, profile_id: str, wanted: str = "") -> None:
-        """Show a configuration by id, or the one that was edited last."""
+    def load(self, profile_id: str, wanted: str | None = None) -> None:
+        """Show a configuration by id. Without one: the last choice of the user.
+
+        If the user never chose, that is the profile that was edited last on this tab.
+        """
         self.discard()
         if profile_id != self._profile_id:
             self._more = []
         self._profile_id = profile_id
         found = self._context.analyses.configurations(self._module.id, profile_id)
-        self._show(
-            next(
-                (c for c in [*self._presets(), *found] if c.id == wanted),
-                found[0] if found else None,
-            )
-        )
+        known = [*self._presets(), *found]
+        if self._module.provider_ids:
+            choice = self._context.settings.values.references.get(self._choice_key)
+            wanted = choice if wanted is None else wanted
+            manual = self._blank()
+            self._decided = wanted is not None
+            found = [c for c in found if c.module_id == self._module.id]
+            if wanted in ("", manual.id):
+                self._show(manual)
+                return
+        self._show(next((c for c in known if c.id == wanted), found[0] if found else None))
+
+    @property
+    def _choice_key(self) -> str:
+        return f"{self._module.id}/{self._profile_id}"
+
+    def _remember(self) -> None:
+        """The selection is a preference, so it is not part of the database."""
+        if self._module.provider_ids:
+            self._decided = True
+            chosen = "" if self.current.is_manual else self.current.id
+            self._context.settings.values.references[self._choice_key] = chosen
+            self._context.settings.save()
+
+    def sync(self) -> None:
+        """Another tab may have changed or deleted the profiles that both show."""
+        if not self._module.provider_ids or not self._profile_id:
+            return
+        if self.current.id and not (self.current.is_preset or self.current.is_manual):
+            found = self._context.analyses.configurations(self._module.id, self._profile_id)
+            stored = next((c for c in found if c.id == self.current.id), None)
+            if stored is None or (not self.has_changes and stored.values != self.current.values):
+                self._show(stored)
+                return
+            self.current = stored
+        self._refresh_selector()
+        self._show_changes()
 
     def _presets(self) -> list[AnalysisConfiguration]:
         return self._context.analyses.presets(self._module.id)
 
     @property
-    def is_blank(self) -> bool:
-        return not (self.current.id or self._dirty)
+    def is_undecided(self) -> bool:
+        """Nobody chose a reference yet, and there are no manual rules."""
+        empty = not any(self.values().get(f.key, "").strip() for f in self._module.fields)
+        return not self._decided and self.current.is_manual and empty
+
+    @property
+    def has_changes(self) -> bool:
+        """The fields differ from the saved reference profile or preset."""
+        if not self._module.provider_ids or self.current.is_manual:
+            return False
+        return not same_rules(self.current.values, self.values())
 
     def discard(self) -> None:
         self._dirty = False
@@ -210,9 +274,10 @@ class RulesPanel(QFrame):
     def _show(self, config: AnalysisConfiguration | None) -> None:
         self.current = config or self._blank()
         self._refresh_selector()
+        shown = self.drafts.get((self._profile_id, self.current.id), self.current.values)
         self._loading = True
         for key, editor in self.editors.items():
-            text = self.current.values.get(key, "")
+            text = shown.get(key, "")
             if isinstance(editor, LineEditor):
                 editor.setPlainText(text)
             else:
@@ -224,10 +289,16 @@ class RulesPanel(QFrame):
         found = self._context.analyses.configurations(self._module.id, self._profile_id)
         own = sorted(found, key=lambda c: c.name.casefold())
         if self._module.provider_ids:
-            blank = [] if self.current.id or own else [self.current]
-            self.configurations = [*self._presets(), *own, *blank]
-            self.selector.show_references(self._presets(), [*own, *blank], self.current.id)
-            self.origin.setVisible(self.current.is_preset)
+            manual = self.current if self.current.is_manual else self._blank()
+            self.configurations = [*self._presets(), *own, *([manual] if manual.id else [])]
+            chosen = "" if self.current.is_manual else self.current.id
+            self.selector.show_references(self._presets(), own, chosen)
+            self.origin.setText(
+                "Manual rules. Matches do not name a provider."
+                if self.current.is_manual
+                else "Built-in preset. Save changes as your own profile."
+            )
+            self.origin.setVisible(self.current.is_preset or self.current.is_manual)
             self._show_more()
             return
         self.configurations = own or [self.current]
@@ -258,9 +329,13 @@ class RulesPanel(QFrame):
         if not self._dirty:
             return True
         try:
-            if self.current.is_preset:
-                if not same_rules(self.current.values, self.values()):
-                    self._copy_preset()
+            if self.current.is_manual:
+                self.current.values = self.values()
+                self._context.analyses.save_manual(self.current)
+                self._refresh_selector()
+            elif self._module.provider_ids:
+                self._keep_draft()
+                self._show_changes()
             elif self.current.id:
                 self.current.values = self.values()
                 self._context.analyses.save_configuration(self.current)
@@ -275,14 +350,57 @@ class RulesPanel(QFrame):
         self._dirty = False
         return True
 
-    def _copy_preset(self) -> None:
-        """Presets are templates, so an edited one becomes a reference profile of the user."""
-        service = self._context.analyses
-        name = service.free_name(self._module.id, self._profile_id, f"{self.current.name} (custom)")
-        self.current = service.create_configuration(
-            self._module.id, self._profile_id, name, self.values()
-        )
-        self._refresh_selector()
+    # -- unsaved changes of a reference profile ------------------------------------------
+
+    @property
+    def _draft_key(self) -> tuple[str, str]:
+        return self._profile_id, self.current.id
+
+    def _keep_draft(self) -> None:
+        if self.has_changes:
+            self.drafts[self._draft_key] = self.values()
+        else:
+            self.drafts.pop(self._draft_key, None)
+
+    def unsaved_names(self) -> list[str]:
+        service, names = self._context.analyses, []
+        for profile_id, config_id in self.drafts:
+            known = [*self._presets(), *service.configurations(self._module.id, profile_id)]
+            names += [f"“{c.name}”" for c in known if c.id == config_id]
+        return names
+
+    def _show_changes(self) -> None:
+        """One line for both notices, so that the rules keep their room in a small window."""
+        unsaved, stale = self.has_changes, self._stale
+        self._unsaved_text.setText("Not saved or applied" if stale else "Unsaved changes")
+        self.unsaved.setVisible(unsaved)
+        self.stale.setText("Rules changed since this analysis" if stale else "")
+        self.stale.setVisible(stale and not unsaved)
+        preset = self.current.is_preset
+        self.save_button.setText("Save as Profile…" if preset else "Save")
+
+    def save_changes(self) -> None:
+        """Overwrite the user's own profile, or make a new one from a changed preset."""
+        if self.current.is_preset:
+            key = self._draft_key
+            wanted = f"{self.current.name} (custom)"
+            name = self._context.analyses.free_name(self._module.id, self._profile_id, wanted)
+            if self.create(self.values(), name):
+                self.drafts.pop(key, None)
+            return
+        changed = replace(self.current, values=self.values())
+        try:
+            self._context.analyses.save_configuration(changed)
+        except AppError as exc:
+            show_error(self, str(exc), "The configuration could not be saved")
+            return
+        self.drafts.pop(self._draft_key, None)
+        self._show(changed)
+
+    def discard_changes(self) -> None:
+        self.discard()
+        self.drafts.pop(self._draft_key, None)
+        self._show(self.current)
 
     # -- several references ------------------------------------------------------------
 
@@ -298,6 +416,9 @@ class RulesPanel(QFrame):
     def references(self) -> list[Reference]:
         """What an analysis would use now."""
         first = Reference(self.current.id, self.current.name, self.values())
+        if self.has_changes:
+            values = first.values | {EDITED: first.name}
+            first = replace(first, name=f"{first.name} (edited)", values=values)
         return [first, *(Reference(c.id, c.name, c.values) for c in self.more())]
 
     def _show_more(self) -> None:
@@ -310,13 +431,17 @@ class RulesPanel(QFrame):
 
     def _build_more_menu(self) -> None:
         self._more_menu.clear()
+        names = reference_names(self.configurations)
         for config in self.configurations:
-            if not config.id or config.id == self.current.id:
+            if config.id == self.current.id or not self._has_rules(config):
                 continue
-            action = self._more_menu.addAction(button_text(config.name))
+            action = self._more_menu.addAction(button_text(names[config.id]))
             action.setCheckable(True)
             action.setChecked(config.id in self._more)
             action.toggled.connect(lambda on, key=config.id: self._toggle_more(key, on=on))
+
+    def _has_rules(self, config: AnalysisConfiguration) -> bool:
+        return any(check.rules for check in self._module.check(config.values).values())
 
     def _toggle_more(self, config_id: str, *, on: bool) -> None:
         rest = [i for i in self._more if i != config_id]
@@ -345,6 +470,7 @@ class RulesPanel(QFrame):
             message.setText(text)
             message.setVisible(bool(text))
         self.count.setText(plural(total, "rule") if total else "No rules yet")
+        self._show_changes()
         self.changed.emit()
 
     # -- actions -----------------------------------------------------------------------
@@ -353,13 +479,20 @@ class RulesPanel(QFrame):
         self.choose(self.configurations[index].id)
 
     def choose(self, chosen: str) -> None:
-        if self.flush() and chosen != self.current.id:
+        """Select a reference; an empty ID means none, so manual rules."""
+        if not self.flush():
+            self._refresh_selector()
+            return
+        if chosen != ("" if self.current.is_manual else self.current.id):
             self.load(self._profile_id, chosen)
         else:
             self._refresh_selector()
+        self._remember()
 
     def _build_menu(self) -> None:
+        manual = self.current.is_manual
         stored = (bool(self.current.id) or self._dirty) and not self.current.is_preset
+        stored = stored and not manual
         self._menu.clear()
         if self._module.provider_ids:
             create = ("plus", "Create Reference Profile…", self.create, True)
@@ -367,10 +500,13 @@ class RulesPanel(QFrame):
         else:
             create = ("plus", "New configuration…", self.create, True)
             edit = ("pencil", "Rename…", self.rename, stored)
+        copy = ("copy", "Duplicate…", self.duplicate, stored or self.current.is_preset)
+        if manual:
+            copy = ("copy", "Save as Reference Profile…", self.duplicate, True)
         for icon, text, handler, enabled in (
             create,
             edit,
-            ("copy", "Duplicate…", self.duplicate, stored or self.current.is_preset),
+            copy,
         ):
             action = self._menu.addAction(theme().icon(icon), text)
             action.setEnabled(enabled)
@@ -391,12 +527,18 @@ class RulesPanel(QFrame):
         )
         return dialog.result_value if dialog.exec() else None
 
-    def create(self, values: dict[str, str] | None = None, name: str = "") -> None:
+    def create(self, values: dict[str, str] | None = None, name: str = "") -> bool:
         """Ask for a name and store a new configuration, empty or with the given rules."""
         if not self.flush():
-            return
+            return False
         service = self._context.analyses
         if self._module.provider_ids:
+            # A new profile stands for itself. Only a copy keeps the provider it had.
+            neutral = values is None or MANUAL in values
+            provider = "" if neutral else self._module.default_provider
+            values = {"provider": provider} | (values or {})
+            values.pop(MANUAL, None)
+            values.pop(EDITED, None)
             config = self._ask_reference(
                 "Create Reference Profile",
                 "Create",
@@ -408,7 +550,8 @@ class RulesPanel(QFrame):
             )
             if config:
                 self._show(config)
-            return
+                self._remember()
+            return bool(config)
         config = self._ask_name(
             "New configuration",
             "Create",
@@ -419,6 +562,7 @@ class RulesPanel(QFrame):
         )
         if config:
             self._show(config)
+        return bool(config)
 
     def _ask_reference(
         self, title: str, action: str, save: Save, name: str, values: dict[str, str] | None
@@ -438,13 +582,17 @@ class RulesPanel(QFrame):
             return self._context.analyses.update_configuration(self.current.id, name, values)
 
         config = self._ask_reference(
-            "Edit Reference Profile", "Save", save, self.current.name, self.current.values
+            "Edit Reference Profile", "Save", save, self.current.name, self.values()
         )
         if config:
+            self.drafts.pop(self._draft_key, None)
             self._show(config)
 
     def duplicate(self) -> None:
         if self.flush():
+            if self.current.is_manual:
+                self.create(self.values())
+                return
             name = self._context.analyses.free_name(
                 self._module.id, self._profile_id, self.current.name
             )
@@ -489,7 +637,12 @@ class RulesPanel(QFrame):
                 self._context.analyses.delete_configuration(self.current.id)
             except AppError as exc:
                 show_error(self, str(exc))
-            self.load(self._profile_id)
+            self.drafts.pop(self._draft_key, None)
+            if self._module.provider_ids:
+                self.load(self._profile_id, "")
+                self._remember()
+            else:
+                self.load(self._profile_id)
 
     def _choose_file(self, field: ConfigField) -> None:
         name, _ = QFileDialog.getOpenFileName(

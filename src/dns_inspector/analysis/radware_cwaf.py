@@ -8,14 +8,14 @@ class RadwareCloudWafAnalyzer(ReferenceAnalyzer):
     name = "Radware Cloud WAF"
     icon = "cloud"
     description = (
-        "Compare CNAME records and resolved addresses with the built-in Radware reference or with "
-        "your own reference data."
+        "Compare CNAME records and resolved addresses with a reference, or with rules that you "
+        "enter yourself."
     )
     note = (
-        "A match shows that DNS lines up with your reference data. It does not prove that Radware "
+        "A match shows that DNS lines up with the reference data. It does not prove that Radware "
         "Cloud WAF protects the domain."
     )
     action = "Apply Analysis"
     default_name = "Radware reference"
-    provider_ids = ("radware",)
+    provider_ids = ("radware", "cloudflare", "aws", "azure")
     default_provider = "radware"

@@ -49,7 +49,7 @@ finished results.
 | Internal WAF | `internal_waf` | Addresses and CIDR ranges with labels |
 | Radware Cloud WAF | `radware_cwaf` | CNAME targets, patterns and chains; addresses and CIDR ranges; source and date of the data |
 | DNS Comparison | `side_by_side` | None; needs two DNS servers. Calculated when shown, not stored (ADR-028) |
-| Custom Analysis | `custom_cidr` | The same fields as Radware, with all presets and several references at once |
+| Custom Analysis | `custom_cidr` | The same fields and references as Radware, and several references at once |
 | Resolver Comparison | `dns_comparison` | None; needs two DNS servers. Calculated when shown, not stored |
 
 `AnalysisModule` declares ID, name, icon, description, note, minimum number of servers and
@@ -75,6 +75,13 @@ different kind of view also needs a branch in `ResultsPage._create_view`.
   older meaning in Custom Analysis: no address gives Not Evaluated.
 - `services/logo_service.py` checks, redraws and stores images; `StorageLayout.logos` is their folder. The database
   holds only their ID. Moving or copying the storage folder includes them.
+- The reference modules share their profiles: `AnalysisService.configurations` returns those of both. Manual rules
+  ("Not used") are one configuration per module and profile with the key `manual`, from `AnalysisService.manual`.
+  `find_providers` skips a reference with this key, also in old analyses.
+- `RulesPanel.drafts` holds unsaved edits of profiles and presets in memory. Only `save_changes` writes them. The last
+  selection is in `settings.json` under `references`.
+- `analysis/result_filter.py` decides what an analysis can be filtered by, from its stored rows; `FilterPanel` shows it.
+  To add a category: a key per row and one line in the list of categories.
 - `AnalysisSession.all_references` lists every reference of an analysis. Do not use `values` alone to show rules.
 
 A reference is judged by what the answer holds. CNAME rules match when one name of the chain

@@ -6,7 +6,7 @@
 | Version in source | 1.2.0, not released |
 | Phase | 6, quality assurance; packaging waits for approval |
 | Current task | None in progress |
-| Next action | The owner reviews the automatic domain normalization and the provider references, then decides about packaging ([PKG-001](TASKS.md#pkg-001)) |
+| Next action | The owner reviews the automatic domain normalization, the provider references, and the reference selection with filters, then decides about packaging ([PKG-001](TASKS.md#pkg-001)) |
 
 Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 [TEST_REPORT.md](TEST_REPORT.md).
@@ -39,6 +39,8 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Radware Cloud WAF | ANA-06, 07 | Verified | `test_analysis_modules.py`; the preset matched the public name of the Radware portal in a real run, never a customer site |
 | Custom Analysis | ANA-08 | Verified | `test_analysis_modules.py`, `test_analysis_workspace.py` |
 | Provider presets, reference profiles, several references | ANA-12 to 16 | Verified | `test_providers.py` (unit and UI), `test_reference_profiles.py`, real run in a Windows window; AWS and Radware matched real answers, Azure only synthetic ones; not yet accepted by the owner |
+| Reference selection, manual rules, explicit saving | ANA-17 to 19 | Verified | `test_manual_rules.py`, `test_providers.py`, real run in a Windows window; not yet accepted by the owner |
+| Analysis filters | ANA-20 | Verified | `test_result_filter.py`, `test_manual_rules.py`, real run; not yet accepted by the owner |
 | Provider images | STO-05 | Verified | `test_reference_profiles.py`, `test_providers.py`; the file dialog itself was not automated |
 | Analysis without lookups | ANA-02 | Verified | Processes counted in tests and in a real run: none |
 | Analysis sessions and configurations | ANA-03 to 05, 09 to 11 | Verified | `test_analysis_sessions.py`, `test_analysis_workspace.py` |
@@ -70,7 +72,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Windows package | PKG-01 | Blocked | 1.0.0 built, later versions not; an unsigned `.exe` is blocked here (PKG-001) |
 | Windows installer | PKG-01 | Implemented | Script written, never compiled |
 | macOS package | PKG-02 | Implemented | Build script and configuration written, never run |
-| Automated tests | QA-01 | Verified | 698 passed; one speed test is unreliable (ISS-021) |
+| Automated tests | QA-01 | Verified | 725 passed; one speed test is unreliable (ISS-021) |
 
 ## Missing features
 

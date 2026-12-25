@@ -269,6 +269,15 @@ class MainWindow(QMainWindow):
         ):
             event.ignore()
             return
+        if (names := self.workspace.results.unsaved_references()) and not confirm(
+            self,
+            "Close without saving?",
+            f"Changes to {', '.join(names)} are not saved and will be lost.",
+            "Close Anyway",
+            danger=True,
+        ):
+            event.ignore()
+            return
         self._context.settings.values.window_geometry = (
             self.saveGeometry().toBase64().data().decode("ascii")
         )
