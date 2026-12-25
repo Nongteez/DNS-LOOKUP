@@ -12,7 +12,8 @@ from dns_inspector.models.lookup_result import LookupResult, LookupState
 from dns_inspector.services.reports import dns_report
 from dns_inspector.ui.actions import Notify
 from dns_inspector.ui.analysis_views.base_view import ResultsView, checkable_menu
-from dns_inspector.ui.components.basic import Button, MetricStrip
+from dns_inspector.ui.components.basic import Button
+from dns_inspector.ui.components.summary import Metric, SummaryCards
 from dns_inspector.ui.components.table import DataTable
 from dns_inspector.ui.status_style import LOOKUP_STYLE, summary_parts
 from dns_inspector.ui.table_models.results_model import (
@@ -33,29 +34,17 @@ class DnsResultsView(ResultsView):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(Space.MD)
-        self.metrics = MetricStrip(
+        self.metrics = SummaryCards(
             [
-                ("Total Domains", None),
-                ("Completed", None),
-                ("Resolved", LOOKUP_STYLE[LookupState.RESOLVED]),
-                ("Unresolved", LOOKUP_STYLE[LookupState.UNRESOLVED]),
-                ("Errors", LOOKUP_STYLE[LookupState.ERROR]),
+                Metric("Total Domains", "globe"),
+                Metric("Completed", "list-checks", "info"),
+                Metric("Resolved", *LOOKUP_STYLE[LookupState.RESOLVED]),
+                Metric("Unresolved", *LOOKUP_STYLE[LookupState.UNRESOLVED]),
+                Metric("Errors", *LOOKUP_STYLE[LookupState.ERROR]),
             ]
         )
         layout.addWidget(self.metrics)
 
-        self.status_button = Button("Filter", "sliders-horizontal")
-        menu = QMenu(self)
-        self.status_actions = checkable_menu(
-            menu, [(s, s.label) for s in LookupState], self._apply_filter
-        )
-        self._target_section = menu.addSection("DNS resolver")
-        self.target_group = QActionGroup(self)
-        self.target_group.triggered.connect(self._target_changed)
-        self._menu_end = menu.addSeparator()
-        menu.addAction("Show all").triggered.connect(self.clear_status_filter)
-        self.status_button.setMenu(menu)
-        bar = self._toolbar("Search domain, IP or CNAME", self.status_button)
         self.retry_button = Button(
             "Retry Failed",
             "rotate-ccw",
@@ -65,9 +54,18 @@ class DnsResultsView(ResultsView):
         self.columns_button = Button("Columns", "columns-3")
         self.columns_menu = QMenu(self)
         self.columns_button.setMenu(self.columns_menu)
-        for button in (self.retry_button, self.columns_button, self.export_button):
-            bar.addWidget(button)
-        layout.addLayout(bar)
+        layout.addLayout(
+            self._toolbar("Search domain, IP or CNAME", self.retry_button, self.columns_button)
+        )
+        menu = self.filter_menu
+        self.status_actions = checkable_menu(
+            menu, [(s, s.label) for s in LookupState], self._apply_filter
+        )
+        self._target_section = menu.addSection("DNS resolver")
+        self.target_group = QActionGroup(self)
+        self.target_group.triggered.connect(self._target_changed)
+        self._menu_end = menu.addSeparator()
+        menu.addAction("Show all").triggered.connect(self.clear_status_filter)
 
         self.model = ResultsModel()
         self.filter = ResultsFilter(self.model)
@@ -121,9 +119,10 @@ class DnsResultsView(ResultsView):
         parts = summary_parts(summary)
         self.metrics.set_values(
             {"Total Domains": summary.total, "Completed": summary.completed}
-            | {name: count for name, count, _ in parts}
+            | {name: count for name, count, _ in parts},
+            parts,  # "Completed" would count the others twice
+            summary.total,
         )
-        self.metrics.bar.set_parts(parts, summary.total)
         busy = self._context.inspections.is_running
         self.retry_button.setEnabled(not busy and bool(self.failed_positions()))
         self.update_shown()

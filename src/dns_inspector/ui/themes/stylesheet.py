@@ -7,6 +7,10 @@ from dns_inspector.ui.themes.tokens import Font, Palette, Radius, Size, Space
 
 def build_stylesheet(p: Palette, images: dict[str, str]) -> str:
     inner = Size.CONTROL - 2  # controls have a 1 px border on each side
+    ink = "\n".join(
+        f'QLabel[role="metric"][ink="{name}"] {{ color: {getattr(p, name)}; }}'
+        for name in ("success", "danger", "error", "warning", "neutral", "info")
+    )
     return f"""
 * {{ font-family: {Font.FAMILY}; font-size: {Font.BODY}px; }}
 QWidget {{ color: {p.text}; }}
@@ -23,6 +27,13 @@ QLabel[role="secondary"] {{ color: {p.text_secondary}; }}
 QLabel[role="muted"] {{ color: {p.text_muted}; }}
 QLabel[role="caption"] {{ color: {p.text_muted}; font-size: {Font.CAPTION}px; }}
 QLabel[role="metric"] {{ font-size: {Font.TITLE}px; font-weight: 600; }}
+{ink}
+QLabel[role="metric"][ink="zero"] {{ color: {p.text_muted}; }}
+QTextEdit[value] {{ background: transparent; border: none; padding: 0;
+    selection-background-color: {p.focus}; selection-color: {p.on_focus}; }}
+QTextEdit[value="mono"] {{ font-family: {Font.MONO}; font-size: {Font.CAPTION}px; }}
+QTextEdit[value="caption"] {{ font-size: {Font.CAPTION}px; color: {p.text_muted}; }}
+QTextEdit[value="section"] {{ font-size: {Font.SECTION}px; font-weight: 600; }}
 QLabel[role="error"] {{ color: {p.danger}; font-size: {Font.CAPTION}px; }}
 QLabel[role="warning"] {{ color: {p.warning}; font-size: {Font.CAPTION}px; }}
 QLabel[role="mono"] {{ font-family: {Font.MONO}; font-size: {Font.CAPTION}px; }}
@@ -119,6 +130,10 @@ QCheckBox:focus, QRadioButton:focus {{ color: {p.focus}; }}
 
 /* Surfaces */
 QFrame[surface="panel"] {{ background: {p.surface}; border: 1px solid {p.border};
+    border-radius: {Radius.LG}px; }}
+QFrame[surface="card"] {{ background: {p.surface}; border: 1px solid {p.border};
+    border-radius: {Radius.LG}px; }}
+QFrame[surface="popover"] {{ background: {p.raised}; border: 1px solid {p.border_strong};
     border-radius: {Radius.LG}px; }}
 QFrame[surface="line"] {{ background: {p.border}; border: none; }}
 QFrame[surface="details"] {{ background: {p.surface}; border: 1px solid {p.border};

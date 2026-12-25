@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -34,6 +35,7 @@ from dns_inspector.models.resolver import (  # noqa: E402
 )
 from dns_inspector.platform.command_runner import CommandOutput  # noqa: E402
 from dns_inspector.services.storage_service import StorageService  # noqa: E402
+from dns_inspector.ui.components.inspection_status import DetailsPopover  # noqa: E402
 from dns_inspector.ui.dialogs.base import NameDialog  # noqa: E402
 from dns_inspector.ui.dialogs.compare_dialog import (  # noqa: E402
     AnalysisCompareDialog,
@@ -79,6 +81,21 @@ def main() -> None:
         window._toast.hide()
         QTest.qWait(60)
         (widget or window).grab().save(str(out / f"{name}.png"))
+
+    def popover_shot(name: str) -> None:
+        """A popover is a window of its own, so it is drawn over the page here."""
+        results = window.workspace.results
+        results.show_inspection_details()
+        QTest.qWait(80)
+        popover = window.findChild(DetailsPopover)
+        button = results.status_row.details_button
+        place = button.mapTo(window, button.rect().bottomRight())
+        page, front = window.grab(), popover.grab()
+        painter = QPainter(page)
+        painter.drawPixmap(place.x() - popover.width(), place.y() + 4, front)
+        painter.end()
+        page.save(str(out / f"{name}.png"))
+        popover.close()
 
     def modal_shot(name: str) -> None:
         dialog = QApplication.activeModalWidget()
@@ -134,6 +151,21 @@ def main() -> None:
     runner.answers["assets.example.com", "1.1.1.1"] = ["203.0.113.20", "203.0.113.21"]
     compared = context.inspections.start(several, public_confirmed=True)
     finish()
+    long_name = "a-very-long-service-name.internal-applications.regional-office"
+    longest = context.profiles.create("Example long values")
+    longest.domain_text = f"{long_name}.example.com\nshort.example.com\nold.example.com"
+    longest.settings = ExecutionSettings(0, 5, 1, 0, 0)
+    context.profiles.save(longest)
+    runner.answers |= {
+        f"{long_name}.example.com": alias(
+            f"{long_name}.example.com",
+            "edge-0123456789abcdef.eu-central.long-provider-zone.waf.example.net",
+            "2001:db8:1234:5678:9abc:def0:1234:5678",
+        ),
+        "old.example.com": "Non-existent domain",
+    }
+    lengthy = context.inspections.start(longest)
+    finish()
     sample = Path(folder.name) / "hosts.csv"
     sample.write_text("No,Host,Owner\n1,a.example.com,Jo\n2,bad host,Al\n3,a.example.com,Al\n")
 
@@ -154,6 +186,9 @@ def main() -> None:
         },
     )
     cloud = context.analyses.apply(second.id, reference)
+    long_cloud = context.analyses.apply(lengthy.id, reference)
+    ranges = {"addresses": "203.0.113.0/24  Partner\n10.0.15.0/24  Data centre"}
+    partner = context.analyses.create_configuration("custom_cidr", profile.id, "Partner", ranges)
 
     for mode in sys.argv[2:3] or ("light", "dark"):
         theme().apply(mode)
@@ -168,9 +203,11 @@ def main() -> None:
         results.dns.table.selectRow(5)
         results.dns.open_details()
         shot(f"{mode}-details")
+        popover_shot(f"{mode}-results-popover")
         results.dns.close_details()
         window.workspace.show_session(second, analysis)
         shot(f"{mode}-internal-waf")
+        popover_shot(f"{mode}-internal-waf-popover")
         view = results.current_view
         view.table.selectRow(5)
         view.open_details()
@@ -180,6 +217,23 @@ def main() -> None:
         shot(f"{mode}-radware")
         results.show_module("custom_cidr")
         shot(f"{mode}-custom-empty")
+        window.workspace.show_session(second, context.analyses.apply(second.id, partner))
+        shot(f"{mode}-custom")
+        window.resize(1920, 1040)
+        shot(f"{mode}-large-custom")
+        results.show_module("radware_cwaf")
+        shot(f"{mode}-large-radware")
+        results.show_view(0)
+        shot(f"{mode}-large-results")
+        window.resize(1280, 820)
+        window.workspace.show_session(lengthy, long_cloud)
+        results.current_view.table.selectRow(0)
+        results.current_view.open_details()
+        shot(f"{mode}-long-values")
+        results.current_view.close_details()
+        results.show_module("dns_comparison")
+        window.open_session(second)
+        results.show_module("dns_comparison")
         results.show_module("dns_comparison")
         shot(f"{mode}-comparison-empty")
         window.open_profile(several.id)
@@ -189,6 +243,7 @@ def main() -> None:
         shot(f"{mode}-compared-results")
         results.show_module("dns_comparison")
         shot(f"{mode}-comparison")
+        popover_shot(f"{mode}-comparison-popover")
         view = results.current_view
         view.table.setCurrentIndex(view.filter.index(1, 3))
         view.open_details()
@@ -235,6 +290,7 @@ def main() -> None:
     shot(f"{mode}-small-history")
     window.open_session(second, cloud)
     shot(f"{mode}-small-radware")
+    popover_shot(f"{mode}-small-popover")
     window.open_session(second, analysis)
     shot(f"{mode}-small-internal-waf")
     window.open_profile(profile.id)
@@ -246,6 +302,8 @@ def main() -> None:
     shot(f"{mode}-small-running")
     context.inspections.cancel()
     finish()
+    window.workspace.show_session(context.history.list(profile.id)[0])
+    shot(f"{mode}-small-cancelled")
     window.close()
     context.close()
 

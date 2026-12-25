@@ -16,7 +16,7 @@ button is neutral so that it never competes with a status.
 | Type | Caption 12, body 13, section 14, title 19; monospace for domains and raw output |
 | Space | 4, 8, 12, 16, 24 |
 | Radius | 4, 6, 8 |
-| Size | Icon 16, control 32, table row 34, sidebar 212 |
+| Size | Icon 16, control 32, table row 34, sidebar 212, popover 440 |
 
 ## Status
 
@@ -29,7 +29,7 @@ column.
 | Not Matched | circle-x | `danger` |
 | Mixed | triangle-alert | `warning` |
 | Resolved | circle-check | `success` |
-| Unresolved | circle-question-mark | `neutral` |
+| Unresolved | circle-question-mark | `warning` |
 | Error | circle-alert | `error`, a deeper red so the bar can tell it from Not Matched |
 | Not Evaluated | circle-minus | `neutral` |
 | Insufficient Data | circle-dashed | `info` |
@@ -44,11 +44,39 @@ column.
 | `ResolverSelector` | Single or compare mode, server address, warning for public servers |
 | `LineEditor` | Line numbers, marked lines, file drop |
 | `TabBar` | Page tabs with an underline. `secondary` tabs are smaller, filled and have an icon |
-| `MetricStrip` | Numbers with names and a distribution bar, without cards. Uses two rows when space is short |
+| `SummaryCards` (`Metric`) | One bordered card per count, and a bar. See "Results tabs" |
+| `InspectionStatusRow` | State of the inspection, controls of the open tab, Inspection Details button |
+| `DetailsPopover` | Groups of facts under a button. Closes with Esc or a click outside; can be copied |
+| `ValueText`, `add_facts` | Values that wrap anywhere and can be selected. Use them, not a label, for domains, addresses, CNAMEs and rules: a label cuts off long names |
 | `RulesView`, `RulesPanel` | Results of an analysis on the left; its rules and the primary action on the right. Details replace the rules while they are open |
-| `DataTable` | Row selection, Enter to open |
+| `DataTable` | Row selection, Enter to open, hovered row marked |
 | `ElidedLabel` | Ellipsis and full text as tooltip |
 | `Dialog` | Title, text, content, buttons. Cancel is the default for destructive actions |
+
+## Results tabs
+
+Every tab has the same order: status row, summary cards, toolbar, table, details or rules on the right.
+Cards and toolbar keep their place when the tab changes. Use the shared parts for a new module:
+
+```python
+self.metrics = SummaryCards(
+    [Metric("Total Domains", "globe"), Metric("Matched", "circle-check", "success")]
+)
+self.metrics.set_values(values, parts, total)
+layout.addLayout(self._toolbar("Search domain or IP", *actions))  # from ResultsView
+
+
+def details_facts(self) -> list[FactGroup]: ...  # its part of Inspection Details
+```
+
+- **Cards:** icon and number, name below, neutral background. Colour comes from the status styles in
+  `ui/status_style.py`. A zero is muted. Totals have no colour. Cards wrap into even rows.
+- **Bar:** only counts that exclude each other, so never "Completed".
+- **Status row:** `inspection_status()` names the recorded state: running, paused, completed, cancelled,
+  partially completed (the application closed during the run and finished lookups were kept) or interrupted.
+- **Inspection Details:** built by `ui/inspection_facts.py`. The requested and the reported DNS server are
+  separate lines. A value that was not recorded says so and is never estimated.
+- **Toolbar:** search, Filter, number shown; on the right the actions of the tab, and Export last.
 
 ## Analysis tabs
 

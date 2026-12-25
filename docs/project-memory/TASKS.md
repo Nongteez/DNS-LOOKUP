@@ -1,12 +1,11 @@
 # Tasks
 
 Open work only. Finished work is in the [session logs](sessions/). Statuses are defined in
-[AGENTS.md](../../AGENTS.md#statuses). IDs are permanent; next free numbers: TEST-005, UI-003,
+[AGENTS.md](../../AGENTS.md#statuses). IDs are permanent; next free numbers: TEST-005, UI-004,
 PKG-005, DNS-003, REPO-004, ANA-002.
 
 | ID | Task | Priority | Status | Depends on |
 |---|---|---|---|---|
-| [TEST-003](#test-003) | User acceptance testing | High | Not Started | |
 | [NET-001](#net-001) | Test with VPN and internal DNS | High | Blocked: VPN access | |
 | [PKG-001](#pkg-001) | Sign and verify the Windows package | High | Blocked: certificate | |
 | [MAC-001](#mac-001) | Verify the application on macOS | High | Blocked: no Mac | |
@@ -20,17 +19,6 @@ PKG-005, DNS-003, REPO-004, ANA-002.
 
 ## High priority
 
-### TEST-003
-
-**User acceptance testing** by the owner, on Windows, from source.
-
-- First start: answer the question about the earlier data and check that everything is there
-- Use a copy of real work: create a profile, run it with System default, apply Internal WAF and Radware rules, change them and apply again,
-  compare with a second server, check history and exports
-- Accept when: the owner confirms that the results equal `nslookup` in a terminal and that the workflow
-  fits
-- Verify: record the outcome, without domains or addresses, in `TEST_REPORT.md`
-
 ### NET-001
 
 **Test with VPN and internal DNS.** Needs an authorised person. Never record real domains or addresses
@@ -43,7 +31,7 @@ in this repository.
 
 ### PKG-001
 
-**Sign and verify the Windows package.** Building it needs the owner's approval after TEST-003.
+**Sign and verify the Windows package.** Building it needs the owner's approval.
 
 - Files: `packaging/dns_inspector.spec`, `docs/BUILD_GUIDE.md`
 - Accept when: the signed `.exe` starts on a computer without Python, runs a lookup, exports, and

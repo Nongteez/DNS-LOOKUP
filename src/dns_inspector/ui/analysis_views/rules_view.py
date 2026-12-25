@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from PySide6.QtCore import QModelIndex, Qt, Signal
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QMenu, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from dns_inspector.analysis.base_analyzer import RuleAnalyzer
 from dns_inspector.app import AppContext
@@ -19,17 +19,18 @@ from dns_inspector.ui.analysis_views.base_view import ResultsView, checkable_men
 from dns_inspector.ui.analysis_views.rules_panel import RulesPanel
 from dns_inspector.ui.components.basic import (
     Button,
-    ElidedLabel,
     EmptyState,
-    MetricStrip,
     ignore_wheel,
     label,
 )
 from dns_inspector.ui.components.editor import LineEditor
+from dns_inspector.ui.components.facts import Fact, FactGroup
+from dns_inspector.ui.components.summary import Metric, SummaryCards
 from dns_inspector.ui.components.table import DataTable
 from dns_inspector.ui.dialogs.base import Dialog, show_error
 from dns_inspector.ui.status_style import ANALYSIS_STYLE, analysis_parts
 from dns_inspector.ui.table_models.list_model import ListColumn, ListFilter, ListModel
+from dns_inspector.ui.text import tooltip
 from dns_inspector.ui.themes.tokens import Space
 from dns_inspector.workers.task import run_in_background
 
@@ -85,6 +86,15 @@ class RulesView(ResultsView):
         self._applying = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(Space.MD)
+        self.context_bar = self._analysis_bar()  # the page shows it in the status row
+        self.metrics = SummaryCards(
+            [
+                Metric("Total Domains", "globe"),
+                *(Metric(s.label, *ANALYSIS_STYLE[s]) for s in module.statuses),
+            ]
+        )
+        layout.addWidget(self.metrics)
         self.panel = RulesPanel(context, module)
         self.panel.apply_requested.connect(self.apply)
         self.panel.changed.connect(self._update_state)
@@ -106,21 +116,18 @@ class RulesView(ResultsView):
         column = QVBoxLayout(content)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(Space.MD)
-        column.addLayout(self._history_row())
-        self.metrics = MetricStrip(
-            [("Total Domains", None), *((s.label, ANALYSIS_STYLE[s]) for s in module.statuses)]
-        )
-        column.addWidget(self.metrics)
         column.addLayout(self._filter_row())
         column.addWidget(self._table_and_empty_state(), 1)
         column.addWidget(label(module.note, "caption", wrap=True))
         self._body = QStackedWidget()
         self._body.addWidget(content)
         self._body.addWidget(self.empty)
-        layout.addWidget(self._split(self._body, self._side))
+        layout.addWidget(self._split(self._body, self._side), 1)
 
-    def _history_row(self) -> QHBoxLayout:
-        row = QHBoxLayout()
+    def _analysis_bar(self) -> QWidget:
+        bar = QWidget()
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(Space.SM)
         row.addWidget(label("Analysis", "muted"))
         self.analysis_box = QComboBox()
@@ -132,27 +139,22 @@ class RulesView(ResultsView):
         ignore_wheel(self.analysis_box)
         self.analysis_box.activated.connect(lambda i: self._show_analysis(self.analyses[i]))
         self.analysis_box.setMaximumWidth(330)
-        row.addWidget(self.analysis_box, 2)
+        row.addWidget(self.analysis_box, 100)  # up to its maximum before the empty space grows
         self.rules_button = Button(
             "Rules Used", "eye", "ghost", tooltip="Show the rules of this analysis",
             on_click=self.show_rules,
         )  # fmt: skip
         row.addWidget(self.rules_button)
-        self.stale = ElidedLabel("", "warning")
-        row.addWidget(self.stale, 1)
-        return row
+        row.addStretch(1)
+        return bar
 
     def _filter_row(self) -> QHBoxLayout:
-        self.status_button = Button("Filter", "sliders-horizontal")
-        menu = QMenu(self)
-        self.status_actions = checkable_menu(
-            menu, [(s, s.label) for s in self.module.statuses], self._apply_filter
-        )
-        self.status_button.setMenu(menu)
         what = "CNAME, IP or rule" if self.module.uses_cname else "IP or rule"
-        row = self._toolbar(f"Search domain, {what}", self.status_button)
+        row = self._toolbar(f"Search domain, {what}")
+        self.status_actions = checkable_menu(
+            self.filter_menu, [(s, s.label) for s in self.module.statuses], self._apply_filter
+        )
         self.search.textChanged.connect(self._apply_filter)
-        row.addWidget(self.export_button)
         return row
 
     # -- content ---------------------------------------------------------------------
@@ -198,11 +200,13 @@ class RulesView(ResultsView):
         self.model.set_rows(rows)
         if analysis:
             self.analysis_box.setCurrentIndex(self.analyses.index(analysis))
+            self.analysis_box.setToolTip(tooltip(self.analysis_box.currentText()))
             parts = analysis_parts(self.module, analysis)
             self.metrics.set_values(
-                {"Total Domains": analysis.total} | {name: count for name, count, _ in parts}
+                {"Total Domains": analysis.total} | {name: count for name, count, _ in parts},
+                parts,
+                analysis.total,
             )
-            self.metrics.bar.set_parts(parts, analysis.total)
         self._update_state()
 
     def refresh(self) -> None:
@@ -223,7 +227,9 @@ class RulesView(ResultsView):
         self.empty.title.setText(title)
         self.empty.text.setText(text)
         stale = self.analysis is not None and self.analysis.values != self.panel.values()
-        self.stale.setText("Rules changed since this analysis" if stale else "")
+        self.panel.set_stale(stale)
+        self.metrics.setVisible(self.analysis is not None)
+        self.context_bar.setVisible(self.analysis is not None)
         if self.analysis:
             self.update_shown()
 
@@ -309,6 +315,22 @@ class RulesView(ResultsView):
 
     def analysis_of(self, result: LookupResult) -> AnalysisResult | None:
         return self._by_position.get(result.position)
+
+    def details_facts(self) -> list[FactGroup]:
+        if not self.analysis or not self.session:
+            return []
+        used, checks = self.analysis, self.module.check(self.analysis.values)
+        facts = [
+            Fact("Analysis module", self.module.name),
+            Fact("Analysed", local_text(used.created_at)),
+            Fact("Configuration", used.config_name),
+            Fact("Reference rules", f"{sum(len(check.rules) for check in checks.values()):,}"),
+        ]
+        for field in self.module.fields:
+            if not field.kind.is_rules and (text := used.values.get(field.key, "").strip()):
+                facts.append(Fact(field.label, text))
+        facts.append(Fact("Based on inspection", local_text(self.session.started_at)))
+        return [FactGroup("Analysis", facts)]
 
     def lookup_at(self, index: QModelIndex) -> LookupResult | None:
         return self.filter.row_at(index.row()).lookup if index.isValid() else None

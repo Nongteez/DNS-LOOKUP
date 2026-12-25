@@ -130,3 +130,4 @@ class Size:
     ROW = 34
     SIDEBAR = 212
     DETAILS = 400
+    POPOVER = 440

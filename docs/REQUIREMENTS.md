@@ -112,6 +112,9 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 | UI-01 | Live summary, distribution bar, progress, elapsed and remaining time |
 | UI-02 | Table with search, sort, filters, columns, copying, multi-selection and retry of a selection |
 | UI-03 | Details with raw output, and per-address matches in an analysis that can be copied |
+| UI-04 | Same order, summary cards and toolbar in all result tabs. A bar never counts a result twice |
+| UI-05 | Status row with the recorded state of the inspection |
+| UI-06 | Inspection Details on request, with requested and reported DNS servers apart, and no invented values |
 | HIS-01 | Save every inspection automatically with snapshots of its configuration |
 | HIS-02 | View, export and delete earlier inspections; stored data never changes |
 | HIS-03 | Compare the DNS results of two inspections of one profile; for each DNS server when several were used |
@@ -153,3 +156,4 @@ None.
 | PROP-01 | Named public DNS choices | Approved by the owner on 2026-12-25; now RES-07 to RES-11 and CMP-01 to CMP-06 |
 | PROP-02 | Modular analysis workspace (version 1.2.0) | Approved by the owner on 2026-12-25; now ANA-01 to ANA-11 and EXP-04 |
 | PROP-03 | Rename to DNS Inspector, with a new icon | Approved by the owner on 2026-12-25; now STO-04 |
+| PROP-04 | Clearer results workspace | Approved by the owner on 2026-12-25; now UI-04 to UI-06 |

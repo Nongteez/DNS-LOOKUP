@@ -34,7 +34,8 @@ Cancel, the application closes and changes nothing.
    choose the [DNS resolver](#dns-resolver). Changes save automatically.
 4. **Run NSLookup** (F5). Results appear as they arrive. Pause lets active lookups finish; Cancel
    stops them and keeps every completed result.
-5. **Results** opens with the DNS results. Click a row for details and raw output.
+5. **Results** opens with the DNS results. Click a row for details and raw output. **Inspection Details**
+   shows the times and the DNS servers that were requested and that answered.
 6. Open an [analysis](#analysis) tab, enter your rules and apply them. This sends no DNS query.
 7. Use **Export** for reports.
 

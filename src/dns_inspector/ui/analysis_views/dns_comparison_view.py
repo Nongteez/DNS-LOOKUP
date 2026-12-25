@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QModelIndex, Signal
-from PySide6.QtWidgets import QComboBox, QStackedLayout, QVBoxLayout, QWidget
+from PySide6.QtGui import QAction, QActionGroup
+from PySide6.QtWidgets import QStackedLayout, QVBoxLayout, QWidget
 
 from dns_inspector.analysis.dns_comparison import (
     Difference,
@@ -17,7 +18,9 @@ from dns_inspector.models.lookup_result import LookupResult
 from dns_inspector.services.reports import comparison_report
 from dns_inspector.ui.actions import Notify
 from dns_inspector.ui.analysis_views.base_view import ResultsView
-from dns_inspector.ui.components.basic import Button, EmptyState, MetricStrip, label
+from dns_inspector.ui.components.basic import Button, EmptyState, label
+from dns_inspector.ui.components.facts import Fact, FactGroup
+from dns_inspector.ui.components.summary import Metric, SummaryCards
 from dns_inspector.ui.components.table import DataTable
 from dns_inspector.ui.table_models.comparison_model import (
     DIFFERENCES,
@@ -27,6 +30,8 @@ from dns_inspector.ui.table_models.comparison_model import (
     ComparisonModel,
 )
 from dns_inspector.ui.themes.tokens import Space
+
+ALL, ANY = "All domains", "Any difference"
 
 
 class DnsComparisonView(ResultsView):
@@ -40,23 +45,23 @@ class DnsComparisonView(ResultsView):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(Space.MD)
-        self.metrics = MetricStrip(
+        self.metrics = SummaryCards(
             [
-                ("Domains", None),
-                ("DNS Resolvers", None),
-                ("Same Answer", ("circle-check", "success")),
-                ("With Differences", ("git-compare-arrows", "warning")),
-                ("Not Comparable", ("circle-minus", "neutral")),
+                Metric("Total Domains", "globe"),
+                Metric("DNS Resolvers", "server"),
+                Metric("Same Answer", "circle-check", "success"),
+                Metric("With Differences", "git-compare-arrows", "warning"),
+                Metric("Not Comparable", "circle-minus", "neutral"),
             ]
         )
         layout.addWidget(self.metrics)
-        self.difference_box = QComboBox()
-        self.difference_box.setAccessibleName("Filter differences")
-        self.difference_box.addItems(["All domains", "Any difference", *Difference])
-        self.difference_box.currentIndexChanged.connect(self._difference_changed)
-        bar = self._toolbar("Search domain, IP or CNAME", self.difference_box)
-        bar.addWidget(self.export_button)
-        layout.addLayout(bar)
+        layout.addLayout(self._toolbar("Search domain, IP or CNAME"))
+        self.difference_group = QActionGroup(self)
+        for name in (ALL, ANY, *Difference):
+            action = QAction(name, self.difference_group)
+            action.setCheckable(True)
+        self.filter_menu.addActions(self.difference_group.actions())
+        self.difference_group.triggered.connect(self._difference_changed)
         self.model = ComparisonModel()
         self.filter = ComparisonFilter(self.model)
         self._use_table(DataTable(self.filter, module.name))
@@ -104,14 +109,12 @@ class DnsComparisonView(ResultsView):
         rest = len(rows) - different - same
         self.metrics.set_values(
             {
-                "Domains": len(rows),
+                "Total Domains": len(rows),
                 "DNS Resolvers": len(targets),
                 "Same Answer": same,
                 "With Differences": different,
                 "Not Comparable": rest,
-            }
-        )
-        self.metrics.bar.set_parts(
+            },
             [
                 ("Same Answer", same, "success"),
                 ("With Differences", different, "warning"),
@@ -148,11 +151,23 @@ class DnsComparisonView(ResultsView):
         self.filter.set_search(text)
         self.update_shown()
 
-    def _difference_changed(self, index: int) -> None:
-        kind = Difference(self.difference_box.currentText()) if index > 1 else None
-        self.filter.set_difference(index > 0, kind)
+    def _difference_changed(self, action: QAction) -> None:
+        name = action.text()
+        kind = None if name in (ALL, ANY) else Difference(name)
+        self.filter.set_difference(name != ALL, kind)
+        self.status_button.setText("Filter" if name == ALL else name)
         self.update_shown()
+
+    def details_facts(self) -> list[FactGroup]:
+        if self._pages.currentIndex():
+            return []
+        facts = [
+            Fact("Analysis module", self.module.name),
+            Fact("Compared", f"{len(self.model.targets)} DNS servers"),
+            Fact("Basis", "Calculated from the stored results of this inspection"),
+        ]
+        return [FactGroup("Analysis", facts)]
 
     def clear_filters(self) -> None:
         self.search.clear()
-        self.difference_box.setCurrentIndex(0)
+        self.difference_group.actions()[0].trigger()

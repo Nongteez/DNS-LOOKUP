@@ -153,12 +153,11 @@ def test_comparison_view(qtbot, window, context, runner, page):
     dns, view = results.dns, results.view_of("dns_comparison")
     assert window.workspace.current_tab == RESULTS and results.current_view is dns
     assert dns.metrics.values["Total Domains"].text() == "12"
-    assert "6 domains, 2 DNS servers" in results.context_line.text()
     calls = len(runner.calls)
     results.show_module("dns_comparison")
     assert len(runner.calls) == calls
     values = view.metrics.values
-    assert [values[k].text() for k in ("Domains", "Same Answer", "With Differences")] == [
+    assert [values[k].text() for k in ("Total Domains", "Same Answer", "With Differences")] == [
         "6", "4", "2",
     ]  # fmt: skip
     table = view.table
@@ -166,9 +165,11 @@ def test_comparison_view(qtbot, window, context, runner, page):
     assert header == ["Domain", "Differences", "System default", "Lab (192.0.2.53)"]
     assert table.model().index(1, FIRST_TARGET + 1).data() == "10.0.15.21"
 
-    view.difference_box.setCurrentText(Difference.DNS.value)
+    pick = {a.text(): a for a in view.difference_group.actions()}
+    pick[Difference.DNS.value].trigger()
+    assert view.status_button.text() == Difference.DNS.value
     assert [r.domain for r in view.filter.visible_rows()] == ["h2.example.com"]
-    view.difference_box.setCurrentIndex(1)
+    pick["Any difference"].trigger()
     assert table.model().rowCount() == 2
     view.search.setText("SERVFAIL")
     assert table.model().rowCount() == 1

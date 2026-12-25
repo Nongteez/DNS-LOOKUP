@@ -3,14 +3,13 @@
 import pytest
 from PySide6.QtCore import QMimeData, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QLabel
 
 from dns_inspector.models.inspection import SessionStatus
 from dns_inspector.ui.dialogs.base import NameDialog
 from dns_inspector.ui.dialogs.compare_dialog import transition
 from dns_inspector.ui.pages.workspace_page import RESULTS
 from dns_inspector.ui.table_models.results_model import COLUMN_INDEX, COLUMNS
-from tests.ui.test_app import answer_dialog, press
+from tests.ui.test_app import answer_dialog, press, texts_in
 
 TWO = "a.example.com\r\nb.example.com"
 
@@ -134,7 +133,7 @@ def test_dns_results_need_no_analysis(qtbot, window, context, finished, runner):
     assert "WAF" not in titles and "Subnet" not in titles
     page.table.selectRow(0)
     page.open_details()
-    texts = " ".join(w.text() for w in page.details.findChildren(QLabel))
+    texts = " ".join(texts_in(page.details))
     assert "Resolved" in texts and "rule" not in texts
     assert page.failed_positions() == [2]
     runner.answers["h2.example.com"] = ["10.0.14.9"]

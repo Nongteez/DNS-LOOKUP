@@ -73,7 +73,7 @@ _COLUMNS: list[ListColumn[InspectionSession]] = [
     ListColumn("DNS", 150, _resolvers, token=lambda _: "text_secondary"),
     ListColumn("Domains", 74, _domains, token=lambda _: "text_secondary"),
     _count("resolved", "Resolved", "success", 78),
-    _count("unresolved", "Unresolved", "neutral", 90),
+    _count("unresolved", "Unresolved", "warning", 90),
     _count("error", "Errors", "error", 64),
     ListColumn("Duration", 78, _duration, token=lambda _: "text_secondary"),
 ]

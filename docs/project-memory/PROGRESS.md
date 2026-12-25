@@ -6,7 +6,7 @@
 | Version in source | 1.2.0, not released |
 | Phase | 6, quality assurance; packaging waits for approval |
 | Current task | None in progress |
-| Next action | [TEST-003](TASKS.md#test-003), user acceptance testing |
+| Next action | The owner reviews the new results workspace, then decides about packaging ([PKG-001](TASKS.md#pkg-001)) |
 
 Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 [TEST_REPORT.md](TEST_REPORT.md).
@@ -47,7 +47,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Multi-resolver comparison | CMP-01 to 06 | Verified | `test_resolver_runs.py`, `test_resolvers.py`, real smoke test |
 | VPN and internal DNS | RES-03 | Implemented | Never tried with a VPN |
 | Execution settings and controls | EXE-01 to 07 | Verified | `test_execution.py`, `test_inspection.py`, `test_app.py` |
-| Results page | UI-01 to 03 | Verified | `test_app.py`, `test_startup.py` |
+| Results page | UI-01 to 06 | Verified | `test_app.py`, `test_startup.py`, `test_results_design.py`, screenshots in both themes |
 | History and comparison | HIS-01 to 03 | Verified | `test_inspection.py`, `test_app.py` |
 | Export | EXP-01 to 04 | Verified | `test_import_export.py`, `test_analysis_sessions.py`, `test_resolver_runs.py` |
 | Local storage and backup | STO-01 to 03 | Verified | `test_storage.py`, `test_app.py`, `test_startup.py` |
@@ -64,7 +64,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Windows package | PKG-01 | Blocked | 1.0.0 built, later versions not; an unsigned `.exe` is blocked here (PKG-001) |
 | Windows installer | PKG-01 | Implemented | Script written, never compiled |
 | macOS package | PKG-02 | Implemented | Build script and configuration written, never run |
-| Automated tests | QA-01 | Verified | 364 passed |
+| Automated tests | QA-01 | Verified | 384 passed |
 
 ## Missing features
 

@@ -9,7 +9,6 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QPlainTextEdit,
     QVBoxLayout,
@@ -21,6 +20,7 @@ from dns_inspector.models.analysis_result import AnalysisResult, AnalysisStatus,
 from dns_inspector.models.lookup_result import LookupResult
 from dns_inspector.models.resolver import DnsTarget
 from dns_inspector.ui.components.basic import Button, IconLabel, label, line, scroll
+from dns_inspector.ui.components.facts import Fact, ValueText, add_facts, fact_grid
 from dns_inspector.ui.status_style import ANALYSIS_STYLE, LOOKUP_STYLE
 from dns_inspector.ui.themes.tokens import Space
 
@@ -54,7 +54,7 @@ class ResultDetails(QFrame):
             )
         )
         outer.addLayout(top)
-        self._domain = label("", "section", wrap=True, selectable=True)
+        self._domain = ValueText("", "section", "Domain")
         outer.addWidget(self._domain)
         self.target = QComboBox()
         self.target.setAccessibleName("DNS resolver of this result")
@@ -114,18 +114,13 @@ class ResultDetails(QFrame):
 
     def _replace_facts(self, result: LookupResult, analysis: AnalysisResult | None) -> None:
         facts = QWidget()
-        grid = QGridLayout(facts)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(Space.MD)
-        grid.setVerticalSpacing(6)
-        grid.setColumnStretch(1, 1)
+        grid = fact_grid()
+        facts.setLayout(grid)
         row = 0
 
-        def fact(name: str, value: str, role: str = "") -> None:
+        def fact(name: str, value: str, *, mono: bool = False) -> None:
             nonlocal row
-            grid.addWidget(label(name, "muted"), row, 0, _TOP)
-            grid.addWidget(label(value, role, wrap=True, selectable=True), row, 1, _TOP)
-            row += 1
+            row = add_facts(grid, row, [Fact(name, value, mono)])
 
         if analysis:
             if analysis.message:
@@ -138,11 +133,11 @@ class ResultDetails(QFrame):
             row += 1
         if result.message:
             fact("Note", result.message)
-        fact("Resolved IP", "\n".join(result.ips) or "None", "mono" if result.ips else "")
+        fact("Resolved IP", "\n".join(result.ips) or "None", mono=bool(result.ips))
         if result.cname_chain:
-            fact("CNAME chain", "\n→ ".join(result.cname_chain), "mono")
+            fact("CNAME chain", "\n→ ".join(result.cname_chain), mono=True)
         fact("DNS status", result.dns_status.label)
-        server = "  ".join(x for x in (result.server_ip, result.server_name) if x)
+        server = "\n".join(x for x in (result.server_ip, result.server_name) if x)
         fact("Requested resolver", result.target.label)
         fact("Reported server", server or "Not reported")
         if result.original != result.domain:
@@ -169,9 +164,9 @@ class ResultDetails(QFrame):
         layout.addWidget(IconLabel(*style), 0, _TOP)
         text = QVBoxLayout()
         text.setSpacing(0)
-        text.addWidget(label(match.value, "mono", wrap=True, selectable=True))
+        text.addWidget(ValueText(match.value, "mono", "Compared value"))
         where = f"matches {match.text}" if match.rule else "No matching rule"
-        text.addWidget(label(where, "caption", wrap=True))
+        text.addWidget(ValueText(where, "caption", "Rule"))
         layout.addLayout(text, 1)
         return widget
 

@@ -30,6 +30,7 @@ from dns_inspector.ui.actions import (
     export_report,
 )
 from dns_inspector.ui.components.basic import Button, EmptyState, label
+from dns_inspector.ui.components.facts import FactGroup
 from dns_inspector.ui.components.result_details import ResultDetails
 from dns_inspector.ui.components.table import DataTable
 from dns_inspector.ui.themes.theme import theme
@@ -81,6 +82,10 @@ class ResultsView(QWidget):
     @abstractmethod
     def clear_filters(self) -> None: ...
 
+    def details_facts(self) -> list[FactGroup]:
+        """What this view adds to the details of the inspection."""
+        return []
+
     def lookup_at(self, index: QModelIndex) -> LookupResult | None:
         return self.row_lookups(index.row())[0] if index.isValid() else None
 
@@ -112,7 +117,8 @@ class ResultsView(QWidget):
 
     # -- construction --------------------------------------------------------------
 
-    def _toolbar(self, hint: str, *filters: QWidget) -> QHBoxLayout:
+    def _toolbar(self, hint: str, *actions: QWidget) -> QHBoxLayout:
+        """Search and filter on the left, the actions of the view and Export on the right."""
         row = QHBoxLayout()
         row.setSpacing(Space.SM)
         self.search = QLineEdit()
@@ -122,8 +128,10 @@ class ResultsView(QWidget):
         self.search.setMinimumWidth(120)
         self.search.setMaximumWidth(300)
         row.addWidget(self.search, 1)
-        for widget in filters:
-            row.addWidget(widget)
+        self.status_button = Button("Filter", "sliders-horizontal")
+        self.filter_menu = QMenu(self)
+        self.status_button.setMenu(self.filter_menu)
+        row.addWidget(self.status_button)
         self.shown = label("", "muted")
         row.addWidget(self.shown)
         row.addStretch()
@@ -132,6 +140,8 @@ class ResultsView(QWidget):
         menu.aboutToShow.connect(lambda: self._build_export_menu(menu))
         self.export_button.setMenu(menu)
         self.export_menu = menu
+        for widget in (*actions, self.export_button):
+            row.addWidget(widget)
         return row
 
     def _use_table(self, table: DataTable) -> None:

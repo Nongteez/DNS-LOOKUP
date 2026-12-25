@@ -90,6 +90,9 @@ class RulesPanel(QFrame):
         for field in module.fields:
             self._add_field(form, field)
         outer.addWidget(scroll(body), 1)
+        self.stale = label("", "warning", wrap=True)
+        self.stale.hide()
+        outer.addWidget(self.stale)
         bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, Space.SM, 0)
         self.count = label("", "caption", wrap=True)
@@ -135,6 +138,10 @@ class RulesPanel(QFrame):
         self.messages[field.key] = label("", "error", wrap=True)
         form.addWidget(self.messages[field.key])
         form.addSpacing(Space.SM)
+
+    def set_stale(self, stale: bool) -> None:
+        self.stale.setText("Rules changed since this analysis" if stale else "")
+        self.stale.setVisible(stale)
 
     # -- data ------------------------------------------------------------------------
 

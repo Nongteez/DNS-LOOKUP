@@ -14,7 +14,7 @@ from dns_inspector.ui.dialogs.import_dialog import ImportDialog
 from dns_inspector.ui.main_window import HISTORY, PROFILES
 from dns_inspector.ui.pages.workspace_page import RESULTS
 from dns_inspector.ui.themes.theme import theme
-from tests.ui.test_app import answer_dialog, press, run_all
+from tests.ui.test_app import answer_dialog, press, run_all, texts_in
 
 
 def enter(view, text, field="addresses"):
@@ -83,23 +83,23 @@ def test_internal_waf_workflow(qtbot, context, results):
         "Total Domains": "6", "Matched": "3", "Not Matched": "1", "Mixed": "1",
         "Not Evaluated": "1",
     }  # fmt: skip
-    assert not view.stale.text()
+    assert not view.panel.stale.text()
 
     # Change the rules and apply again: the earlier analysis stays available.
     enter(view, "10.0.14.0/24 Main\n10.0.15.0/24 Backup")
-    assert "changed" in view.stale.text()
+    assert "changed" in view.panel.stale.text()
     apply(qtbot, view)
     assert counts(view)["Matched"] == "5" and view.analysis_box.count() == 2
     view.analysis_box.setCurrentIndex(1)
     view.analysis_box.activated.emit(1)
-    assert counts(view)["Mixed"] == "1" and "changed" in view.stale.text()
+    assert counts(view)["Mixed"] == "1" and "changed" in view.panel.stale.text()
 
     view.search.setText("h2")
     assert view.filter.rowCount() == 1
     view.table.selectRow(0)
     view.open_details()
     assert view.details.isVisible()
-    texts = " ".join(w.text() for w in view.details.findChildren(QLabel))
+    texts = " ".join(texts_in(view.details))
     assert "10.0.14.0/24 (Main)" in texts and "No matching rule" in texts
     view.clear_filters()
     view.status_actions[AnalysisStatus.NOT_EVALUATED].setChecked(True)
@@ -316,6 +316,7 @@ def test_rules_are_shown_as_plain_text(qtbot, results):
     view.open_details()
     for text in view.details.findChildren(QLabel):
         assert "<img" not in text.toolTip()
+    assert any("<img" in text for text in texts_in(view.details))  # as typed, not drawn
     assert not any("<img" in a.toolTip() for a in view.findChildren(QAction))
 
 

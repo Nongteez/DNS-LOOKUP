@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton
 
 from dns_inspector.models.lookup_result import DnsStatus, LookupResult, LookupState
 from dns_inspector.services.export_service import ExportFormat
+from dns_inspector.ui.components.facts import ValueText
 from dns_inspector.ui.dialogs.base import NameDialog
 from dns_inspector.ui.dialogs.compare_dialog import CompareDialog
 from dns_inspector.ui.dialogs.import_dialog import DOMAIN_IMPORT, ImportDialog
@@ -34,6 +35,12 @@ def answer_dialog(action):
 
     QTimer.singleShot(0, act)
     return seen
+
+
+def texts_in(widget):
+    """Everything a widget says, in labels and in fields that can be selected."""
+    parts = [*widget.findChildren(QLabel), *widget.findChildren(ValueText)]
+    return [w.text() for w in parts]
 
 
 def press(text):

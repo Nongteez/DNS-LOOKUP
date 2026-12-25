@@ -270,6 +270,19 @@ Superseded by ADR-020: a lookup has no WAF status any more.
   stays in the few places that a test lists. The existing virtual environment keeps its folder name, because
   environments cannot be moved. Older session logs keep the former names.
 
+## ADR-026: Shared parts for all results tabs
+
+- **Context:** the owner asked for clearer metadata, counts and statuses. One long line held all metadata and
+  was cut off in small windows.
+- **Alternatives:** a dialog for the details; a permanent details area; a separate layout per module.
+- **Decision:** a status row, `SummaryCards` and one toolbar for all tabs. Metadata is in a popover that is built
+  only when it opens. Unresolved is amber everywhere, as the owner asked. "Partially completed" is shown for an
+  interrupted inspection with finished lookups; the stored status stays "Interrupted".
+- **Reasoning:** counts and state are needed at once, the rest only sometimes. Shared parts keep new modules
+  consistent.
+- **Consequences:** the warning that rules changed is now beside the Apply button. The comparison filter is a
+  menu like in the other tabs. No stored data, analysis or export changed.
+
 ## Accepted deviations from the specification
 
 | Specification | Implementation | Reason |

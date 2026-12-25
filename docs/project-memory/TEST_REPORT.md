@@ -1,7 +1,7 @@
 # Test report
 
-The latest verification, for REPO-003. The real `nslookup` runs, update and performance results are from
-ANA-001 on the same day; the rename did not change that code. Earlier results are in the [session logs](sessions/).
+The latest verification, for UI-003. The smoke test, copy, update and theme speed results are from REPO-003 and
+ANA-001 on the same day; UI-003 did not change that code. Earlier results are in the [session logs](sessions/).
 
 | | |
 |---|---|
@@ -16,8 +16,8 @@ ANA-001 on the same day; the rename did not change that code. Earlier results ar
 | Group | Passed | Failed | Skipped |
 |---|---|---|---|
 | `tests/unit` and `tests/integration` | 273 | 0 | 0 |
-| `tests/ui` | 91 | 0 | 0 |
-| **Total** | **364** | **0** | **0** |
+| `tests/ui` | 111 | 0 | 0 |
+| **Total** | **384** | **0** | **0** |
 
 `ruff check` found no problems. `ruff format --check` found no differences.
 
@@ -30,6 +30,7 @@ Public example names and reserved names only.
   without a retry, and all servers agreed.
 - In a real Windows window with temporary data: new profile, three names pasted, Run chosen at once and
   after 0.9 s, no rules. Both runs completed with 6 `nslookup` processes.
+- This run was repeated for UI-003 with the same result, except that four reports were exported.
 - Then all tabs were opened, four analyses were applied with three modules, the theme was changed, an
   analysis was opened from the history and nine reports were exported. **No further process started.**
 - After a restart both inspections and all four analyses were there.
@@ -55,6 +56,12 @@ results. Foreign key and integrity checks passed and the backup was made. The ow
 - Pages and dialogs were rendered in both themes with synthetic data at 1280 x 820 and 1000 x 640.
   Reviewed: configuration, all result tabs with and without results, details, history, and the import and
   comparison dialogs. Fixed: clipped names of numbers and tabs, too wide columns, an invisible icon.
+- For UI-003 all five tabs were rendered again in both themes at 1280 x 820, 1000 x 640 and 1920 x 1040, with
+  completed, mixed, failed, running, cancelled and empty states, long names and open Inspection Details.
+  Fixed: a popover without background, wrapped values cut off in the details, uneven columns in the popover.
+- In a real Windows window with synthetic data, Inspection Details closed with Esc and with a click outside, and
+  took the keyboard focus when it opened. A photo of the
+  screen in the dark theme showed it complete, with rounded corners.
 - Opening the window builds about as many controls as 1.1.0. Changing the theme took 0.3 s in a
   measurement; 1.1.0 took 0.6 s.
 - 150% scaling was last reviewed for version 1.1.0 (rendered, not on a real display).

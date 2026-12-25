@@ -25,6 +25,12 @@ Numbered 1.2.0 in the source. No version has been released.
 - Reports for DNS results, each analysis, the resolver comparison, and a combined report
 - Existing subnets and WAF results are converted when the data is updated. Version 1.1.0 cannot open the
   updated data
+- Clearer results: the same summary cards, toolbar and order in every tab, and a line with the state of the
+  inspection
+- **Inspection Details** shows times, resolver, requested and reported DNS servers and the analysis, and can be
+  copied
+- Unresolved domains are amber. Long domain names, addresses and CNAMEs wrap in the details instead of being
+  cut off
 - Switching the theme is faster, and closing the window no longer interrupts a running export
 
 ### 1.1.0

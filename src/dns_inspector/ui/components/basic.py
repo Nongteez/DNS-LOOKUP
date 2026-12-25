@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
@@ -11,11 +11,9 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPaintEvent,
-    QResizeEvent,
 )
 from PySide6.QtWidgets import (
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -270,64 +268,6 @@ class DistributionBar(QWidget):
                 painter.fillRect(QRectF(x, 0, max(1.0, width - 1.5), area.height()),
                                  theme().color(token))  # fmt: skip
                 x += width
-
-
-class MetricStrip(QWidget):
-    """Numbers with their names, in one row or in two when there is little space."""
-
-    def __init__(self, metrics: Sequence[tuple[str, tuple[str, str] | None]]) -> None:
-        super().__init__()
-        box = QVBoxLayout(self)
-        box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(Space.SM)
-        self._grid = QGridLayout()
-        self._grid.setHorizontalSpacing(Space.MD)
-        self._grid.setVerticalSpacing(Space.SM)
-        self._cells: list[QWidget] = []
-        self._columns = 0
-        self.values: dict[str, QLabel] = {}
-        self.titles: dict[str, QLabel] = {}
-        for name, style in metrics:
-            holder = QWidget()
-            cell = QVBoxLayout(holder)
-            cell.setContentsMargins(0, 0, 0, 0)
-            cell.setSpacing(0)
-            value = label("0", "metric")
-            value.setAccessibleName(name)
-            cell.addWidget(value)
-            caption = QHBoxLayout()
-            caption.setSpacing(Space.XS)
-            if style:
-                caption.addWidget(IconLabel(*style, size=13))
-            title = label(name, "caption")
-            caption.addWidget(title)
-            caption.addStretch()
-            cell.addLayout(caption)
-            self._cells.append(holder)
-            self.values[name], self.titles[name] = value, title
-        box.addLayout(self._grid)
-        self.bar = DistributionBar()
-        box.addWidget(self.bar)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self._arrange(len(metrics))
-
-    def _arrange(self, columns: int) -> None:
-        if columns == self._columns:
-            return
-        self._columns = columns
-        for index, cell in enumerate(self._cells):
-            self._grid.addWidget(cell, index // columns, index % columns)
-            self._grid.setColumnStretch(index, 1 if index < columns else 0)
-
-    def resizeEvent(self, event: QResizeEvent) -> None:
-        super().resizeEvent(event)
-        count = len(self._cells)
-        widest = max(cell.sizeHint().width() for cell in self._cells) + Space.MD
-        self._arrange(count if widest * count <= self.width() else (count + 1) // 2)
-
-    def set_values(self, values: Mapping[str, int]) -> None:
-        for name, value in values.items():
-            self.values[name].setText(f"{value:,}")
 
 
 class Toast(QFrame):

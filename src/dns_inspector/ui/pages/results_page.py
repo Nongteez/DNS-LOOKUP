@@ -18,9 +18,9 @@ from dns_inspector.analysis.base_analyzer import AnalysisModule, RuleAnalyzer
 from dns_inspector.analysis.dns_comparison import ResolverComparison
 from dns_inspector.analysis.registry import MODULES
 from dns_inspector.app import AppContext
-from dns_inspector.core.clock import duration_text, local_text, plural
+from dns_inspector.core.clock import duration_text, plural
 from dns_inspector.models.analysis_result import AnalysisSession
-from dns_inspector.models.inspection import InspectionSession, SessionStatus
+from dns_inspector.models.inspection import InspectionSession
 from dns_inspector.models.lookup_result import LookupResult
 from dns_inspector.ui.actions import Notify
 from dns_inspector.ui.analysis_views.base_view import ResultsView
@@ -35,6 +35,9 @@ from dns_inspector.ui.components.basic import (
     label,
     panel,
 )
+from dns_inspector.ui.components.inspection_status import DetailsPopover, InspectionStatusRow
+from dns_inspector.ui.inspection_facts import inspection_facts
+from dns_inspector.ui.status_style import inspection_status
 from dns_inspector.ui.themes.tokens import Space
 from dns_inspector.workers.worker_manager import RunState
 
@@ -66,8 +69,9 @@ class ResultsPage(QWidget):
         )
         self.tabs.changed.connect(self.show_view)
         layout.addWidget(self.tabs)
-        self.context_line = ElidedLabel("", "muted")
-        layout.addWidget(self.context_line)
+        self.status_row = InspectionStatusRow()
+        self.status_row.details_requested.connect(self.show_inspection_details)
+        layout.addWidget(self.status_row)
         layout.addWidget(self._progress_panel())
 
         self._pages = QStackedWidget()
@@ -89,6 +93,7 @@ class ResultsPage(QWidget):
         self.views: list[ResultsView] = [self.dns]
         # Built when first opened: the window starts faster and has less to restyle.
         self._by_module: dict[str, ResultsView] = {}
+        self._extras: dict[str, QWidget] = {}  # controls of a view in the status row
         self._profile_id = ""
         layout.addWidget(self._pages, 1)
 
@@ -119,6 +124,13 @@ class ResultsPage(QWidget):
             view = RulesView(self._context, self._notify, module)
             view.run_requested.connect(self.run_requested)
             view.analysed.connect(self.analysed)
+            holder = QWidget()
+            box = QHBoxLayout(holder)
+            box.setContentsMargins(0, 0, 0, 0)
+            box.addWidget(view.context_bar)
+            holder.hide()
+            self.status_row.add_extra(holder)
+            self._extras[module.id] = holder
             return view
         if isinstance(module, ResolverComparison):
             view = DnsComparisonView(self._context, self._notify, module)
@@ -159,7 +171,18 @@ class ResultsPage(QWidget):
             self._pages.setCurrentIndex(DNS_RESULTS)
         else:
             self._pages.setCurrentWidget(self.view_of(MODULES[index - 1].id))
+        shown = MODULES[index - 1].id if index != DNS_RESULTS else ""
+        for module_id, extra in self._extras.items():
+            extra.setVisible(module_id == shown)
         self.current_view.refresh()
+
+    def show_inspection_details(self) -> None:
+        if not self.session:
+            return
+        groups = [*self.current_view.details_facts(), *inspection_facts(self.session, self.results)]
+        popover = DetailsPopover(self, "Inspection Details", groups)
+        popover.copied.connect(self._notify)
+        popover.open_below(self.status_row.details_button)
 
     def show_module(self, module_id: str) -> None:
         self.show_view([m.id for m in MODULES].index(module_id) + 1)
@@ -228,7 +251,7 @@ class ResultsPage(QWidget):
     ) -> None:
         self.session, self.results, self._live = session, results, live
         self._dns_stack.setCurrentIndex(0 if session else 1)
-        self.context_line.setVisible(session is not None)
+        self.status_row.setVisible(session is not None)
         for view in self.views:
             view.load(session, results, live=live)
         self._update_context()
@@ -298,22 +321,6 @@ class ResultsPage(QWidget):
         self._update_context()
 
     def _update_context(self) -> None:
-        session = self.session
-        if not session:
-            return
-        parts = [f"Started {local_text(session.started_at)}"]
-        if session.status is not SessionStatus.RUNNING:
-            parts.append(session.status.label)
-        targets = session.dns.targets
-        if session.dns.is_compare:
-            domains = len(self.results) // max(1, len(targets))
-            parts.append(f"{plural(domains, 'domain')}, {len(targets)} DNS servers each")
-        else:
-            parts.append(f"DNS: {targets[0].label}")
-            servers = list(dict.fromkeys(r.server_ip for r in self.results if r.server_ip))
-            parts.append(f"Reported server {', '.join(servers[:3]) or 'not known yet'}")
-        if skipped := sum(d.domain is None for d in session.domains):
-            parts.append(f"{plural(skipped, 'invalid line')} skipped")
-        if session.parent_id:
-            parts.append("Retry of an earlier inspection")
-        self.context_line.setText("   ·   ".join(parts))
+        if self.session:
+            paused = self._live and self._context.inspections.state is RunState.PAUSED
+            self.status_row.set_status(*inspection_status(self.session, paused=paused))
