@@ -25,6 +25,7 @@ Limitations that concern users are explained in the
 | ISS-018 | Letters such as "ß" were changed to another domain name | Validation | Low | Fixed 2026-12-25 | TEST-004 |
 | ISS-019 | Closing during an export or analysis could cut it off | Storage | Low | Fixed 2026-12-25 | ANA-001 |
 | ISS-020 | `nslookup` does not always show the whole CNAME chain | DNS engine | Low | Limitation | None |
+| ISS-021 | The speed test with 10,000 rows can exceed its limit of one second | Tests | Low | Open | None |
 
 ### ISS-001
 
@@ -82,6 +83,13 @@ Limitations that concern users are explained in the
   timer fired.
 - Fix: a separate flag records unsaved changes, and a run analyses the current text first.
 - Evidence: `test_run_after_editing.py`. These tests fail on commit `7a8435e`.
+
+### ISS-021
+
+- `test_large_list_stays_responsive` took 1.1 to 1.3 s for one action on 2026-12-25 and failed, also alone.
+- Commit `f469182` failed the same way in the same minutes, so UI-005 did not cause it. The same test passed
+  earlier that day; the speed of the computer changes. It passed again
+  later. The limit was not raised.
 
 ### ISS-020
 

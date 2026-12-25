@@ -8,9 +8,11 @@ from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QFont,
     QFontMetrics,
+    QIcon,
     QPainter,
     QPainterPath,
     QPaintEvent,
+    QResizeEvent,
 )
 from PySide6.QtWidgets import (
     QFrame,
@@ -167,6 +169,8 @@ class Button(QPushButton):
         if self._icon_name:
             token = self._icon_token if self.isEnabled() else "text_muted"
             self.setIcon(theme().icon(self._icon_name, token, gap=self._gap))
+        else:
+            self.setIcon(QIcon())
 
 
 class IconLabel(QLabel):
@@ -330,7 +334,10 @@ def bold_width(button: Button) -> int:
 
 
 class TabBar(QWidget):
-    """Tabs with exclusive selection. Secondary tabs are smaller and have icons."""
+    """Tabs with exclusive selection. Secondary tabs are smaller and have icons.
+
+    Icons and some space are left out when the tabs would not fit; a name is never cut.
+    """
 
     changed = Signal(int)
 
@@ -340,16 +347,43 @@ class TabBar(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         self.buttons: list[Button] = []
+        self._icons = [icon for _, icon in tabs]
+        self._compact = False
         for index, (name, icon) in enumerate(tabs):
             button = Button(name, icon, "subtab" if secondary else "tab")
             button.setCheckable(True)
             button.setAutoExclusive(True)
             button.clicked.connect(lambda _=False, i=index: self.changed.emit(i))
-            extra = Size.ICON + Space.LG if icon else Space.LG
-            button.setMinimumWidth(bold_width(button) + 2 * Space.SM + extra)
             layout.addWidget(button)
             self.buttons.append(button)
         layout.addStretch()
+        self._set_widths()
+
+    def _widths(self, *, compact: bool) -> list[int]:
+        return [
+            bold_width(button)
+            + 2 * Space.SM
+            + (Space.XS if compact else Space.LG + (Size.ICON if icon else 0))
+            for button, icon in zip(self.buttons, self._icons, strict=True)
+        ]
+
+    def _set_widths(self) -> None:
+        for button, width in zip(self.buttons, self._widths(compact=self._compact), strict=True):
+            button.setMinimumWidth(width)
+
+    def minimumSizeHint(self) -> QSize:
+        """The compact width, or the window could not become small enough to use it."""
+        height = super().minimumSizeHint().height()
+        return QSize(sum(self._widths(compact=True)), height)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        compact = any(self._icons) and self.width() < sum(self._widths(compact=False))
+        if compact != self._compact:
+            self._compact = compact
+            for button, icon in zip(self.buttons, self._icons, strict=True):
+                button.set_icon("" if compact else icon)
+            self._set_widths()
 
     def select(self, index: int) -> None:
         self.buttons[index].setChecked(True)

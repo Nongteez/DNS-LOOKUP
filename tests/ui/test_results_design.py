@@ -156,7 +156,9 @@ def test_the_saved_analysis_is_chosen_only_in_its_own_tab(results):
     for index in range(len(results.tabs.buttons)):
         results.show_view(index)
         shown = [v.module.id for v in results.rule_views if v.analysis_box.isVisible()]
-        assert shown == [i for i in IDS[index - 1 : index] if i != "dns_comparison"]
+        assert shown == [
+            i for i in IDS[index - 1 : index] if i not in ("dns_comparison", "side_by_side")
+        ]
 
 
 def test_cards_and_toolbar_keep_their_place_between_tabs(results):

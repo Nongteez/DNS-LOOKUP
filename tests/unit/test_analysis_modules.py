@@ -31,6 +31,7 @@ def test_every_module_is_fully_declared():
     assert [m.id for m in MODULES] == [
         "internal_waf",
         "radware_cwaf",
+        "side_by_side",
         "custom_cidr",
         "dns_comparison",
     ]

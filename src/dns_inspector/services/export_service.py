@@ -16,6 +16,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from dns_inspector.analysis.side_by_side import ComparisonStatus
 from dns_inspector.core.clock import local_text
 from dns_inspector.core.errors import ExportError
 from dns_inspector.core.validators import sanitize_filename
@@ -40,6 +41,10 @@ _STATUS_COLORS = {
     AnalysisStatus.MIXED.label: _WARN,
     AnalysisStatus.NOT_EVALUATED.label: _NEUTRAL,
     AnalysisStatus.INSUFFICIENT_DATA.label: _NEUTRAL,
+    ComparisonStatus.IDENTICAL.value: _GOOD,
+    ComparisonStatus.DIFFERENT.value: _WARN,
+    ComparisonStatus.UNRESOLVED.value: _WARN,
+    ComparisonStatus.ERROR.value: _BAD,
     **{s.label: _NEUTRAL if s.is_answer else _BAD for s in DnsStatus},
     DnsStatus.RESOLVED.label: _GOOD,
     DnsStatus.CANCELLED.label: _NEUTRAL,

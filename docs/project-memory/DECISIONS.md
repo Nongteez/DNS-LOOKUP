@@ -296,6 +296,25 @@ Superseded by ADR-020: a lookup has no WAF status any more.
   comparison only when a domain repeats. A saved comparison with one server opens as a single resolver. A
   resolver with both addresses is a comparison of two servers, as before.
 
+## ADR-028: DNS Comparison as a separate, calculated module
+
+- **Context:** the owner asked for a detailed side-by-side comparison of DNS servers and for Resolver Comparison to
+  stay as it is.
+- **Alternatives:** extend Resolver Comparison; store comparison results; new columns for missing information.
+- **Decision:** a module `side_by_side` in `analysis/side_by_side.py`. Both comparisons group rows with
+  `group_by_occurrence`. Nothing is stored and the database is unchanged. A row gets the first class that applies:
+  1. Different: two confirmed answers certainly differ, even if another server failed.
+  2. Error: a lookup failed. Two equal failures are never Identical.
+  3. Insufficient Data: a result is missing or cancelled, an answer is partial, IPv6 is not known, or only some
+     servers reported a CNAME.
+  4. Identical when all resolved, Unresolved when all gave the same negative answer.
+- **Reasoning:** a certain difference stays true whatever the other servers say. `nslookup` does not always print a
+  CNAME (ISS-020), so a CNAME from one server only proves nothing. NXDOMAIN and "no records" are different answers.
+- **Consequences:** Resolver Comparison still reports a CNAME from one server only as a difference, so the two tabs can
+  disagree there. Whether IPv6 is known is read from the stored message, so those texts are constants in
+  `lookup_result.py` and must not change. The ID `dns_comparison` belongs to Resolver Comparison, because it was
+  first. Results tabs lose their icons when the window is too narrow for six of them.
+
 ## Accepted deviations from the specification
 
 | Specification | Implementation | Reason |

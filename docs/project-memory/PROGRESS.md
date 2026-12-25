@@ -6,7 +6,7 @@
 | Version in source | 1.2.0, not released |
 | Phase | 6, quality assurance; packaging waits for approval |
 | Current task | None in progress |
-| Next action | The owner reviews the new configuration and results workspaces, then decides about packaging ([PKG-001](TASKS.md#pkg-001)) |
+| Next action | The owner reviews the DNS Comparison tab and the configuration and results workspaces, then decides about packaging ([PKG-001](TASKS.md#pkg-001)) |
 
 Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 [TEST_REPORT.md](TEST_REPORT.md).
@@ -47,6 +47,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Resolver selection and custom resolvers | RES-01, 02, 05 to 08, 10, 11, UI-08 | Verified | `test_resolvers.py` (unit and UI), real smoke test with all public servers; no custom server that answers was available |
 | Confirmation for public DNS | RES-09 | Verified | `test_resolver_runs.py`, `test_resolvers.py`, real smoke test |
 | Multi-resolver comparison | CMP-01 to 06 | Verified | `test_resolver_runs.py`, `test_resolvers.py`, real smoke test |
+| DNS Comparison tab | CMP-07 to 10 | Verified | `test_side_by_side.py` (unit and UI), real run in a Windows window; not yet accepted by the owner |
 | VPN and internal DNS | RES-03 | Implemented | Never tried with a VPN |
 | Execution settings and controls | EXE-01 to 07 | Verified | `test_execution.py`, `test_inspection.py`, `test_app.py` |
 | Results page | UI-01 to 06 | Verified | `test_app.py`, `test_startup.py`, `test_results_design.py`, screenshots in both themes |
@@ -66,7 +67,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Windows package | PKG-01 | Blocked | 1.0.0 built, later versions not; an unsigned `.exe` is blocked here (PKG-001) |
 | Windows installer | PKG-01 | Implemented | Script written, never compiled |
 | macOS package | PKG-02 | Implemented | Build script and configuration written, never run |
-| Automated tests | QA-01 | Verified | 428 passed |
+| Automated tests | QA-01 | Verified | 500 passed; one speed test is unreliable (ISS-021) |
 
 ## Missing features
 

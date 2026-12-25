@@ -11,7 +11,12 @@ from dataclasses import dataclass, field
 
 from dns_inspector.core.dns_parser import STATUS_MESSAGES, ParsedLookup, parse_nslookup
 from dns_inspector.core.validators import normalize_domain, validate_dns_server
-from dns_inspector.models.lookup_result import DnsStatus
+from dns_inspector.models.lookup_result import (
+    IPV6_NOT_CHECKED,
+    IPV6_UNKNOWN,
+    PARTIAL_ANSWER,
+    DnsStatus,
+)
 from dns_inspector.platform.command_runner import (
     CommandOutput,
     CommandRunner,
@@ -107,7 +112,7 @@ class NslookupResolver:
                 if record != "AAAA":
                     result.parsed.status = DnsStatus.CANCELLED
                 else:
-                    result.message = "Cancelled before the AAAA query; IPv6 was not checked."
+                    result.message = f"Cancelled before the AAAA query; {IPV6_NOT_CHECKED}"
                 break
             command = self.build_command(domain, server, timeout_s, record)
             started = time.monotonic()
@@ -136,7 +141,7 @@ class NslookupResolver:
         elif not parsed.addresses and (output.cancelled or output.timed_out):
             parsed.status = DnsStatus.CANCELLED if output.cancelled else DnsStatus.TIMEOUT
         elif parsed.addresses and self._is_partial(output):
-            result.message = "Part of the lookup timed out, so some addresses may be missing."
+            result.message = f"Part of the lookup timed out, so {PARTIAL_ANSWER}"
         if first:
             result.parsed = parsed
             return
@@ -147,7 +152,7 @@ class NslookupResolver:
             base.status = DnsStatus.RESOLVED
         elif parsed.status not in (DnsStatus.NO_RECORDS, DnsStatus.RESOLVED):
             if base.status is DnsStatus.RESOLVED:
-                result.message = f"The AAAA query failed ({parsed.status.label}); IPv6 is unknown."
+                result.message = f"The AAAA query failed ({parsed.status.label}); {IPV6_UNKNOWN}"
             else:
                 base.status = parsed.status
 

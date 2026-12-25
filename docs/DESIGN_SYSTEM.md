@@ -33,6 +33,9 @@ column.
 | Error | circle-alert | `error`, a deeper red so the bar can tell it from Not Matched |
 | Not Evaluated | circle-minus | `neutral` |
 | Insufficient Data | circle-dashed | `info` |
+| Identical (comparison) | circle-check | `success` |
+| Different (comparison) | git-compare-arrows | `warning`. Values that differ have the same colour |
+| Insufficient Data (comparison) | circle-dashed | `neutral` |
 | Pending / Running / Cancelled | clock / loader-circle / ban | `text_muted` / `info` / `text_muted` |
 
 ## Components
@@ -46,13 +49,17 @@ column.
 | `CountChips` (`Chip`) | Small bordered counts for the state of an input. Results use `SummaryCards` |
 | `CommandPreview` | Commands in the look of a terminal, with Copy. Read-only |
 | `LineEditor` | Line numbers, marked lines, file drop |
-| `TabBar` | Page tabs with an underline. `secondary` tabs are smaller, filled and have an icon |
+| `TabBar` | Page tabs with an underline. `secondary` tabs are smaller, filled and have an icon. When they do not fit, the icons go; names are never cut |
 | `SummaryCards` (`Metric`) | One bordered card per count, and a bar. See "Results tabs" |
 | `InspectionStatusRow` | State of the inspection, controls of the open tab, Inspection Details button |
 | `DetailsPopover` | Groups of facts under a button. Closes with Esc or a click outside; can be copied |
 | `ValueText`, `add_facts` | Values that wrap anywhere and can be selected. Use them, not a label, for domains, addresses, CNAMEs and rules: a label cuts off long names |
 | `RulesView`, `RulesPanel` | Results of an analysis on the left; its rules and the primary action on the right. Details replace the rules while they are open |
 | `DataTable` | Row selection, Enter to open, hovered row marked |
+| `PinnedTable` | A `DataTable` whose first column stays visible while the others scroll sideways |
+| `ResolverStrip` | DNS servers of an inspection: configured and reported address. Scrolls sideways |
+| `ComparisonDetails` | Records of one domain, one column per DNS server. Differences have a soft amber background and an icon |
+| `RawOutput` | Unchanged `nslookup` output with a copy button |
 | `ElidedLabel` | Ellipsis and full text as tooltip |
 | `Dialog` | Title, text, content, buttons. Cancel is the default for destructive actions |
 

@@ -63,7 +63,13 @@ class DomainComparison:
 def compare_resolvers(
     results: Sequence[LookupResult], targets: Sequence[DnsTarget]
 ) -> list[DomainComparison]:
-    """Group results by domain. A repeated domain has one row for each occurrence."""
+    return [_compare(*key, row) for key, row in group_by_occurrence(results, targets).items()]
+
+
+def group_by_occurrence(
+    results: Sequence[LookupResult], targets: Sequence[DnsTarget]
+) -> dict[tuple[str, int], tuple[LookupResult | None, ...]]:
+    """One result per target. A repeated domain has one row for each occurrence."""
     order = {(t.name, t.server): i for i, t in enumerate(targets)}
     grouped: dict[tuple[str, int], list[LookupResult | None]] = {}
     for result in results:
@@ -71,7 +77,7 @@ def compare_resolvers(
         if index is not None:
             key = result.domain, result.occurrence
             grouped.setdefault(key, [None] * len(targets))[index] = result
-    return [_compare(*key, tuple(row)) for key, row in grouped.items()]
+    return {key: tuple(row) for key, row in grouped.items()}
 
 
 def _compare(

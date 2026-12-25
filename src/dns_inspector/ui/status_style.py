@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from dns_inspector.analysis.base_analyzer import RuleAnalyzer
+from dns_inspector.analysis.side_by_side import ComparisonStatus
 from dns_inspector.models.analysis_result import AnalysisSession, AnalysisStatus
 from dns_inspector.models.inspection import InspectionSession, SessionStatus, Summary
 from dns_inspector.models.lookup_result import LookupState
@@ -25,6 +26,14 @@ ANALYSIS_STYLE: dict[AnalysisStatus, tuple[str, str]] = {
     AnalysisStatus.MIXED: ("triangle-alert", "warning"),
     AnalysisStatus.NOT_EVALUATED: ("circle-minus", "neutral"),
     AnalysisStatus.INSUFFICIENT_DATA: ("circle-dashed", "info"),
+}
+
+COMPARISON_STYLE: dict[ComparisonStatus, tuple[str, str]] = {
+    ComparisonStatus.IDENTICAL: ("circle-check", "success"),
+    ComparisonStatus.DIFFERENT: ("git-compare-arrows", "warning"),
+    ComparisonStatus.UNRESOLVED: ("circle-question-mark", "warning"),
+    ComparisonStatus.ERROR: ("circle-alert", "error"),
+    ComparisonStatus.INSUFFICIENT_DATA: ("circle-dashed", "neutral"),
 }
 
 SESSION_STYLE: dict[SessionStatus, tuple[str, str]] = {

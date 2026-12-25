@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from dns_inspector.analysis.base_analyzer import AnalysisModule, RuleAnalyzer
 from dns_inspector.analysis.dns_comparison import ResolverComparison
 from dns_inspector.analysis.registry import MODULES
+from dns_inspector.analysis.side_by_side import DnsComparison
 from dns_inspector.app import AppContext
 from dns_inspector.core.clock import duration_text, plural
 from dns_inspector.models.analysis_result import AnalysisSession
@@ -27,6 +28,7 @@ from dns_inspector.ui.analysis_views.base_view import ResultsView
 from dns_inspector.ui.analysis_views.dns_comparison_view import DnsComparisonView
 from dns_inspector.ui.analysis_views.dns_results_view import DnsResultsView
 from dns_inspector.ui.analysis_views.rules_view import RulesView
+from dns_inspector.ui.analysis_views.side_by_side_view import SideBySideView
 from dns_inspector.ui.components.basic import (
     Button,
     ElidedLabel,
@@ -134,6 +136,10 @@ class ResultsPage(QWidget):
             return view
         if isinstance(module, ResolverComparison):
             view = DnsComparisonView(self._context, self._notify, module)
+            view.configure_requested.connect(self.configure_requested)
+            return view
+        if isinstance(module, DnsComparison):
+            view = SideBySideView(self._context, self._notify, module)
             view.configure_requested.connect(self.configure_requested)
             return view
         raise TypeError(f"No view for the analysis module {module.id}")

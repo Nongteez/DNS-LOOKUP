@@ -9,6 +9,11 @@ from enum import StrEnum
 
 from dns_inspector.models.resolver import SYSTEM, DnsTarget
 
+# Stored with a result, because its status alone cannot tell what is missing.
+IPV6_NOT_CHECKED = "IPv6 was not checked."
+IPV6_UNKNOWN = "IPv6 is unknown."
+PARTIAL_ANSWER = "some addresses may be missing."
+
 
 class DnsStatus(StrEnum):
     PENDING = "pending"
@@ -111,6 +116,16 @@ class LookupResult:
     @property
     def is_final(self) -> bool:
         return self.dns_status not in (DnsStatus.PENDING, DnsStatus.RUNNING)
+
+    @property
+    def is_complete(self) -> bool:
+        """False when a request inside the lookup went unanswered."""
+        return PARTIAL_ANSWER not in self.message
+
+    @property
+    def ipv6_known(self) -> bool:
+        """False when only the A query was answered."""
+        return IPV6_NOT_CHECKED not in self.message and IPV6_UNKNOWN not in self.message
 
     @property
     def target(self) -> DnsTarget:

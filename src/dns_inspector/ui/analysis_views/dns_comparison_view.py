@@ -87,8 +87,8 @@ class DnsComparisonView(ResultsView):
         self._pages.setCurrentIndex(0 if compares else 1)
         asked = f"This inspection asked only {session.dns.targets[0].label}. " if session else ""
         self.empty.text.setText(
-            f"{asked}Choose Compare under DNS resolver in the configuration, select at least "
-            f"{self.module.min_resolvers} resolvers and run NSLookup."
+            f"{asked}Select at least {self.module.min_resolvers} DNS resolvers in the "
+            "configuration and run NSLookup."
         )
         self.refresh()
 

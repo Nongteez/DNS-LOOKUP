@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
@@ -12,6 +13,15 @@ from dns_inspector.analysis.dns_comparison import (
     compare_resolvers,
 )
 from dns_inspector.analysis.registry import rule_module
+from dns_inspector.analysis.side_by_side import (
+    ComparisonStatus,
+    DnsComparison,
+    Record,
+    ResolverInfo,
+    SideBySide,
+    absent_text,
+    record_values,
+)
 from dns_inspector.core.clock import local_text
 from dns_inspector.core.validators import split_lines
 from dns_inspector.models.analysis_result import AnalysisRow, AnalysisSession
@@ -150,6 +160,48 @@ def comparison_report(
             ],
         ),
         [ResolverComparison.note],
+    )
+
+
+def side_by_side_report(
+    session: InspectionSession,
+    rows: Sequence[SideBySide],
+    resolvers: Sequence[ResolverInfo],
+    scope: str = "All results",
+) -> Report:
+    table = _side_by_side_table(rows, resolvers)
+    lookups = [r for row in rows for r in row.results if r]
+    counts = Counter(row.status for row in rows)
+    servers = Table(
+        "DNS Resolvers",
+        [
+            Column("Resolver", 26),
+            Column("Configured Address", 28),
+            Column("Reported DNS Server", 40),
+            Column("Type", 28),
+        ],
+        [[i.target.name, i.configured, "\n".join(i.reported), i.kind] for i in resolvers],
+    )
+    return Report(
+        "DNS COMPARISON",
+        "DNS_Comparison",
+        session.profile_name,
+        [
+            ("Inspection ID", session.id),
+            *_inspection_facts(session, lookups, scope),
+            *((f"{s} Count", counts[s]) for s in ComparisonStatus),
+        ],
+        [table, servers],
+        _with_constants(
+            table,
+            [
+                ("Profile Name", session.profile_name),
+                ("Inspection ID", session.id),
+                ("Inspection Date", local_text(session.started_at)),
+                ("Inspection Status", session.status.label),
+            ],
+        ),
+        [DnsComparison.note],
     )
 
 
@@ -302,6 +354,42 @@ def _comparison_table(session: InspectionSession, rows: Sequence[DomainCompariso
         number = [row.occurrence] if repeated else []
         cells.append([row.domain, *number, row.text, *blocks])
     return Table(ResolverComparison.name, columns, cells)
+
+
+def _side_by_side_table(rows: Sequence[SideBySide], resolvers: Sequence[ResolverInfo]) -> Table:
+    """The same record of all resolvers in neighbouring columns."""
+
+    def shown(record: Record) -> Callable[[LookupResult | None], object]:
+        return lambda r: "\n".join(record_values(r, record)) or absent_text(r, record)
+
+    fields: tuple[_Field[LookupResult | None], ...] = (
+        ("DNS Status", 18, shown(Record.STATUS)),
+        ("IPv4", 22, shown(Record.IPV4)),
+        ("IPv6", 34, shown(Record.IPV6)),
+        ("CNAME Chain", 40, shown(Record.CNAME)),
+        ("Response Time (ms)", 14, lambda r: r.duration_ms if r and r.timestamp else ""),
+        ("Reported Server", 26, lambda r: r.server_ip if r else ""),
+        ("Message", 36, lambda r: r.message if r else ""),
+    )
+    columns = [
+        Column("Domain", 40),
+        Column("Occurrence", 12),
+        Column("Original Input", 36),
+        Column("Comparison Status", 20, is_status=True),
+        Column("Difference Details", 44),
+    ]
+    columns += [
+        Column(f"{name}\n{info.target.label}", width, name == "DNS Status")
+        for name, width, _ in fields
+        for info in resolvers
+    ]
+    cells: list[list[object]] = []
+    for row in rows:
+        records = [value(r) for _, _, value in fields for r in row.results]
+        cells.append(
+            [row.domain, row.occurrence, row.original, row.status.value, row.reason, *records]
+        )
+    return Table(DnsComparison.name, columns, cells)
 
 
 def _rules_table(analyses: Sequence[AnalysisData]) -> Table:

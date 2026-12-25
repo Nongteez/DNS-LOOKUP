@@ -5,12 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
     QHBoxLayout,
-    QPlainTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -21,6 +19,7 @@ from dns_inspector.models.lookup_result import LookupResult
 from dns_inspector.models.resolver import DnsTarget
 from dns_inspector.ui.components.basic import Button, IconLabel, label, line, scroll
 from dns_inspector.ui.components.facts import Fact, ValueText, add_facts, fact_grid
+from dns_inspector.ui.components.raw_output import RawOutput
 from dns_inspector.ui.status_style import ANALYSIS_STYLE, LOOKUP_STYLE
 from dns_inspector.ui.themes.tokens import Space
 
@@ -68,19 +67,10 @@ class ResultDetails(QFrame):
         self._facts = QWidget()
         self._content.addWidget(self._facts)
         self._content.addWidget(line())
-        raw_top = QHBoxLayout()
-        raw_top.addWidget(label("Raw nslookup output", "strong"))
-        raw_top.addStretch()
-        self.copy_raw = Button("Copy Raw Output", "copy", "ghost", on_click=self._copy_raw)
-        raw_top.addWidget(self.copy_raw)
-        self._content.addLayout(raw_top)
-        self.raw = QPlainTextEdit()
-        self.raw.setReadOnly(True)
-        self.raw.setAccessibleName("Raw nslookup output")
-        self.raw.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.raw.setTabChangesFocus(True)
-        self.raw.setMinimumHeight(200)
-        self._content.addWidget(self.raw, 1)
+        self._output = RawOutput()
+        self._output.copied.connect(self.copied)
+        self.raw, self.copy_raw = self._output.edit, self._output.copy_button
+        self._content.addWidget(self._output, 1)
         outer.addWidget(scroll(self._body), 1)
 
     def set_targets(self, targets: Sequence[DnsTarget]) -> None:
@@ -105,12 +95,7 @@ class ResultDetails(QFrame):
         if result.target in self._targets:
             self.target.setCurrentIndex(self._targets.index(result.target))
         self._replace_facts(result, analysis)
-        raw = result.raw_output
-        if self.raw.toPlainText() != raw:
-            self.raw.setPlainText(raw)
-        waiting = "No output." if result.is_final else "Waiting for the lookup."
-        self.raw.setPlaceholderText(waiting)
-        self.copy_raw.setEnabled(bool(raw))
+        self._output.show_result(result)
 
     def _replace_facts(self, result: LookupResult, analysis: AnalysisResult | None) -> None:
         facts = QWidget()
@@ -171,7 +156,3 @@ class ResultDetails(QFrame):
         text.addWidget(ValueText(where, "caption", "Rule"))
         layout.addLayout(text, 1)
         return widget
-
-    def _copy_raw(self) -> None:
-        QGuiApplication.clipboard().setText(self.raw.toPlainText())
-        self.copied.emit("Raw output copied")

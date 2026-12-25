@@ -1,7 +1,7 @@
 # Test report
 
-The latest verification, for UI-004. The smoke test, copy, update, theme speed and results page checks are from
-REPO-003, ANA-001 and UI-003 on the same day. Earlier results are in the [session logs](sessions/).
+The latest verification, for UI-005. The smoke test, copy, update, theme speed and configuration checks are from
+REPO-003, ANA-001, UI-003 and UI-004 on the same day. Earlier results are in the [session logs](sessions/).
 
 | | |
 |---|---|
@@ -15,9 +15,13 @@ REPO-003, ANA-001 and UI-003 on the same day. Earlier results are in the [sessio
 
 | Group | Passed | Failed | Skipped |
 |---|---|---|---|
-| `tests/unit` and `tests/integration` | 288 | 0 | 0 |
-| `tests/ui` | 140 | 0 | 0 |
-| **Total** | **428** | **0** | **0** |
+| `tests/unit` and `tests/integration` | 331 | 0 | 0 |
+| `tests/ui` | 169 | 0 | 0 |
+| **Total** | **500** | **0** | **0** |
+
+`test_large_list_stays_responsive` failed in the final parallel run (limit of one second) and passed in four runs
+without that load. It is unreliable on this computer, also with the previous commit (ISS-021). The other 499 tests
+passed in the parallel run.
 
 `ruff check` found no problems. `ruff format --check` found no differences.
 
@@ -50,6 +54,20 @@ dialog.
 
 The preview, changes of settings, all results tabs, history and six exports started no process.
 
+### DNS Comparison (UI-005)
+
+Real Windows window, temporary data, public example names, no retries. The public DNS question came once per run.
+
+| Scenario | Planned | Processes | Stored |
+|---|---|---|---|
+| 4 domains, system server and Cloudflare | 8 | 8 | 8 |
+| The same, and Google Public DNS | 12 | 12 | 12 |
+| 3 lines with 1 duplicate, Remove duplicates off, two servers | 6 | 6 | 6 |
+
+All servers agreed, so real answers gave only Identical and Unresolved. The other classes were tested with synthetic
+answers. Opening every tab, all record views, filters, sorting, the three inspections from the history, details and
+nine exports started no process.
+
 ## Copy of data from the former name
 
 Data written by the real 1.1.0 code was placed in a temporary `Desktop/WAF DNS Inspector`, and the
@@ -77,6 +95,9 @@ results. Foreign key and integrity checks passed and the backup was made. The ow
 - For UI-004 the configuration was rendered in both themes at 1000 x 640, 1366 x 768 and 1920 x 1040 with one,
   several, custom and no resolvers, the option on and off, 32,000 lines and an empty list. Fixed: a scroll bar in
   a short command preview, counts that were cut off with long numbers, a minimum width above 1000.
+- For UI-005 the new tab was rendered in both themes at 1000 x 640, 1366 x 768 and 1920 x 1040 with one, two, three and
+  seven servers, long names, open details, filters and empty states. Fixed: a server name that was cut off, a details
+  panel wider than a small window, a CNAME difference that the overview did not explain.
 - In a real Windows window with synthetic data, Inspection Details closed with Esc and with a click outside, and
   took the keyboard focus when it opened. A photo of the
   screen in the dark theme showed it complete, with rounded corners.

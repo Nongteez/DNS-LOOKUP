@@ -56,10 +56,9 @@ class ResultsView(QWidget):
         self.session: InspectionSession | None = None
         self.results: list[LookupResult] = []
         self.live = False
-        self.details = ResultDetails()
+        self.details = self._create_details()
         self.details.closed.connect(self.close_details)
         self.details.copied.connect(self._notify)
-        self.details.target_chosen.connect(self._show_sibling)
 
     # -- what a view provides ------------------------------------------------------
 
@@ -195,12 +194,23 @@ class ResultsView(QWidget):
             self.open_details()
 
     def _current_changed(self, current: QModelIndex, _previous: QModelIndex) -> None:
-        if self.details.isVisible() and (result := self.lookup_at(current)):
+        if self.details.isVisible():
+            self._fill_details(current)
+
+    def _create_details(self) -> QWidget:
+        details = ResultDetails()
+        details.target_chosen.connect(self._show_sibling)
+        return details
+
+    def _fill_details(self, index: QModelIndex) -> bool:
+        """Show the row of `index` in the details. False when there is nothing to show."""
+        result = self.lookup_at(index)
+        if result:
             self.details.show_result(result, self.analysis_of(result))
+        return bool(result)
 
     def open_details(self) -> None:
-        if result := self.lookup_at(self.table.currentIndex()):
-            self.details.show_result(result, self.analysis_of(result))
+        if self._fill_details(self.table.currentIndex()):
             self._show_details(True)
 
     def close_details(self) -> None:

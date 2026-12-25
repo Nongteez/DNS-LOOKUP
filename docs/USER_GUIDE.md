@@ -155,6 +155,23 @@ matches, the status is Mixed.
 A match says that DNS fits your rules. It does not prove that traffic passes through a WAF or that a
 site is protected.
 
+### DNS Comparison
+
+All answers of all DNS servers side by side: one row per domain and one column per server. It needs an inspection
+with at least two DNS servers and uses the stored results. Nothing is looked up again.
+
+| Status | Meaning |
+|---|---|
+| Different | At least two servers gave answers that certainly differ, also when another server failed |
+| Error | A lookup failed, for example with a timeout |
+| Insufficient Data | A result is missing or incomplete, or only some servers reported a CNAME |
+| Identical | All servers gave the same records. Order and response time do not count |
+| Unresolved | All servers gave the same negative answer |
+
+The first status in this list that applies is used. Choose the records to compare in the list beside **Export**.
+"No record" is an answer; "Not checked", "Not reported" and "Not collected" mean that the information is missing.
+Select a row and press Enter to see every record and the raw output. Values that differ are amber.
+
 ### Resolver Comparison
 
 One row per domain with the answer of every server, and what differs: DNS status, IPs, internal against

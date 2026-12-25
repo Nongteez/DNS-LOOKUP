@@ -94,6 +94,10 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 | CMP-04 | Highlight differences in addresses, CNAMEs, DNS status, and internal against public addresses |
 | CMP-05 | Details and raw output per server, search, filters, history and historical comparison |
 | CMP-06 | Include the comparison in the Excel, CSV and text exports |
+| CMP-07 | A DNS Comparison tab beside Resolver Comparison: one row per domain occurrence, one column per DNS server, from stored results only |
+| CMP-08 | Every row is Identical, Different, Unresolved, Error or Insufficient Data; the counts add up to the number of domain occurrences |
+| CMP-09 | Views of IPv4, IPv6, CNAME, resolution status and response time; missing information is never shown as an empty answer |
+| CMP-10 | Records and raw output of all servers side by side; search, filter, sort, copy, history and an own export |
 
 ### Execution
 
@@ -164,3 +168,4 @@ None.
 | PROP-03 | Rename to DNS Inspector, with a new icon | Approved by the owner on 2026-12-25; now STO-04 |
 | PROP-04 | Clearer results workspace | Approved by the owner on 2026-12-25; now UI-04 to UI-06 |
 | PROP-05 | Clearer configuration workspace | Approved by the owner on 2026-12-25; now IMP-06, IMP-07 and UI-07 to UI-10 |
+| PROP-06 | DNS Comparison tab | Requested by the owner on 2026-12-25; now CMP-07 to CMP-10 |

@@ -33,6 +33,7 @@ QTextEdit[value] {{ background: transparent; border: none; padding: 0;
     selection-background-color: {p.focus}; selection-color: {p.on_focus}; }}
 QTextEdit[value="mono"] {{ font-family: {Font.MONO}; font-size: {Font.CAPTION}px; }}
 QTextEdit[value="caption"] {{ font-size: {Font.CAPTION}px; color: {p.text_muted}; }}
+QTextEdit[value="strong"] {{ font-weight: 600; }}
 QTextEdit[value="section"] {{ font-size: {Font.SECTION}px; font-weight: 600; }}
 QLabel[role="error"] {{ color: {p.danger}; font-size: {Font.CAPTION}px; }}
 QLabel[role="warning"] {{ color: {p.warning}; font-size: {Font.CAPTION}px; }}
@@ -161,6 +162,9 @@ QFrame[surface="option"]:hover {{ background: {p.hover}; }}
 QFrame[surface="option"][on="true"] {{ background: {p.selected};
     border-color: {p.border_control}; }}
 QFrame[surface="option"][ring="true"] {{ border-color: {p.focus}; }}
+QFrame[surface="record"] {{ background: transparent; border: none;
+    border-radius: {Radius.SM}px; }}
+QFrame[surface="record"][differs="true"] {{ background: {p.warning_soft}; }}
 QFrame[surface="terminal"] {{ background: {p.terminal}; border: 1px solid {p.terminal_border};
     border-radius: {Radius.LG}px; }}
 QFrame[surface="terminal-bar"] {{ background: {p.terminal_bar}; border: none;
@@ -187,6 +191,8 @@ QSplitter::handle {{ background: transparent; }}
 QTableView {{ background: {p.surface}; border: 1px solid {p.border};
     border-radius: {Radius.LG}px; gridline-color: transparent; outline: none;
     selection-background-color: {p.selected}; selection-color: {p.text}; }}
+QTableView[pinned="true"] {{ border: none; border-right: 1px solid {p.border_strong};
+    border-radius: 0; }}
 QTableView:focus {{ border-color: {p.focus}; }}
 QTableView::item {{ padding: 0 {Space.SM}px; border-bottom: 1px solid {p.border}; }}
 QTableView::item:selected {{ background: {p.selected}; }}

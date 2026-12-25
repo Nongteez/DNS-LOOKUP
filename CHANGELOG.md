@@ -13,8 +13,10 @@ Numbered 1.2.0 in the source. No version has been released.
   the first start and can be copied to a new folder; the earlier folder is not changed
 - DNS lookups and analysis are separate. Look up once, then analyse the stored results as often as you like
   without another DNS query
-- Results have a tab for DNS Results, Internal WAF, Radware Cloud WAF, Custom Analysis and Resolver
-  Comparison
+- Results have a tab for DNS Results, Internal WAF, Radware Cloud WAF, DNS Comparison, Custom Analysis and
+  Resolver Comparison
+- **DNS Comparison** shows the records of every DNS server side by side, for new and old inspections, with views
+  for IPv4, IPv6, CNAME, status and response time, details, filters and its own export
 - Internal WAF subnets moved from the configuration to the Internal WAF tab. Change them and choose
   Apply Comparison to see the new result at once
 - Radware Cloud WAF compares CNAMEs and addresses with reference data that you enter. No Radware data is

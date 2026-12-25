@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 
+from dns_inspector.analysis.side_by_side import reported_servers
 from dns_inspector.core.clock import duration_text, local_text, plural
 from dns_inspector.models.inspection import InspectionSession, SessionStatus
 from dns_inspector.models.lookup_result import LookupResult, LookupState
@@ -79,11 +80,6 @@ def _reported(
     missing = "Not known yet" if live else "Not reported"
     lines = []
     for target in targets:
-        seen = dict.fromkeys(
-            "  ".join(x for x in (r.server_ip, r.server_name) if x)
-            for r in results
-            if r.server_ip and r.target == target
-        )
-        found = list(seen) or [missing]
+        found = reported_servers(target, results) or [missing]
         lines += [f"{target.name}: {x}" for x in found] if compares else found
     return "\n".join(lines)

@@ -48,6 +48,7 @@ finished results.
 |---|---|---|
 | Internal WAF | `internal_waf` | Addresses and CIDR ranges with labels |
 | Radware Cloud WAF | `radware_cwaf` | CNAME targets, patterns and chains; addresses and CIDR ranges; source and date of the data |
+| DNS Comparison | `side_by_side` | None; needs two DNS servers. Calculated when shown, not stored (ADR-028) |
 | Custom Analysis | `custom_cidr` | Addresses and CIDR ranges with labels |
 | Resolver Comparison | `dns_comparison` | None; needs two DNS servers. Calculated when shown, not stored |
 
