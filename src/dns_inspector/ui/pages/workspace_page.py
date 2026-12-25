@@ -22,6 +22,7 @@ from dns_inspector.ui.dialogs.resolver_dialog import confirm_public_dns
 from dns_inspector.ui.pages.configuration_page import ConfigurationPage
 from dns_inspector.ui.pages.history_page import HistoryPage
 from dns_inspector.ui.pages.results_page import ResultsPage
+from dns_inspector.ui.text import tooltip
 from dns_inspector.ui.themes.tokens import Space
 from dns_inspector.workers.worker_manager import RunState
 
@@ -64,7 +65,6 @@ class WorkspacePage(QWidget):
             "Run NSLookup",
             "play",
             "primary",
-            tooltip=f"Run NSLookup ({keys_text(RUN_KEYS)})",
             on_click=self.run,
         )
         for button in (self.pause_button, self.cancel_button, self.run_button):
@@ -90,6 +90,7 @@ class WorkspacePage(QWidget):
         self.results.configure_requested.connect(lambda: self.show_tab(CONFIGURATION))
         self.results.analysed.connect(self.history.refresh)
         self.history.view_requested.connect(self.show_session)
+        self.configuration.readiness_changed.connect(self._update_controls)
         context.inspections.state_changed.connect(self._update_controls)
         context.inspections.finished.connect(self._on_finished)
 
@@ -157,15 +158,15 @@ class WorkspacePage(QWidget):
         if not self.configuration.commit():
             return
         invalid = [e for e in self.configuration.entries if e.domain is None]
-        usable = sum(e.is_usable for e in self.configuration.entries)
+        planned = len(self.configuration.lookups)
         if (
             invalid
-            and usable
+            and planned
             and not confirm(
                 self,
                 "Some lines are not valid domains",
-                f"{len(invalid)} line{'s' if len(invalid) != 1 else ''} will be skipped, starting "
-                f"with line {invalid[0].line}. {plural(usable, 'valid domain')} will be looked up.",
+                f"{plural(len(invalid), 'line')} will be skipped, starting with line "
+                f"{invalid[0].line}. {plural(planned, 'valid domain')} will be looked up.",
                 "Run Anyway",
             )
         ):
@@ -174,7 +175,7 @@ class WorkspacePage(QWidget):
         profile = self.profile
         self._start(
             lambda confirmed: self._context.inspections.start(profile, public_confirmed=confirmed),
-            usable,
+            sum(e.is_usable for e in self.configuration.entries),  # different names
             profile.dns.public_targets,
         )
 
@@ -232,7 +233,10 @@ class WorkspacePage(QWidget):
         self.pause_button.setVisible(busy and here)
         self.cancel_button.setVisible(busy and here)
         self.run_button.setVisible(not (busy and here))
-        self.run_button.setEnabled(not busy)
+        ready = self.configuration.has_resolver
+        self.run_button.setEnabled(ready and not busy)
+        hint = f"Run NSLookup ({keys_text(RUN_KEYS)})" if ready else "Select a DNS resolver first"
+        self.run_button.setToolTip(tooltip(hint))
         self.run_button.setText("Run Again" if self.results.session else "Run NSLookup")
         paused = state is RunState.PAUSED
         self.pause_button.setText("Resume" if paused else "Pause")

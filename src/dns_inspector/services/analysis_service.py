@@ -193,7 +193,7 @@ class AnalysisService:
         self, session: AnalysisSession, *, by_server: bool
     ) -> dict[tuple[str, str], AnalysisRow]:
         return {
-            (r.lookup.domain, r.lookup.target.label if by_server else ""): r
+            (r.lookup.domain_label, r.lookup.target.label if by_server else ""): r
             for r in self.rows(session)
         }
 

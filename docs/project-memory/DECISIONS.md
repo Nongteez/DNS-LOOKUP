@@ -283,6 +283,19 @@ Superseded by ADR-020: a lookup has no WAF status any more.
 - **Consequences:** the warning that rules changed is now beside the Apply button. The comparison filter is a
   menu like in the other tabs. No stored data, analysis or export changed.
 
+## ADR-027: Repeated domains and resolver selection without a schema change
+
+- **Context:** the owner asked for an option to look up repeated domains each time, and for check boxes instead of
+  Single and Compare modes. Several places found a result by its domain name.
+- **Alternatives:** a new column for the occurrence; a separate table of settings; keep the mode as a control.
+- **Decision:** `remove_duplicates` is part of the stored settings, and a missing value means on. The occurrence is
+  counted from the stored order when results are read. The mode follows from the number of servers.
+- **Reasoning:** results already have a unique position, so nothing was missing in the database. Existing data opens
+  without an update or a backup step, and saved resolver choices are read as before.
+- **Consequences:** code that groups results must use `domain_label`. Exports get an "Occurrence" column in the
+  comparison only when a domain repeats. A saved comparison with one server opens as a single resolver. A
+  resolver with both addresses is a comparison of two servers, as before.
+
 ## Accepted deviations from the specification
 
 | Specification | Implementation | Reason |

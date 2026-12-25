@@ -19,6 +19,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QWidget
 
+from dns_inspector.ui.components.file_drop import dropped_file
 from dns_inspector.ui.themes.theme import theme
 from dns_inspector.ui.themes.tokens import Space
 
@@ -129,10 +130,7 @@ class LineEditor(QPlainTextEdit):
     # -- file drop ---------------------------------------------------------------
 
     def _dropped_file(self, event: QDropEvent) -> Path | None:
-        urls = event.mimeData().urls()
-        if self._accept_files and len(urls) == 1 and urls[0].isLocalFile():
-            return Path(urls[0].toLocalFile())
-        return None
+        return dropped_file(event.mimeData()) if self._accept_files else None
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if self._dropped_file(event):

@@ -218,7 +218,7 @@ class ResultsView(QWidget):
         if shown and self.session:
             wanted = self.session.dns.targets[target]
             for result in self.results:
-                if result.domain == shown.domain and result.target == wanted:
+                if result.domain_label == shown.domain_label and result.target == wanted:
                     self.details.show_result(result, self.analysis_of(result))
 
     # -- row actions ---------------------------------------------------------------

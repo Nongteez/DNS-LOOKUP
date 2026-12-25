@@ -197,6 +197,21 @@ def main() -> None:
         shot(f"{mode}-profiles")
         window.open_profile(profile.id)
         shot(f"{mode}-configuration")
+        config = window.workspace.configuration
+        config.dedupe.setChecked(False)
+        config.resolvers.rows["google"].check.setChecked(True)
+        config.resolvers.rows["quad9"].check.setChecked(True)
+        shot(f"{mode}-configuration-several")
+        window.resize(1920, 1040)
+        shot(f"{mode}-large-configuration")
+        window.resize(1000, 640)
+        shot(f"{mode}-small-configuration-several")
+        config.side_area.verticalScrollBar().setValue(10_000)
+        shot(f"{mode}-small-configuration-end")
+        window.resize(1280, 820)
+        config.dedupe.setChecked(True)
+        for key in ("google", "quad9"):
+            config.resolvers.rows[key].check.setChecked(False)
         window.workspace.show_session(second)
         shot(f"{mode}-results")
         results = window.workspace.results

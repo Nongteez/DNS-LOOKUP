@@ -6,9 +6,11 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
+    QLabel,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -17,19 +19,25 @@ from PySide6.QtWidgets import (
 from dns_inspector.app import AppContext
 from dns_inspector.core.clock import duration_text, plural
 from dns_inspector.core.errors import AppError, ValidationError
-from dns_inspector.core.validators import analyze_domains, validate_dns_config
+from dns_inspector.core.validators import analyze_domains, lookup_entries, validate_dns_config
 from dns_inspector.models.inspection import DomainEntry
 from dns_inspector.models.profile import ExecutionSettings, Profile
+from dns_inspector.models.resolver import DnsConfig, DnsTarget
+from dns_inspector.services.import_service import EXTENSIONS
 from dns_inspector.ui.commands import keys_text
 from dns_inspector.ui.components.basic import (
     Banner,
     Button,
     ignore_wheel,
     label,
+    line,
     panel,
     scroll,
 )
+from dns_inspector.ui.components.command_preview import CommandPreview
+from dns_inspector.ui.components.count_chips import Chip, CountChips
 from dns_inspector.ui.components.editor import LineEditor
+from dns_inspector.ui.components.file_drop import FileDropArea
 from dns_inspector.ui.components.resolver_selector import ResolverSelector
 from dns_inspector.ui.dialogs.base import Dialog, confirm, show_error
 from dns_inspector.ui.dialogs.import_dialog import DOMAIN_IMPORT, ImportDialog
@@ -45,10 +53,24 @@ _SETTINGS = (
     ("retry_delay_ms", "Retry delay", " ms", 100, "Extra wait before a retry"),
 )
 _MAX_ISSUES = 200
+_INSTANT_LINES = 2000
+_CHIPS = (
+    Chip("domains", "Domain", "Domains", "globe", hint="Different valid domains"),
+    Chip(
+        "duplicates",
+        "Duplicate",
+        "Duplicates",
+        "copy",
+        "warning",
+        "Valid lines that repeat an earlier domain",
+    ),
+    Chip("invalid", "Invalid", "Invalid", "circle-alert", "danger", "Lines that are not a domain"),
+)
 
 
 class ConfigurationPage(QWidget):
     changed = Signal()
+    readiness_changed = Signal()  # `has_resolver` may have changed
 
     def __init__(self, context: AppContext) -> None:
         super().__init__()
@@ -71,34 +93,31 @@ class ConfigurationPage(QWidget):
         column.setContentsMargins(0, 0, Space.SM, 0)
         column.setSpacing(Space.LG)
         column.addWidget(self._dns_panel())
+        column.addWidget(self._preview_section())
         column.addWidget(self._settings_panel())
         column.addStretch()
-        area = scroll(side)
-        area.setMinimumWidth(340)
-        layout.addWidget(area, 2)
+        self.side_area = scroll(side)
+        self.side_area.setMinimumWidth(340)
+        layout.addWidget(self.side_area, 2)
 
     # -- construction ----------------------------------------------------------
 
     def _domain_panel(self) -> QWidget:
         frame, box = panel()
-        top = QHBoxLayout()
-        top.addWidget(label("Domains", "section"))
-        top.addStretch()
+        box.addWidget(label("Domains", "section"))
+        files = QHBoxLayout()
+        files.setSpacing(Space.SM)
+        self.drop_area = FileDropArea("Drag & drop file here", EXTENSIONS)
+        self.drop_area.file_dropped.connect(self.import_file)
+        files.addWidget(self.drop_area, 1)
         self.import_button = Button(
             "Import…",
             "upload",
             tooltip="Import from Excel, CSV or text",
             on_click=self.choose_file,
         )
-        top.addWidget(self.import_button)
-        box.addLayout(top)
-        box.addWidget(
-            label(
-                "One domain per line. Paste a list, or drop an .xlsx, .csv or .txt file.",
-                "muted",
-                wrap=True,
-            )
-        )
+        files.addWidget(self.import_button)
+        box.addLayout(files)
         self.domains = LineEditor(
             "Domains", "app.example.com\nportal.example.com", accept_files=True
         )
@@ -107,47 +126,74 @@ class ConfigurationPage(QWidget):
         box.addWidget(self.domains, 1)
         self.domain_issue = label("", "warning", wrap=True)
         box.addWidget(self.domain_issue)
-        bottom = QHBoxLayout()
-        self.domain_stats = label("", "secondary")
+        self.domain_stats = CountChips(_CHIPS)
         box.addWidget(self.domain_stats)
+        box.addWidget(line())
+        bottom = QHBoxLayout()
+        self.dedupe = QCheckBox("Remove duplicates")
+        self.dedupe.setToolTip(
+            tooltip(
+                "On: each domain is looked up once with every selected resolver.\n"
+                "Off: a domain is looked up as often as it is in the list.\n"
+                "The list itself is never changed."
+            )
+        )
+        self.dedupe.toggled.connect(self._dedupe_changed)
+        bottom.addWidget(self.dedupe)
         bottom.addStretch()
         self.review_button = Button("Review issues", variant="ghost", on_click=self._review)
-        self.dedupe_button = Button(
-            "Remove duplicates", "list-x", "ghost", on_click=self.remove_duplicates
-        )
         self.clear_button = Button("Clear", "eraser", "ghost", on_click=self._clear)
-        for button in (self.review_button, self.dedupe_button, self.clear_button):
+        for button in (self.review_button, self.clear_button):
             bottom.addWidget(button)
         box.addLayout(bottom)
+        self.ready = label("", "secondary")
+        box.addWidget(self.ready)
         return frame
 
     def _dns_panel(self) -> QWidget:
         frame, box = panel()
-        top = QHBoxLayout()
-        top.addWidget(label("DNS resolver", "section"))
-        top.addStretch()
-        self.custom_button = Button(
-            "Custom DNS…",
-            "server",
-            "ghost",
-            tooltip="Add, edit or delete your own DNS servers",
-            on_click=self._manage_custom,
-        )
-        top.addWidget(self.custom_button)
-        box.addLayout(top)
+        box.addWidget(label("DNS resolver", "section"))
+        box.addWidget(label("Select one or more DNS resolvers.", "muted", wrap=True))
         self.resolvers = ResolverSelector()
         self.resolvers.changed.connect(self._dns_changed)
         box.addWidget(self.resolvers)
+        self.custom_button = Button(
+            "Custom DNS…",
+            "plus",
+            tooltip="Add, edit or delete your own DNS servers",
+            on_click=self._manage_custom,
+        )
+        box.addWidget(self.custom_button)
         self.dns_error = label("", "error", wrap=True)
         box.addWidget(self.dns_error)
-        self.public_note = Banner("warning")
+        self.public_note = Banner(
+            "warning",
+            "Selected public resolvers may receive internal domain names. You are asked before "
+            "every run.",
+        )
         box.addWidget(self.public_note)
-        self.preview_title = label("Command preview", "caption")
-        box.addWidget(self.preview_title)
-        self.preview = label("", "mono", wrap=True, selectable=True)
-        self.preview.setAccessibleName("Command preview")
-        box.addWidget(self.preview)
+        box.addWidget(line())
+        self.mode_title = label("", "strong")
+        box.addWidget(self.mode_title)
+        totals = QHBoxLayout()
+        self.mode_count = label("", "muted")
+        self.mode_lookups = label("", "secondary")
+        totals.addWidget(self.mode_count)
+        totals.addStretch()
+        totals.addWidget(self.mode_lookups)
+        box.addLayout(totals)
         return frame
+
+    def _preview_section(self) -> QWidget:
+        section = QWidget()
+        box = QVBoxLayout(section)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(Space.XS)
+        self.preview = CommandPreview(windows=self._context.resolvers.is_windows)
+        box.addWidget(self.preview)
+        self.preview_note = label("Preview for the first domain in the list.", "caption")
+        box.addWidget(self.preview_note)
+        return section
 
     def _settings_panel(self) -> QWidget:
         frame, box = panel()
@@ -177,6 +223,20 @@ class ConfigurationPage(QWidget):
             grid.addWidget(spin, row, 1, Qt.AlignmentFlag.AlignVCenter)
             self.spins[key] = spin
         box.addLayout(grid)
+        box.addWidget(line())
+        box.addWidget(label("Inspection overview", "strong"))
+        overview = QGridLayout()
+        overview.setVerticalSpacing(Space.XS)
+        overview.setColumnStretch(0, 1)
+        self.overview: dict[str, QLabel] = {}
+        for row, name in enumerate(("Domains", "DNS servers", "Planned lookups")):
+            value = label("0", "strong" if name == "Planned lookups" else "secondary")
+            overview.addWidget(
+                label(name, "" if name == "Planned lookups" else "secondary"), row, 0
+            )
+            overview.addWidget(value, row, 1, Qt.AlignmentFlag.AlignRight)
+            self.overview[name] = value
+        box.addLayout(overview)
         self.estimate = label("", "caption", wrap=True)
         box.addWidget(self.estimate)
         return frame
@@ -190,18 +250,29 @@ class ConfigurationPage(QWidget):
         self._profile = profile
         self.domains.setPlainText(profile.domain_text)
         resolvers = self._context.resolvers.available()
-        profile.dns = profile.dns.with_resolvers(resolvers)
+        # Older profiles say whether they compare; now this follows from the servers.
+        profile.dns = profile.dns.with_resolvers(resolvers).normalized()
         self.resolvers.load(profile.dns, resolvers)
         for key, spin in self.spins.items():
             spin.setValue(getattr(profile.settings, key))
+        self.dedupe.setChecked(profile.settings.remove_duplicates)
         self._loading = False
         self._analyze()
 
     def _edited(self) -> None:
         if not self._loading:
             self._dirty = True
-            self._analysis.start()
             self._save.start()
+            if self.domains.blockCount() <= _INSTANT_LINES:
+                self._analyze()
+            else:
+                self._analysis.start()  # a long list waits for a pause in typing
+
+    def _dedupe_changed(self) -> None:
+        if not self._loading:
+            self._dirty = True
+            self._save.start()
+            self._analyze()
 
     def _dns_changed(self) -> None:
         if not self._loading:
@@ -227,7 +298,10 @@ class ConfigurationPage(QWidget):
         profile = self._profile
         profile.domain_text = self.domains.toPlainText()
         profile.dns = self.resolvers.config()
-        profile.settings = ExecutionSettings(**{k: s.value() for k, s in self.spins.items()})
+        profile.settings = ExecutionSettings(
+            **{k: s.value() for k, s in self.spins.items()},
+            remove_duplicates=self.dedupe.isChecked(),
+        )
         try:
             self._context.profiles.save(profile)
         except AppError as exc:
@@ -256,10 +330,12 @@ class ConfigurationPage(QWidget):
         self.entries = analyze_domains(self.domains.toPlainText())
         invalid = [e for e in self.entries if e.domain is None]
         duplicates = [e for e in self.entries if e.is_duplicate]
-        usable = len(self.entries) - len(invalid) - len(duplicates)
-        self.domain_stats.setText(
-            f"{plural(usable, 'domain')}   ·   {plural(len(duplicates), 'duplicate')}   ·   "
-            f"{len(invalid):,} invalid"
+        self.domain_stats.set_counts(
+            {
+                "domains": len(self.entries) - len(invalid) - len(duplicates),
+                "duplicates": len(duplicates),
+                "invalid": len(invalid),
+            }
         )
         self.domains.set_marks(
             [(e.line, "danger_soft") for e in invalid]
@@ -269,12 +345,25 @@ class ConfigurationPage(QWidget):
         self.domain_issue.setText(first)
         self.domain_issue.setVisible(bool(first))
         self.review_button.setVisible(bool(invalid or duplicates))
-        self.dedupe_button.setEnabled(bool(duplicates))
         self.clear_button.setEnabled(bool(self.entries))
-        self._update_estimate(usable * self._analyze_dns())
+        domains = len(self.lookups)
+        text = f"{plural(domains, 'domain')} ready to inspect" if domains else "No valid domain yet"
+        if domains and duplicates and not self.dedupe.isChecked():
+            text += f", including {plural(len(duplicates), 'duplicate')}"
+        self.ready.setText(text)
+        self._show_plan(domains, self._analyze_dns())
 
-    def _analyze_dns(self) -> int:
-        """Check the resolvers and show what will run. Returns the number of servers."""
+    @property
+    def lookups(self) -> list[DomainEntry]:
+        """The entries a run would ask for."""
+        return lookup_entries(self.entries, remove_duplicates=self.dedupe.isChecked())
+
+    @property
+    def has_resolver(self) -> bool:
+        return bool(self.resolvers.config().choices)
+
+    def _analyze_dns(self) -> list[DnsTarget]:
+        """Check the resolvers and show their commands. Returns the servers to ask."""
         config = self.resolvers.config()
         message, targets = "", []
         try:
@@ -285,31 +374,50 @@ class ConfigurationPage(QWidget):
         self.dns_error.setVisible(bool(message))
         public = list(dict.fromkeys(t.name for t in targets if t.is_public))
         self.public_note.setVisible(bool(public))
-        self.public_note.text.setText(
-            f"Domain names will leave this computer for {', '.join(public)}. You are asked to "
-            "confirm before every run."
-        )
-        example = next((e.domain for e in self.entries if e.domain), "host.example.com")
-        timeout = self.spins["timeout_s"].value()
-        commands = self._context.resolvers.preview(example, targets, timeout) if targets else []
-        shown = commands[:1]
-        if len(commands) > 1:
-            shown.append(f"… and {len(commands) - 1} more for each domain")
-        self.preview.setText("\n".join(shown))
-        self.preview.setToolTip(tooltip("\n".join(commands)))
-        for widget in (self.preview, self.preview_title):
-            widget.setVisible(bool(commands))
-        return len(targets)
-
-    def _update_estimate(self, lookups: int) -> None:
-        delay = self.spins["query_delay_ms"].value() / 1000
-        if lookups and delay:
-            wait = duration_text((lookups - 1) * delay)
-            text = f"{plural(lookups, 'lookup')}. The query delay alone takes about {wait}."
+        self.public_note.setToolTip(tooltip(f"Public: {', '.join(public)}"))
+        self._show_mode(config, targets)
+        example = next((e.domain for e in self.entries if e.domain), None)
+        if targets and example:
+            timeout = self.spins["timeout_s"].value()
+            commands = self._context.resolvers.preview(example, targets, timeout)
+            self.preview.show_commands([(target.label, lines) for target, lines in commands])
+        elif not config.choices:
+            self.preview.show_message("Select a DNS resolver to see the command.")
+        elif not targets:
+            self.preview.show_message("Correct the DNS resolver to see the command.")
         else:
-            text = "No query delay: lookups start as soon as a worker is free." if lookups else ""
-        self.estimate.setText(text)
-        self.estimate.setVisible(bool(text))
+            self.preview.show_message("Add a valid domain to see the command.")
+        self.preview_note.setVisible(bool(self.preview.commands))
+        return targets
+
+    def _show_mode(self, config: DnsConfig, targets: list[DnsTarget]) -> None:
+        chosen = len(config.choices)
+        if not chosen:
+            title = "No resolver selected"
+        else:
+            title = "Resolver comparison" if config.is_compare else "Single resolver"
+        text = f"{plural(chosen, 'resolver')} selected"
+        if len(targets) > chosen:
+            text += f", {len(targets)} servers"
+        self.mode_title.setText(title)
+        self.mode_count.setText(text)
+        self.readiness_changed.emit()
+
+    def _show_plan(self, domains: int, targets: list[DnsTarget]) -> None:
+        planned = domains * len(targets)
+        self.mode_lookups.setText(plural(planned, "lookup"))
+        for name, value in zip(self.overview, (domains, len(targets), planned), strict=True):
+            self.overview[name].setText(f"{value:,}")
+        notes = []
+        delay = self.spins["query_delay_ms"].value() / 1000
+        if planned > 1 and delay:
+            # The delay holds between all starts, however many workers there are.
+            wait = duration_text((planned - 1) * delay)
+            notes.append(f"Takes at least {wait} because of the query delay.")
+        if planned and self.spins["retries"].value():
+            notes.append("Retries can add nslookup processes and time.")
+        self.estimate.setText(" ".join(notes))
+        self.estimate.setVisible(bool(notes))
 
     # -- actions -----------------------------------------------------------------
 
@@ -330,14 +438,6 @@ class ConfigurationPage(QWidget):
             self.domains.replace_text(text)
             self._analyze()
 
-    def remove_duplicates(self) -> None:
-        drop = {e.line for e in analyze_domains(self.domains.toPlainText()) if e.is_duplicate}
-        lines = self.domains.toPlainText().split("\n")
-        self.domains.replace_text(
-            "\n".join(text for number, text in enumerate(lines, 1) if number not in drop)
-        )
-        self._analyze()
-
     def _clear(self) -> None:
         if confirm(
             self,
@@ -352,10 +452,11 @@ class ConfigurationPage(QWidget):
 
     def _review(self) -> None:
         issues = [e for e in self.entries if not e.is_usable]
+        repeats = "are looked up once" if self.dedupe.isChecked() else "are looked up every time"
         dialog = Dialog(
             self,
             "Domain list issues",
-            "These lines stay in the list but are not looked up.",
+            f"These lines stay in the list. Invalid lines are skipped; duplicates {repeats}.",
             width=560,
         )
         lines = [

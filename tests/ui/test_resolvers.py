@@ -7,7 +7,14 @@ from PySide6.QtWidgets import QApplication
 
 from dns_inspector.analysis.dns_comparison import Difference
 from dns_inspector.models.lookup_result import LookupState
-from dns_inspector.models.resolver import AddressUse, DnsMode
+from dns_inspector.models.resolver import (
+    PUBLIC_RESOLVERS,
+    SYSTEM,
+    AddressUse,
+    DnsConfig,
+    DnsMode,
+    ResolverChoice,
+)
 from dns_inspector.ui.dialogs.resolver_dialog import CustomDnsDialog, ResolverForm
 from dns_inspector.ui.pages.workspace_page import CONFIGURATION, RESULTS
 from dns_inspector.ui.table_models.comparison_model import FIRST_TARGET
@@ -25,48 +32,109 @@ def page(window, lab, profile):
     return window.workspace.configuration
 
 
-def choose(page, name):
-    page.resolvers.resolver.setCurrentIndex(page.resolvers.resolver.findText(name))
+def row(page, name):
+    return next(r for r in page.resolvers.rows.values() if r.resolver.name == name)
+
+
+def choose(page, *names):
+    """Select exactly these resolvers."""
+    for item in page.resolvers.rows.values():
+        item.check.setChecked(item.resolver.name in names)
+
+
+def chosen(page):
+    return [c.resolver.name for c in page.resolvers.config().choices]
 
 
 def compare_with_lab(page):
-    page.resolvers.compare.setChecked(True)
-    for check, _ in page.resolvers.rows.values():
-        check.setChecked(check.text() in ("System default", "Lab"))
+    choose(page, "System default", "Lab")
 
 
 def test_resolver_choice_is_saved_per_profile(window, context, page, profile):
-    assert page.resolvers.resolver.currentText() == "System default"
+    assert chosen(page) == ["System default"]
     assert page.public_note.isHidden()
     choose(page, "Quad9")
-    page.resolvers.address.setCurrentIndex(1)
-    assert "149.112.112.112" in page.preview.text() and page.preview.text().startswith("nslookup ")
-    assert not page.public_note.isHidden() and "Quad9" in page.public_note.text.text()
+    row(page, "Quad9").address.set_use(AddressUse.SECONDARY)
+    assert page.preview.commands[0].startswith("nslookup ")
+    assert page.preview.commands[0].endswith("149.112.112.112")
+    assert not page.public_note.isHidden() and "Quad9" in page.public_note.toolTip()
+    assert "may receive internal domain names" in page.public_note.text.text()
     other = context.profiles.create("Other")
     window.open_profile(other.id)
-    assert page.resolvers.resolver.currentText() == "System default"
+    assert chosen(page) == ["System default"]
     window.open_profile(profile.id)
-    assert page.resolvers.resolver.currentText() == "Quad9"
-    assert page.resolvers.address.use is AddressUse.SECONDARY
+    assert chosen(page) == ["Quad9"]
+    assert row(page, "Quad9").address.use is AddressUse.SECONDARY
 
 
-def test_compare_selection(window, context, page, profile):
-    choose(page, "Lab")
-    page.resolvers.compare.setChecked(True)
+def test_mode_follows_from_the_selection(window, context, page):
+    assert page.resolvers.config().mode is DnsMode.SINGLE
+    assert page.mode_title.text() == "Single resolver"
+    choose(page, "System default", "Lab")
     config = page.resolvers.config()
-    assert config.mode is DnsMode.COMPARE  # starts with the system and the chosen resolver
+    assert config.mode is DnsMode.COMPARE and page.mode_title.text() == "Resolver comparison"
     assert [t.server for t in config.targets] == ["", "192.0.2.53"]
-    check, address = next(r for r in page.resolvers.rows.values() if r[0].text() == "Lab")
-    address.set_use(AddressUse.BOTH)
-    assert len(page.resolvers.config().targets) == 3
-    assert "18 lookups" in page.estimate.text() or "No query delay" in page.estimate.text()
-    assert "2 more for each domain" in page.preview.text()
-    check.setChecked(False)
-    assert "at least two" in page.dns_error.text()
+    assert page.mode_count.text() == "2 resolvers selected"
+    assert page.mode_lookups.text() == "12 lookups"
+    row(page, "Lab").address.set_use(AddressUse.BOTH)
+    assert len(page.resolvers.config().targets) == 3 == len(page.preview.commands)
+    assert page.mode_count.text() == "2 resolvers selected, 3 servers"
+    assert page.overview["Planned lookups"].text() == "18"
+    choose(page, "Lab")  # both addresses of one resolver are still a comparison
+    assert page.resolvers.config().mode is DnsMode.COMPARE
+
+
+def test_nothing_selected_cannot_run(window, context, page, profile):
+    choose(page)
+    assert "at least one DNS resolver" in page.dns_error.text()
+    assert not window.workspace.run_button.isEnabled()
+    assert "Select a DNS resolver" in window.workspace.run_button.toolTip()
+    assert page.overview["Planned lookups"].text() == "0"
     said = answer_dialog(press("Close"))
-    window.workspace.run()
-    assert any("at least two" in text for text in said)
+    window.workspace.run()  # the keyboard shortcut
+    assert any("at least one DNS resolver" in text for text in said)
     assert not context.inspections.is_running
+    window.navigate(0)
+    window.open_profile(profile.id)
+    assert chosen(page) == []  # kept, not replaced by a server that was not chosen
+    choose(page, "System default")
+    assert window.workspace.run_button.isEnabled()
+
+
+@pytest.mark.parametrize(
+    ("stored", "names", "mode"),
+    [
+        (DnsConfig(choices=(ResolverChoice(PUBLIC_RESOLVERS[2], AddressUse.SECONDARY),)),
+         ["Quad9"], DnsMode.SINGLE),
+        (DnsConfig(DnsMode.COMPARE, (ResolverChoice(SYSTEM), ResolverChoice(PUBLIC_RESOLVERS[1]))),
+         ["System default", "Google Public DNS"], DnsMode.COMPARE),
+        (DnsConfig(DnsMode.COMPARE, (ResolverChoice(PUBLIC_RESOLVERS[0]),)),
+         ["Cloudflare"], DnsMode.SINGLE),
+        (DnsConfig.from_dict({"mode": "custom", "server": "192.0.2.77"}),
+         ["Custom DNS"], DnsMode.SINGLE),
+    ],
+    ids=["single", "compare", "compare-with-one", "version-1.0"],
+)  # fmt: skip
+def test_earlier_profiles_keep_their_resolvers(window, context, profile, stored, names, mode):
+    profile.dns = stored
+    context.profiles.save(profile)
+    before = context.profiles.get(profile.id)
+    window.open_profile(profile.id)
+    page = window.workspace.configuration
+    assert chosen(page) == names
+    assert page.resolvers.config().mode is mode
+    assert page.resolvers.config().targets == stored.targets
+    window.navigate(0)
+    assert context.profiles.get(profile.id) == before  # opening changes nothing
+
+
+def test_the_whole_row_can_be_clicked(qtbot, window, page):
+    item = row(page, "Cloudflare")
+    qtbot.mouseClick(item, Qt.MouseButton.LeftButton, pos=QPoint(item.width() - 60, 30))
+    assert item.check.isChecked() and item.property("on")
+    qtbot.keyClick(item.check, Qt.Key.Key_Space)
+    assert not item.check.isChecked() and not item.property("on")
+    assert item.check.accessibleName() == "Cloudflare, 1.1.1.1"
 
 
 def test_public_dns_needs_consent_for_every_run(qtbot, window, context, runner, page):
@@ -96,13 +164,14 @@ def test_system_and_private_servers_do_not_ask(qtbot, window, context, runner, p
 
 
 def test_scrolling_does_not_change_the_resolver(page):
-    box = page.resolvers.resolver
+    choose(page, "Quad9")
+    box = row(page, "Quad9").address
     event = QWheelEvent(
         QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, -120), Qt.MouseButton.NoButton,
         Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False,
     )  # fmt: skip
     QApplication.sendEvent(box, event)
-    assert box.currentText() == "System default"
+    assert box.use is AddressUse.PRIMARY
 
 
 def test_custom_dns_dialogs(qtbot, window, context):
@@ -137,10 +206,10 @@ def test_changed_and_deleted_presets(window, context, page, profile, lab, monkey
         CustomDnsDialog, "exec", lambda _: context.resolvers.save("Lab", "192.0.2.99", key=lab.key)
     )
     page._manage_custom()
-    assert "192.0.2.99" in page.preview.text()
+    assert page.preview.commands[0].endswith("192.0.2.99")
     monkeypatch.setattr(CustomDnsDialog, "exec", lambda _: context.resolvers.delete(lab.key))
     page._manage_custom()
-    assert page.resolvers.resolver.currentText() == "Lab"  # the profile keeps its server
+    assert chosen(page) == ["Lab"]  # the profile keeps its server
     assert page.resolvers.config().targets[0].server == "192.0.2.99"
 
 
@@ -198,7 +267,6 @@ def test_comparison_view(qtbot, window, context, runner, page):
 
     # With one resolver the comparison explains what it needs.
     window.workspace.show_tab(CONFIGURATION)
-    page.resolvers.single.setChecked(True)
     choose(page, "Lab")
     run_all(qtbot, window, context)
     results.show_module("dns_comparison")

@@ -119,7 +119,7 @@ def scroll(body: QWidget) -> QScrollArea:
     return area
 
 
-_ICON_TOKENS = {"primary": "on_primary", "danger": "danger"}
+_ICON_TOKENS = {"primary": "on_primary", "danger": "danger", "terminal": "terminal_text"}
 
 
 class Button(QPushButton):

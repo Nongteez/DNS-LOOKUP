@@ -31,6 +31,12 @@ Numbered 1.2.0 in the source. No version has been released.
   copied
 - Unresolved domains are amber. Long domain names, addresses and CNAMEs wrap in the details instead of being
   cut off
+- Clearer configuration: drop a file or choose Import above the list, see counts of domains, duplicates and
+  invalid lines, and the number of planned lookups before a run
+- **Remove duplicates** is now an option of the profile instead of a button that edited the list. It is on by
+  default. When it is off, repeated domains are looked up each time and stay separate in results and exports
+- Select DNS resolvers with check boxes. Several resolvers are compared automatically
+- The command preview looks like a terminal, shows every selected server and copies the commands
 - Switching the theme is faster, and closing the window no longer interrupts a running export
 
 ### 1.1.0

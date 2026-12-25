@@ -219,7 +219,7 @@ def _inspection_facts(
         ("Scope", scope),
         ("DNS Configuration", session.dns.describe()),
         ("Reported DNS Server", "\n".join(servers) or "Not reported"),
-        ("Total Domains", len({r.domain for r in results})),
+        ("Total Domains", len({r.domain_label for r in results})),
         ("Total Lookups", len(results)),
     ]
 
@@ -292,10 +292,15 @@ def _comparison_table(session: InspectionSession, rows: Sequence[DomainCompariso
         for t in session.dns.targets
         for name, width, _ in fields
     ]
+    # Only when it is needed: the usual report keeps its columns.
+    repeated = any(row.occurrence > 1 for row in rows)
+    if repeated:
+        columns.insert(1, Column("Occurrence", 12))
     cells: list[list[object]] = []
     for row in rows:
         blocks = [value(r) if r else "" for r in row.results for _, _, value in fields]
-        cells.append([row.domain, row.text, *blocks])
+        number = [row.occurrence] if repeated else []
+        cells.append([row.domain, *number, row.text, *blocks])
     return Table(ResolverComparison.name, columns, cells)
 
 

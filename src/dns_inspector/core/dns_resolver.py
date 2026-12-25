@@ -58,6 +58,10 @@ class NslookupResolver:
         """Windows asks for A and AAAA itself; older macOS versions only ask for A."""
         return ("A", "AAAA") if self._system == "darwin" else (None,)
 
+    @property
+    def is_windows(self) -> bool:
+        return self._system == "win32"
+
     def preview(self, domain: str, server: str | None, timeout_s: int) -> list[str]:
         """The commands `lookup` would run, as text. Nothing is started."""
         server = server or server_for(domain, self._scoped)

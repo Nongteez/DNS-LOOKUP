@@ -45,7 +45,7 @@ class ComparisonModel(QAbstractTableModel):
     def set_rows(self, rows: Sequence[DomainComparison], targets: Sequence[DnsTarget]) -> None:
         """Replace the rows. The selection survives when only the results changed."""
         same = len(rows) == len(self.rows) and list(targets) == self.targets
-        if same and all(a.domain == b.domain for a, b in zip(rows, self.rows, strict=True)):
+        if same and all(a.label == b.label for a, b in zip(rows, self.rows, strict=True)):
             self.rows = list(rows)
             self._repaint()
             return
@@ -81,10 +81,10 @@ class ComparisonModel(QAbstractTableModel):
         row, column = self.rows[index.row()], index.column()
         result = row.results[column - FIRST_TARGET] if column >= FIRST_TARGET else None
         if role == Qt.ItemDataRole.DisplayRole:
-            return (row.domain, row.text)[column] if column < FIRST_TARGET else _answer(result)
+            return (row.label, row.text)[column] if column < FIRST_TARGET else _answer(result)
         if role == Qt.ItemDataRole.ToolTipRole:
             if column < FIRST_TARGET:
-                return tooltip((row.domain, row.text)[column])
+                return tooltip((row.label, row.text)[column])
             return _answer_tooltip(result)
         if role == Qt.ItemDataRole.DecorationRole:
             if column == DIFFERENCES and row.differences:

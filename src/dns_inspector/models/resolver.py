@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import ipaddress
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Any
@@ -119,6 +120,21 @@ class DnsConfig:
     @property
     def public_targets(self) -> list[DnsTarget]:
         return [t for t in self.targets if t.is_public]
+
+    @classmethod
+    def of(cls, choices: Iterable[ResolverChoice]) -> DnsConfig:
+        """The mode follows from the number of servers. Nothing chosen is kept as such."""
+        chosen = tuple(choices)
+        servers = sum(len(c.targets) for c in chosen)
+        return cls(DnsMode.SINGLE if servers == 1 else DnsMode.COMPARE, chosen)
+
+    def normalized(self) -> DnsConfig:
+        """The same servers in the form that `of` creates."""
+        if self.is_compare:
+            return DnsConfig.of(self.choices)
+        first = self.choices[0]
+        use = AddressUse.PRIMARY if first.use is AddressUse.BOTH else first.use
+        return DnsConfig.of([replace(first, use=use)])
 
     def describe(self) -> str:
         text = ", ".join(t.label for t in self.targets)

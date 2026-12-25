@@ -1,7 +1,7 @@
 # Test report
 
-The latest verification, for UI-003. The smoke test, copy, update and theme speed results are from REPO-003 and
-ANA-001 on the same day; UI-003 did not change that code. Earlier results are in the [session logs](sessions/).
+The latest verification, for UI-004. The smoke test, copy, update, theme speed and results page checks are from
+REPO-003, ANA-001 and UI-003 on the same day. Earlier results are in the [session logs](sessions/).
 
 | | |
 |---|---|
@@ -15,9 +15,9 @@ ANA-001 on the same day; UI-003 did not change that code. Earlier results are in
 
 | Group | Passed | Failed | Skipped |
 |---|---|---|---|
-| `tests/unit` and `tests/integration` | 273 | 0 | 0 |
-| `tests/ui` | 111 | 0 | 0 |
-| **Total** | **384** | **0** | **0** |
+| `tests/unit` and `tests/integration` | 288 | 0 | 0 |
+| `tests/ui` | 140 | 0 | 0 |
+| **Total** | **428** | **0** | **0** |
 
 `ruff check` found no problems. `ruff format --check` found no differences.
 
@@ -34,6 +34,21 @@ Public example names and reserved names only.
 - Then all tabs were opened, four analyses were applied with three modules, the theme was changed, an
   analysis was opened from the history and nine reports were exported. **No further process started.**
 - After a restart both inspections and all four analyses were there.
+
+### Planned and real lookups (UI-004)
+
+Real Windows window, temporary data, public example names, no retries. The public DNS question was answered in the
+dialog.
+
+| Scenario | Planned | Processes | Stored |
+|---|---|---|---|
+| 3 different domains, system server | 3 | 3 | 3 |
+| 3 different domains, system server and Cloudflare | 6 | 6 | 6 |
+| 3 lines with 1 duplicate, Remove duplicates on | 2 | 2 | 2 |
+| The same, off | 3 | 3 | 3 |
+| The same, off, system server and Cloudflare | 6 | 6 | 6 |
+
+The preview, changes of settings, all results tabs, history and six exports started no process.
 
 ## Copy of data from the former name
 
@@ -59,6 +74,9 @@ results. Foreign key and integrity checks passed and the backup was made. The ow
 - For UI-003 all five tabs were rendered again in both themes at 1280 x 820, 1000 x 640 and 1920 x 1040, with
   completed, mixed, failed, running, cancelled and empty states, long names and open Inspection Details.
   Fixed: a popover without background, wrapped values cut off in the details, uneven columns in the popover.
+- For UI-004 the configuration was rendered in both themes at 1000 x 640, 1366 x 768 and 1920 x 1040 with one,
+  several, custom and no resolvers, the option on and off, 32,000 lines and an empty list. Fixed: a scroll bar in
+  a short command preview, counts that were cut off with long numbers, a minimum width above 1000.
 - In a real Windows window with synthetic data, Inspection Details closed with Esc and with a click outside, and
   took the keyboard focus when it opened. A photo of the
   screen in the dark theme showed it complete, with rounded corners.

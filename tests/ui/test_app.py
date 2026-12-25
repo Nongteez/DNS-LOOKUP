@@ -121,14 +121,12 @@ def test_configuration_is_saved_and_reloaded(qtbot, window, context, profile):
     page = window.workspace.configuration
     page.domains.setPlainText("A.example.com\na.example.com\nbad entry")
     page.spins["workers"].setValue(4)
-    qtbot.waitUntil(lambda: "1 duplicate " in page.domain_stats.text())
-    assert "1 invalid" in page.domain_stats.text()
+    assert page.domain_stats.text() == "1 Domain, 1 Duplicate, 1 Invalid"  # at once
     window.navigate(PROFILES)
     stored = context.profiles.get(profile.id)
     assert stored.domain_text.endswith("bad entry") and stored.settings.workers == 4
     window.open_profile(profile.id)
-    page.remove_duplicates()
-    assert page.domains.toPlainText() == "A.example.com\nbad entry"
+    assert page.domains.toPlainText() == "A.example.com\na.example.com\nbad entry"
 
 
 def test_edits_do_not_leak_between_profiles(window, context, profile):

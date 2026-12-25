@@ -64,6 +64,9 @@ def _domains(session: InspectionSession, results: Sequence[LookupResult]) -> str
     text = f"{len(results) // max(1, servers):,}"
     if session.dns.is_compare:
         text += f", {plural(servers, 'DNS server')} each"
+    repeated = sum(d.is_duplicate for d in session.domains)
+    if repeated and not session.settings.remove_duplicates:
+        text += f", including {plural(repeated, 'duplicate')}"
     if skipped := sum(d.domain is None for d in session.domains):
         text += f" ({plural(skipped, 'invalid line')} skipped)"
     return text

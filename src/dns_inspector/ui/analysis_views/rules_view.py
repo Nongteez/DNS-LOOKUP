@@ -54,7 +54,7 @@ def _columns(module: RuleAnalyzer) -> list[ListColumn[AnalysisRow]]:
         )
 
     columns = [
-        ListColumn("Domain", 176, lambda r: r.lookup.domain),
+        ListColumn("Domain", 176, lambda r: r.lookup.domain_label),
         ListColumn("Requested DNS Resolver", 176, lambda r: r.lookup.target.label, token=muted),
         ListColumn(
             "Analysis Status", 146, lambda r: r.analysis.status.label, style, lambda r: style(r)[1]

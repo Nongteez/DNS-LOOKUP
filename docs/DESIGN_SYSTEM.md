@@ -41,7 +41,10 @@ column.
 |---|---|
 | `Button` | Variants: default, primary, danger, ghost, link, tab, subtab, nav, segment. Icon-only needs a tooltip |
 | `Banner`, `Toast`, `EmptyState` | Inline message, short confirmation, empty page with next step |
-| `ResolverSelector` | Single or compare mode, server address, warning for public servers |
+| `ResolverSelector` | One bordered row per resolver with a check box. The whole row can be clicked |
+| `FileDropArea` | Dashed, as high as a button, beside the import button. Highlighted only for one supported file |
+| `CountChips` (`Chip`) | Small bordered counts for the state of an input. Results use `SummaryCards` |
+| `CommandPreview` | Commands in the look of a terminal, with Copy. Read-only |
 | `LineEditor` | Line numbers, marked lines, file drop |
 | `TabBar` | Page tabs with an underline. `secondary` tabs are smaller, filled and have an icon |
 | `SummaryCards` (`Metric`) | One bordered card per count, and a bar. See "Results tabs" |
@@ -52,6 +55,18 @@ column.
 | `DataTable` | Row selection, Enter to open, hovered row marked |
 | `ElidedLabel` | Ellipsis and full text as tooltip |
 | `Dialog` | Title, text, content, buttons. Cancel is the default for destructive actions |
+
+## Configuration page
+
+- Left: heading, import row, editor, counts, line, options and actions, number ready to inspect. The editor takes
+  all free height. Right: resolvers, command preview, execution settings with the overview; this column scrolls.
+- **Counts:** a total is neutral, a problem uses `warning` or `danger`, a zero is muted. They follow every change
+  at once; lists over 2,000 lines wait for a pause in typing.
+- **Selected rows:** `selected` background, stronger border and the check mark, so never only a colour.
+- **Terminal:** dark in both themes, with the `terminal_*` tokens. Use them only there. Names of servers are
+  comments (`REM`, `#`), prompts are muted, and neither is copied. No imitated window buttons.
+- **Derived values** such as the mode and planned lookups are text, not controls.
+- An option that changes what a run does, such as Remove duplicates, never edits what the user typed.
 
 ## Results tabs
 

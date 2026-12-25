@@ -93,7 +93,7 @@ def test_version_1_config_is_read():
         (single(Resolver("custom", "Custom DNS", "")), "Enter a valid"),
         (single(Resolver("custom", "X", "192.0.2.1 & calc")), "Enter a valid"),
         (compare(ResolverChoice()), "at least two"),
-        (compare(), "at least two"),
+        (compare(), "at least one"),
         (compare(ResolverChoice(LAB), ResolverChoice(Resolver("custom:2", "B", "192.0.2.53"))),
          "same server"),
         (compare(*(ResolverChoice(Resolver(f"custom:{i}", f"R{i}", f"192.0.2.{i}"))

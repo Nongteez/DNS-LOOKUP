@@ -15,6 +15,9 @@ class ExecutionSettings:
     workers: int = 1
     retries: int = 1
     retry_delay_ms: int = 1000
+    # Stored with the settings, so profiles and inspections written before it existed read as
+    # True, which is what they did.
+    remove_duplicates: bool = True
 
     LIMITS: ClassVar[dict[str, tuple[int, int]]] = {
         "query_delay_ms": (0, 10_000),
@@ -30,7 +33,7 @@ class ExecutionSettings:
             if not isinstance(value, int) or not low <= value <= high:
                 raise ValueError(f"{name} must be between {low} and {high}")
 
-    def to_dict(self) -> dict[str, int]:
+    def to_dict(self) -> dict[str, int | bool]:
         return asdict(self)
 
 

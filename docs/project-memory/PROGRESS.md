@@ -6,7 +6,7 @@
 | Version in source | 1.2.0, not released |
 | Phase | 6, quality assurance; packaging waits for approval |
 | Current task | None in progress |
-| Next action | The owner reviews the new results workspace, then decides about packaging ([PKG-001](TASKS.md#pkg-001)) |
+| Next action | The owner reviews the new configuration and results workspaces, then decides about packaging ([PKG-001](TASKS.md#pkg-001)) |
 
 Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 [TEST_REPORT.md](TEST_REPORT.md).
@@ -30,7 +30,9 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Feature | Requirements | Status | Evidence or gap |
 |---|---|---|---|
 | Profile management | PROF-01 to 04 | Verified | `test_app.py`, `test_run_after_editing.py`, `test_storage.py` |
-| Domain input and import | IMP-01 to 05 | Verified | `test_import_export.py`, `test_validators.py`, `test_startup.py` |
+| Domain input and import | IMP-01 to 05, UI-07 | Verified | `test_import_export.py`, `test_validators.py`, `test_startup.py`, `test_configuration_design.py`; drops were simulated events |
+| Duplicate handling | IMP-06, 07 | Verified | `test_duplicates.py`, `test_configuration_design.py`, real run in a Windows window |
+| Command preview and overview | UI-09, 10 | Verified | `test_configuration_design.py`; the macOS form with simulated settings only |
 | Lookup without analysis | ANA-01 | Verified | `test_run_after_editing.py`, real run in a Windows window |
 | Internal WAF | SUB-01 to 05 | Verified | `test_subnet_matcher.py`, `test_analysis_workspace.py` |
 | Radware Cloud WAF | ANA-06, 07 | Verified | `test_analysis_modules.py`; never compared with real Radware reference data |
@@ -42,7 +44,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | DNS engine on Windows | DNS-01 to 05 | Verified | `test_dns_parser.py`, `test_execution.py`, real smoke test |
 | Localised Windows errors | DNS-04 | Implemented | Known English reasons are recognised in translated sentences, the rest is "Unrecognised output"; no real localised sample |
 | DNS engine on macOS | DNS-05, RES-04 | Implemented | Synthetic output only |
-| Resolver selection and custom resolvers | RES-01, 02, 05 to 08, 10, 11 | Verified | `test_resolvers.py` (unit and UI), real smoke test with all public servers; no custom server that answers was available |
+| Resolver selection and custom resolvers | RES-01, 02, 05 to 08, 10, 11, UI-08 | Verified | `test_resolvers.py` (unit and UI), real smoke test with all public servers; no custom server that answers was available |
 | Confirmation for public DNS | RES-09 | Verified | `test_resolver_runs.py`, `test_resolvers.py`, real smoke test |
 | Multi-resolver comparison | CMP-01 to 06 | Verified | `test_resolver_runs.py`, `test_resolvers.py`, real smoke test |
 | VPN and internal DNS | RES-03 | Implemented | Never tried with a VPN |
@@ -64,7 +66,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Windows package | PKG-01 | Blocked | 1.0.0 built, later versions not; an unsigned `.exe` is blocked here (PKG-001) |
 | Windows installer | PKG-01 | Implemented | Script written, never compiled |
 | macOS package | PKG-02 | Implemented | Build script and configuration written, never run |
-| Automated tests | QA-01 | Verified | 384 passed |
+| Automated tests | QA-01 | Verified | 428 passed |
 
 ## Missing features
 

@@ -35,6 +35,15 @@ class Palette:
     warning_soft: str
     neutral_soft: str
     info_soft: str
+    # A terminal is dark in both themes.
+    terminal: str = "#101216"
+    terminal_bar: str = "#1b1e25"
+    terminal_border: str = "#363b46"
+    terminal_text: str = "#e4e6eb"
+    terminal_muted: str = "#9aa1ad"
+    terminal_program: str = "#7fb0ff"
+    terminal_name: str = "#5fd08a"
+    terminal_server: str = "#ecb65a"
 
 
 LIGHT = Palette(
@@ -128,6 +137,8 @@ class Size:
     ICON_LARGE = 28
     CONTROL = 32
     ROW = 34
+    OPTION = 44
+    CHIP = 28
     SIDEBAR = 212
     DETAILS = 400
     POPOVER = 440

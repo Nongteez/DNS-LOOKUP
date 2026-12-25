@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from dns_inspector.analysis.base_analyzer import AnalysisModule
-from dns_inspector.models.lookup_result import DnsStatus, LookupResult
+from dns_inspector.models.lookup_result import DnsStatus, LookupResult, occurrence_label
 from dns_inspector.models.resolver import DnsTarget
 
 
@@ -39,6 +39,11 @@ class DomainComparison:
     results: tuple[LookupResult | None, ...]  # one per target, in the order of the session
     differences: tuple[Difference, ...]
     answered: int
+    occurrence: int = 1  # above 1 for a domain that was looked up again on purpose
+
+    @property
+    def label(self) -> str:
+        return occurrence_label(self.domain, self.occurrence)
 
     @property
     def first(self) -> LookupResult:
@@ -58,17 +63,20 @@ class DomainComparison:
 def compare_resolvers(
     results: Sequence[LookupResult], targets: Sequence[DnsTarget]
 ) -> list[DomainComparison]:
-    """Group results by domain. Domains are unique within one inspection."""
+    """Group results by domain. A repeated domain has one row for each occurrence."""
     order = {(t.name, t.server): i for i, t in enumerate(targets)}
-    grouped: dict[str, list[LookupResult | None]] = {}
+    grouped: dict[tuple[str, int], list[LookupResult | None]] = {}
     for result in results:
         index = order.get((result.resolver, result.requested_server))
         if index is not None:
-            grouped.setdefault(result.domain, [None] * len(targets))[index] = result
-    return [_compare(domain, tuple(row)) for domain, row in grouped.items()]
+            key = result.domain, result.occurrence
+            grouped.setdefault(key, [None] * len(targets))[index] = result
+    return [_compare(*key, tuple(row)) for key, row in grouped.items()]
 
 
-def _compare(domain: str, row: tuple[LookupResult | None, ...]) -> DomainComparison:
+def _compare(
+    domain: str, occurrence: int, row: tuple[LookupResult | None, ...]
+) -> DomainComparison:
     done = [r for r in row if r and r.is_final and r.dns_status is not DnsStatus.CANCELLED]
     # A timeout says nothing about records, so addresses are compared between answers only.
     answers = [r for r in done if r.dns_status.is_answer]
@@ -84,7 +92,7 @@ def _compare(domain: str, row: tuple[LookupResult | None, ...]) -> DomainCompari
         (Difference.CNAME, answers, lambda r: tuple(r.cname_chain)),
     )
     found = tuple(name for name, values, key in checks if differs(values, key))
-    return DomainComparison(domain, row, found, len(answers))
+    return DomainComparison(domain, row, found, len(answers), occurrence)
 
 
 def _scope(result: LookupResult) -> frozenset[bool]:

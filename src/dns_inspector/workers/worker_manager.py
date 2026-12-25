@@ -16,9 +16,9 @@ from dns_inspector.core.clock import utc_now
 from dns_inspector.core.dns_resolver import NslookupResolver
 from dns_inspector.core.errors import AppError, ConfirmationRequired, ValidationError
 from dns_inspector.core.rate_limiter import ExecutionControl
-from dns_inspector.core.validators import analyze_domains, validate_dns_config
+from dns_inspector.core.validators import analyze_domains, lookup_entries, validate_dns_config
 from dns_inspector.models.inspection import InspectionSession, SessionStatus, Summary
-from dns_inspector.models.lookup_result import DnsStatus, LookupResult
+from dns_inspector.models.lookup_result import DnsStatus, LookupResult, number_occurrences
 from dns_inspector.models.profile import Profile
 from dns_inspector.models.resolver import DnsTarget
 from dns_inspector.services.lookup_service import LookupService
@@ -122,7 +122,7 @@ class InspectionController(QObject):
         """
         self._require_idle()
         entries = analyze_domains(profile.domain_text)
-        usable = [e for e in entries if e.is_usable]
+        usable = lookup_entries(entries, remove_duplicates=profile.settings.remove_duplicates)
         if not usable:
             raise ValidationError("Add at least one valid domain first.")
         targets = validate_dns_config(profile.dns)
@@ -150,6 +150,7 @@ class InspectionController(QObject):
             )
             for i, (e, t) in enumerate(pairs)
         ]
+        number_occurrences(results)
         return self._launch(session, results, range(len(results)))
 
     def retry(
@@ -191,6 +192,7 @@ class InspectionController(QObject):
                 r.domain,
                 resolver=r.resolver,
                 requested_server=r.requested_server,
+                occurrence=r.occurrence,
             )
             if r.position in chosen
             else r

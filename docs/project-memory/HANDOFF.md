@@ -8,8 +8,9 @@ history belongs in the [session logs](sessions/).
 Version 1.2.0 works from source on Windows 11 and the owner has accepted its functions. It is not
 released, and there is no package of this version. No code is half finished.
 
-- **Last completed task:** UI-003, clearer results workspace (ADR-026). Display only.
-- **Before that:** REPO-003, renamed to DNS Inspector (ADR-025); ANA-001, modular analysis workspace (ADR-020 to ADR-024); TEST-004, independent review, autosave fixed (ISS-016); DNS-002 with multi-resolver comparison, TEST-001 and UI-001.
+- **Last completed task:** UI-004, clearer configuration workspace, duplicate option and resolver check boxes
+  (ADR-027). No database change.
+- **Before that:** UI-003, clearer results workspace (ADR-026); REPO-003, renamed to DNS Inspector (ADR-025); ANA-001, modular analysis workspace (ADR-020 to ADR-024); TEST-004, independent review, autosave fixed (ISS-016); DNS-002 with multi-resolver comparison, TEST-001 and UI-001.
 - **Earlier:** SETUP-001 (Git, icon, shortcut), DOC-001 (documentation), BUILD-001 (application).
 
 | Implemented and tested on Windows | Implemented, not verified | Still to be done |
@@ -18,7 +19,7 @@ released, and there is no package of this version. No code is half finished.
 
 ## Next task
 
-The owner reviews the new results workspace. Afterwards, packaging (PKG-001) needs the owner's approval and
+The owner reviews the new configuration and results workspaces. Afterwards, packaging (PKG-001) needs the owner's approval and
 a certificate. UI-002 is open; everything else is blocked.
 
 ## Commands
@@ -52,6 +53,7 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"  # this computer; new 
 - `LookupResult.state` groups DNS statuses for counts, filters and retries. Statuses such as Matched exist
   only in `AnalysisResult`.
 - To add an analysis module, follow [ARCHITECTURE.md](../ARCHITECTURE.md#analysis-modules).
+- A domain can occur more than once in an inspection. Group by `domain_label`, not by `domain`.
 - Every results tab uses the shared parts in [DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md#results-tabs). Values in
   details are `ValueText`, not `QLabel`; tests read them with `texts_in` from `tests/ui/test_app.py`.
 - UI tests must also wait past the timers (250 ms analysis, 600 ms autosave), not only act at once.
@@ -65,12 +67,13 @@ Problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Recently changed
 
-Results tabs, summary cards, status row, Inspection Details; before that the product name and the analysis
-modules. See the session logs of the [results workspace](sessions/2026-12-25-results-workspace-ui.md), the
+Configuration page, duplicate handling, resolver selection, command preview; before that results tabs, summary cards, status row, Inspection Details; before that the product name and the analysis
+modules. See the session logs of the
+[configuration workspace](sessions/2026-12-25-configuration-workspace-ui.md), the [results workspace](sessions/2026-12-25-results-workspace-ui.md), the
 [rename](sessions/2026-12-25-rename-dns-inspector.md) and the
 [analysis workspace](sessions/2026-12-25-modular-analysis.md).
 
 ## Related documents
 
 [Architecture](../ARCHITECTURE.md), [decisions](DECISIONS.md) (start with ADR-002 to ADR-005, ADR-014
-to ADR-018 and ADR-020 to ADR-026), [test report](TEST_REPORT.md), [progress](PROGRESS.md).
+to ADR-018 and ADR-020 to ADR-027), [test report](TEST_REPORT.md), [progress](PROGRESS.md).

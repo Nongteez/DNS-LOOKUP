@@ -26,6 +26,8 @@ under [Proposed](#proposed-not-approved).
 | IMP-03 | Choose worksheet and column, with or without a header, with a preview |
 | IMP-04 | Trim, normalise, count and detect duplicates (ignoring case) and invalid entries |
 | IMP-05 | Keep the original text; never drop invalid entries silently |
+| IMP-06 | "Remove duplicates" per profile, on by default. On: one lookup per different domain and server. Off: one per valid line and server, in the original order. The text is never changed |
+| IMP-07 | Repeated lookups of a domain stay separate in results, comparison, retry, history and exports |
 
 ### WAF subnets
 
@@ -86,7 +88,7 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 
 | ID | Requirement |
 |---|---|
-| CMP-01 | Look up every domain with several DNS servers in one inspection (Single and Compare modes) |
+| CMP-01 | Look up every domain with several DNS servers in one inspection (one resolver selected, or several) |
 | CMP-02 | One query delay covers all servers, workers and retries |
 | CMP-03 | Show provider, requested server, IPv4 and IPv6 addresses, CNAME, DNS status and duration for each server |
 | CMP-04 | Highlight differences in addresses, CNAMEs, DNS status, and internal against public addresses |
@@ -115,6 +117,10 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 | UI-04 | Same order, summary cards and toolbar in all result tabs. A bar never counts a result twice |
 | UI-05 | Status row with the recorded state of the inspection |
 | UI-06 | Inspection Details on request, with requested and reported DNS servers apart, and no invented values |
+| UI-07 | Configuration: drop area and import button in one row, counts of domains, duplicates and invalid lines that follow the input |
+| UI-08 | Select one or more resolvers with check boxes; the mode follows. A run needs at least one |
+| UI-09 | Command preview in the look of a terminal, from the real command construction. It starts nothing; Copy gives commands only |
+| UI-10 | Overview of domains, DNS servers and planned lookups before a run |
 | HIS-01 | Save every inspection automatically with snapshots of its configuration |
 | HIS-02 | View, export and delete earlier inspections; stored data never changes |
 | HIS-03 | Compare the DNS results of two inspections of one profile; for each DNS server when several were used |
@@ -157,3 +163,4 @@ None.
 | PROP-02 | Modular analysis workspace (version 1.2.0) | Approved by the owner on 2026-12-25; now ANA-01 to ANA-11 and EXP-04 |
 | PROP-03 | Rename to DNS Inspector, with a new icon | Approved by the owner on 2026-12-25; now STO-04 |
 | PROP-04 | Clearer results workspace | Approved by the owner on 2026-12-25; now UI-04 to UI-06 |
+| PROP-05 | Clearer configuration workspace | Approved by the owner on 2026-12-25; now IMP-06, IMP-07 and UI-07 to UI-10 |

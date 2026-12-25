@@ -29,13 +29,15 @@ class ResolverService:
     def available(self) -> list[Resolver]:
         return [SYSTEM, *PUBLIC_RESOLVERS, *self.custom()]
 
-    def preview(self, domain: str, targets: list[DnsTarget], timeout_s: int) -> list[str]:
-        """The nslookup commands for one domain. Nothing is started."""
-        return [
-            line
-            for target in targets
-            for line in self._commands.preview(domain, target.server or None, timeout_s)
-        ]
+    @property
+    def is_windows(self) -> bool:
+        return self._commands.is_windows
+
+    def preview(
+        self, domain: str, targets: list[DnsTarget], timeout_s: int
+    ) -> list[tuple[DnsTarget, list[str]]]:
+        """The nslookup commands of one lookup for each server. Nothing is started."""
+        return [(t, self._commands.preview(domain, t.server or None, timeout_s)) for t in targets]
 
     def save(self, name: str, primary: str, secondary: str = "", key: str = "") -> Resolver:
         """Create a custom resolver, or replace the one with `key`."""

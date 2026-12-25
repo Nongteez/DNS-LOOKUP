@@ -1,7 +1,7 @@
 # Tasks
 
 Open work only. Finished work is in the [session logs](sessions/). Statuses are defined in
-[AGENTS.md](../../AGENTS.md#statuses). IDs are permanent; next free numbers: TEST-005, UI-004,
+[AGENTS.md](../../AGENTS.md#statuses). IDs are permanent; next free numbers: TEST-005, UI-005,
 PKG-005, DNS-003, REPO-004, ANA-002.
 
 | ID | Task | Priority | Status | Depends on |

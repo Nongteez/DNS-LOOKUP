@@ -32,8 +32,15 @@ def test_contrast_meets_wcag_aa(palette):
     soft = [f"{tone}_soft" for tone in ("success", "danger", "warning", "neutral", "info")]
     pairs += [(text, surface) for text in ("text", "text_secondary") for surface in soft]
     pairs += [
-        ("on_primary", "primary"), ("on_primary", "primary_hover"), ("on_focus", "focus"),
+        ("on_primary", "primary"),
+        ("on_primary", "primary_hover"),
+        ("on_focus", "focus"),
         ("danger", "danger_soft"),
+    ]
+    pairs += [
+        (f"terminal_{part}", surface)
+        for part in ("text", "muted", "program", "name", "server")
+        for surface in ("terminal", "terminal_bar")
     ]  # fmt: skip
     values = {pair: contrast(*(getattr(palette, name) for name in pair)) for pair in pairs}
     assert {pair: round(v, 2) for pair, v in values.items() if v < 4.5} == {}

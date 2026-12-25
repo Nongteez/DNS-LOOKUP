@@ -142,6 +142,8 @@ class ResultDetails(QFrame):
         fact("Reported server", server or "Not reported")
         if result.original != result.domain:
             fact("Original input", result.original)
+        if result.occurrence > 1:
+            fact("Occurrence", f"{result.occurrence} (the domain is in the list more than once)")
         if result.timestamp:
             fact("Looked up", local_text(result.timestamp))
             fact("Duration", f"{result.duration_ms} ms")

@@ -24,7 +24,7 @@ from dns_inspector.models.inspection import (
     SessionStatus,
     Summary,
 )
-from dns_inspector.models.lookup_result import DnsStatus, LookupResult
+from dns_inspector.models.lookup_result import DnsStatus, LookupResult, number_occurrences
 from dns_inspector.models.profile import ExecutionSettings, Profile
 from dns_inspector.models.resolver import DnsConfig, Resolver
 from dns_inspector.storage.database import Database
@@ -241,6 +241,7 @@ class SessionRepository:
             target = DnsConfig.from_dict(json.loads(stored[0]["dns_json"])).targets[0]
             for result in results:
                 result.resolver, result.requested_server = target.name, target.server
+        number_occurrences(results)
         return results
 
     def delete(self, session_id: str) -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import re
 import unicodedata
+from collections.abc import Iterable
 
 from dns_inspector.core.errors import ValidationError
 from dns_inspector.models.inspection import DomainEntry
@@ -85,6 +86,13 @@ def analyze_domains(text: str) -> list[DomainEntry]:
     return entries
 
 
+def lookup_entries(
+    entries: Iterable[DomainEntry], *, remove_duplicates: bool = True
+) -> list[DomainEntry]:
+    """The entries an inspection asks for, in the order they were entered."""
+    return [e for e in entries if e.is_usable or (e.is_duplicate and not remove_duplicates)]
+
+
 def is_ip(text: str) -> bool:
     try:
         ipaddress.ip_address(text)
@@ -127,6 +135,8 @@ def validate_dns_config(dns: DnsConfig) -> list[DnsTarget]:
                     f"“{twin.name}” and “{target.name}” use the same server. Remove one of them."
                 )
             targets.append(target)
+    if not targets:
+        raise ValidationError("Select at least one DNS resolver.")
     if dns.is_compare and len(targets) < 2:
         raise ValidationError("Choose at least two DNS servers to compare.")
     if len(targets) > MAX_TARGETS:

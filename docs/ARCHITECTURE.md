@@ -82,6 +82,10 @@ of record that the rules need gives Insufficient Data.
   before the process is stopped.
 - The rate limiter waits while holding its lock. Releasing it earlier would shorten intervals.
 - The first block of `nslookup` output is always the DNS server. The parser depends on this.
+- `DnsConfig.of` derives single or compare from the number of servers; the user does not choose a mode.
+- A domain can be looked up more than once in an inspection. `position` identifies a result; `occurrence` counts
+  the lookups of a domain per server and is derived by `number_occurrences`, not stored. Group results of
+  several servers or inspections by `domain_label`, never by the domain alone.
 - `DnsConfig` stores whole resolvers, not only their keys, so history stays correct when a custom
   resolver changes. An empty server address means the system server; validation refuses it for others.
 - A server is public because of its address, not its name. Tunnelled IPv6 forms count as public.

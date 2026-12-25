@@ -95,7 +95,7 @@ class HistoryService:
             for r in self.results(session.id):
                 target = DnsTarget(r.resolver, r.requested_server) if several else None
                 if target is None or target in shared:
-                    found[r.domain, target] = r
+                    found[r.domain_label, target] = r
             return found
 
         old, new = index(older), index(newer)

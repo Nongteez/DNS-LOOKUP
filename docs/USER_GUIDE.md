@@ -30,8 +30,8 @@ Cancel, the application closes and changes nothing.
 
 1. **Connect your VPN** if the domains are internal. The application never touches the VPN.
 2. **New Profile** (Ctrl+N): enter a name.
-3. **Configuration**: paste domains, one per line, or import `.xlsx`, `.csv` or `.txt`, and
-   choose the [DNS resolver](#dns-resolver). Changes save automatically.
+3. **Configuration**: paste domains, one per line, or drop or import an `.xlsx`, `.csv` or `.txt` file, and
+   select the [DNS resolver](#dns-resolver). Changes save automatically.
 4. **Run NSLookup** (F5). Results appear as they arrive. Pause lets active lookups finish; Cancel
    stops them and keeps every completed result.
 5. **Results** opens with the DNS results. Click a row for details and raw output. **Inspection Details**
@@ -42,7 +42,12 @@ Cancel, the application closes and changes nothing.
 ### Domains
 
 - Spaces around a domain, upper case and a final dot are normalised. The original text is kept.
-- Invalid lines are marked red and duplicates amber. Neither is removed without you asking.
+- Invalid lines are marked red and duplicates amber. The text in the list is never changed.
+- The counts below the list show different valid domains, valid lines that repeat one, and invalid lines.
+- **Remove duplicates** is on by default: each domain is looked up once with every selected resolver. Switch it
+  off to look up every valid line, also repeated ones. Results then show the second lookup of a domain as
+  `example.com (2)` where domains are compared, and the "No." column keeps them apart in tables and exports.
+- Invalid lines are never looked up.
 - Only fully qualified names are accepted. URLs, ports and IP addresses are reported as invalid.
 
 ### DNS resolver
@@ -56,10 +61,14 @@ Cancel, the application closes and changes nothing.
 | OpenDNS | 208.67.222.222 or 208.67.220.220 |
 | Custom DNS | Your own servers. **Custom DNS…** saves them for all profiles |
 
-- **Single resolver** asks one server. **Compare resolvers** asks two to ten servers for every domain.
+- Select one or more resolvers. With one server the inspection is a single lookup per domain; with two to ten
+  servers it is a comparison. Nothing can run while no resolver is selected.
 - The secondary address is used only when you select it. If a server fails, the application reports the
   error and never asks a different server instead.
-- **Command preview** shows the command that will run.
+- **Command preview** shows the commands for the first valid domain, one server after the other. It starts
+  nothing. **Copy** copies the commands without prompts and names.
+- **Inspection overview** shows the planned lookups: domains × DNS servers. Both addresses of a resolver count
+  as two servers. Retries can add `nslookup` processes.
 - The query delay covers all servers together: 100 domains and 4 servers are 400 lookups, so at least
   400 seconds with the default delay.
 
@@ -149,7 +158,7 @@ site is protected.
 ### Resolver Comparison
 
 One row per domain with the answer of every server, and what differs: DNS status, IPs, internal against
-public addresses, or CNAME. It needs an inspection made with **Compare resolvers**.
+public addresses, or CNAME. It needs an inspection with more than one DNS server.
 
 A difference is not always a fault. Large services give different addresses to different DNS servers.
 A server without a usable answer, such as a timeout, is not compared.
