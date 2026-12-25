@@ -56,3 +56,8 @@ def run_in_background(
     signals.done.connect(signals.deleteLater)
     signals.failed.connect(signals.deleteLater)
     QThreadPool.globalInstance().start(_Task(function, signals))
+
+
+def finish_background_work(timeout_ms: int = 15_000) -> bool:
+    """Wait for running tasks before the storage they use is closed."""
+    return QThreadPool.globalInstance().waitForDone(timeout_ms)

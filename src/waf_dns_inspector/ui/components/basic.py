@@ -398,14 +398,14 @@ class TabBar(QWidget):
         super().__init__()
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2 if secondary else 0)
+        layout.setSpacing(0)
         self.buttons: list[Button] = []
         for index, (name, icon) in enumerate(tabs):
             button = Button(name, icon, "subtab" if secondary else "tab")
             button.setCheckable(True)
             button.setAutoExclusive(True)
             button.clicked.connect(lambda _=False, i=index: self.changed.emit(i))
-            extra = Size.ICON + Space.MD if icon else Space.LG
+            extra = Size.ICON + Space.LG if icon else Space.LG
             button.setMinimumWidth(bold_width(button) + 2 * Space.SM + extra)
             layout.addWidget(button)
             self.buttons.append(button)

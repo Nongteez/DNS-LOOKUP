@@ -339,3 +339,20 @@ def test_large_analysis_stays_responsive(qtbot, window, context, results):
     view.model.set_rows([AnalysisRow(a, b) for a, b in zip(lookups, judged, strict=True)])
     view.search.setText("h99")
     assert time.perf_counter() - began < 1
+
+
+def test_closing_waits_for_a_running_export(window, context, results, monkeypatch):
+    import time
+
+    build = context.exports.export
+
+    def slow(*args):
+        time.sleep(0.3)
+        return build(*args)
+
+    monkeypatch.setattr(context.exports, "export", slow)
+    folder = context.storage.layout.exports / "Example"
+    results.dns.export_combined(ExportFormat.XLSX)
+    context.close()
+    (path,) = folder.glob("*.xlsx")
+    assert path.stat().st_size > 0

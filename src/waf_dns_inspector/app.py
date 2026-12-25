@@ -17,6 +17,7 @@ from waf_dns_inspector.storage.repositories import (
     ProfileRepository,
     SessionRepository,
 )
+from waf_dns_inspector.workers.task import finish_background_work
 from waf_dns_inspector.workers.worker_manager import InspectionController
 
 
@@ -42,5 +43,6 @@ class AppContext:
 
     def close(self) -> None:
         self.inspections.shutdown()
+        finish_background_work()  # a report or an analysis that is being written
         self.settings.save()
         self.storage.close()
