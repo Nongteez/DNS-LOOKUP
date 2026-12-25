@@ -1,0 +1,82 @@
+"""Inspect one domain: retries, rate limiting and WAF classification."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from waf_dns_inspector.core.clock import utc_now
+from waf_dns_inspector.core.dns_resolver import Lookup, NslookupResolver
+from waf_dns_inspector.core.rate_limiter import ExecutionControl, RateLimiter
+from waf_dns_inspector.core.subnet_matcher import SubnetMatcher, classify
+from waf_dns_inspector.models.inspection import InspectionSession
+from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, WafStatus
+
+_UNRESOLVED = (DnsStatus.NXDOMAIN, DnsStatus.NO_RECORDS)
+
+
+class LookupService:
+    """Shared by all workers of one inspection."""
+
+    def __init__(
+        self,
+        resolver: NslookupResolver,
+        session: InspectionSession,
+        control: ExecutionControl,
+        limiter: RateLimiter | None = None,
+    ) -> None:
+        self._resolver = resolver
+        self._matcher = SubnetMatcher(session.subnets)
+        self._server = session.dns.explicit_server
+        self._settings = session.settings
+        self._control = control
+        self._limiter = limiter or RateLimiter(session.settings.query_delay_ms / 1000)
+
+    def inspect(self, pending: LookupResult) -> LookupResult:
+        best: Lookup | None = None
+        retries = 0
+        for attempt in range(self._settings.retries + 1):
+            if attempt and self._control.cancel_event.wait(self._settings.retry_delay_ms / 1000):
+                break
+            lookup = self._resolver.lookup(
+                pending.domain,
+                self._server,
+                self._settings.timeout_s,
+                self._control.cancel_event,
+                lambda: self._limiter.acquire(self._control),
+            )
+            if lookup.parsed.status is DnsStatus.CANCELLED and best:
+                break  # keep the real failure rather than the cancelled retry
+            best, retries = lookup, attempt
+            if not lookup.parsed.status.is_transient:
+                break
+        assert best is not None
+        return self._to_result(pending, best, retries)
+
+    def _to_result(self, pending: LookupResult, lookup: Lookup, retries: int) -> LookupResult:
+        parsed = lookup.parsed
+        matches = self._matcher.match_all(parsed.addresses)
+        if parsed.status is DnsStatus.RESOLVED:
+            status = classify(matches)
+        elif parsed.status in _UNRESOLVED:
+            status = WafStatus.UNRESOLVED
+        elif parsed.status is DnsStatus.CANCELLED:
+            status = WafStatus.CANCELLED
+        else:
+            status = WafStatus.ERROR
+        return replace(
+            pending,
+            waf_status=status,
+            dns_status=parsed.status,
+            server_name=parsed.server_name,
+            server_ip=parsed.server_ip,
+            ips=matches,
+            cname_chain=parsed.cname_chain,
+            command="  &&  ".join(lookup.commands),
+            stdout=lookup.stdout,
+            stderr=lookup.stderr,
+            exit_code=lookup.exit_code,
+            duration_ms=lookup.duration_ms,
+            timestamp=utc_now(),
+            retry_count=retries,
+            message=lookup.message,
+        )

@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import threading
+import time
+
+import pytest
+
+from tests.fixtures import WIN_HEADER, WIN_NOTE, win_error, win_ok
+from waf_dns_inspector.core.dns_resolver import NslookupResolver
+from waf_dns_inspector.platform.command_runner import CommandOutput
+from waf_dns_inspector.storage.database import Database
+from waf_dns_inspector.storage.repositories import ProfileRepository, SessionRepository
+
+
+class FakeRunner:
+    """Stands in for nslookup. No test in this suite sends a DNS query."""
+
+    def __init__(self, answers: dict | None = None, delay: float = 0.0) -> None:
+        self.answers = answers or {}
+        self.delay = delay
+        self.calls: list[list[str]] = []
+        self.starts: list[float] = []
+        self.gate: threading.Event | None = None
+        self._lock = threading.Lock()
+
+    def run(self, argv, timeout_s, cancel):
+        with self._lock:
+            self.calls.append(list(argv))
+            self.starts.append(time.monotonic())
+        domain = next(a for a in argv[1:] if a.endswith("."))[:-1]
+        if self.gate:
+            while not self.gate.wait(0.01):
+                if cancel.is_set():
+                    return CommandOutput(cancelled=True)
+        if cancel.wait(self.delay):
+            return CommandOutput(cancelled=True)
+        answer = self.answers.get(domain, ["10.0.14.10"])
+        if isinstance(answer, list) and answer and isinstance(answer[0], CommandOutput):
+            answer = answer.pop(0) if len(answer) > 1 else answer[0]
+        if isinstance(answer, CommandOutput):
+            return answer
+        if isinstance(answer, str):
+            return CommandOutput(WIN_HEADER, win_error(domain, answer), 0)
+        return CommandOutput(win_ok(domain, *answer), WIN_NOTE, 0)
+
+    @property
+    def domains(self) -> list[str]:
+        return [next(a for a in c[1:] if a.endswith("."))[:-1] for c in self.calls]
+
+
+@pytest.fixture
+def runner():
+    return FakeRunner()
+
+
+@pytest.fixture
+def resolver(runner):
+    return NslookupResolver(runner, system="win32", executable="nslookup")
+
+
+@pytest.fixture
+def db(tmp_path):
+    database = Database(tmp_path / "data" / "inspector.db", tmp_path / "backups")
+    yield database
+    database.close()
+
+
+@pytest.fixture
+def profiles(db):
+    return ProfileRepository(db)
+
+
+@pytest.fixture
+def sessions(db):
+    return SessionRepository(db)

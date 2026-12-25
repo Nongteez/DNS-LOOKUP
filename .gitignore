@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Build results
+build/
+dist/
+
+# Application data: customer domains, addresses and DNS output
+WAF DNS Inspector/
+tmp-data/
+exports/
+backups/
+logs/
+location.json
+/settings.json
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite*
+*.log
+*_DNS_Report_*
+*_NSLookup_Raw_*
+*.xlsx
+*.csv
+
+# Local environment, credentials and secrets
+.env
+.env.*
+!.env.example
+credentials*
+secrets*
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Editors and operating systems
+.idea/
+.vscode/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db

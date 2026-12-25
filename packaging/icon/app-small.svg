@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- For 32 pixels and less: thicker lens, larger shield, no nodes. -->
+  <rect width="1024" height="1024" rx="200" fill="#16233b"/>
+  <path d="M690 690 838 838" stroke="#f4f7fb" stroke-width="138" stroke-linecap="round" fill="none"/>
+  <circle cx="450" cy="450" r="302" fill="#16233b" stroke="#f4f7fb" stroke-width="88"/>
+  <path d="M450 282 590 330V458C590 548 528 598 450 630 372 598 310 548 310 458V330Z" fill="#35cfa3" stroke="#35cfa3" stroke-width="36" stroke-linejoin="round"/>
+</svg>

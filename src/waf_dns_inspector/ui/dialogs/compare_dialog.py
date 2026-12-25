@@ -1,0 +1,118 @@
+"""Differences between two inspections of one profile."""
+
+from __future__ import annotations
+
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QWidget
+
+from waf_dns_inspector.core.clock import local_text
+from waf_dns_inspector.models.lookup_result import LookupResult, WafStatus
+from waf_dns_inspector.services.history_service import Change, Comparison, DomainChange
+from waf_dns_inspector.ui.components.basic import Banner, label
+from waf_dns_inspector.ui.components.table import DataTable
+from waf_dns_inspector.ui.dialogs.base import Dialog
+from waf_dns_inspector.ui.status_style import WAF_STYLE
+from waf_dns_inspector.ui.table_models.list_model import ListColumn, ListModel
+
+
+def _status(result: LookupResult | None) -> str:
+    return result.waf_status.label if result else "—"
+
+
+def transition(row: DomainChange) -> str:
+    if Change.STATUS in row.changes:
+        return f"{_status(row.old)} → {_status(row.new)}"
+    return _status(row.new or row.old)
+
+
+def _transition_token(row: DomainChange) -> str:
+    """Colour a changed status by where it ended up."""
+    if row.new and Change.STATUS in row.changes:
+        return WAF_STYLE[row.new.waf_status][1]
+    return "text_secondary"
+
+
+def _transition_icon(row: DomainChange) -> tuple[str, str] | None:
+    result = row.new or row.old
+    return WAF_STYLE[result.waf_status] if result else None
+
+
+def _ips(result: LookupResult | None) -> str:
+    return ", ".join(m.ip for m in result.ips) if result else ""
+
+
+def _detail(row: DomainChange) -> str:
+    """Before and after for whatever else changed."""
+    parts = []
+    old, new = row.old, row.new
+    if old and new:
+        if Change.CNAME in row.changes:
+            parts.append(f"CNAME: {old.cname_text or 'none'} → {new.cname_text or 'none'}")
+        if Change.SUBNETS in row.changes:
+            before = ", ".join(old.matched_subnets) or "none"
+            parts.append(f"Subnet: {before} → {', '.join(new.matched_subnets) or 'none'}")
+    return "; ".join(parts)
+
+
+_COLUMNS: list[ListColumn[DomainChange]] = [
+    ListColumn("Domain", 210, lambda r: r.domain),
+    ListColumn("Status", 220, transition, _transition_icon, _transition_token),
+    ListColumn("What changed", 250, lambda r: ", ".join(r.changes), token=lambda _: "text"),
+    ListColumn("IP before", 150, lambda r: _ips(r.old), token=lambda _: "text_secondary"),
+    ListColumn("IP after", 150, lambda r: _ips(r.new), token=lambda _: "text_secondary"),
+    ListColumn("Details", 320, _detail, token=lambda _: "text_secondary"),
+]
+
+
+class CompareDialog(Dialog):
+    def __init__(self, parent: QWidget | None, comparison: Comparison) -> None:
+        older, newer = comparison.older, comparison.newer
+        super().__init__(
+            parent,
+            "Compare inspections",
+            f"{newer.profile_name}: {local_text(older.started_at)} → "
+            f"{local_text(newer.started_at)}",
+            width=980,
+        )
+        self.resize(1100, 620)
+        self._rows = comparison.rows
+        if comparison.subnets_differ:
+            self.body.addWidget(
+                Banner(
+                    "warning",
+                    "The two inspections used different WAF subnets, so a status can change "
+                    "even when DNS did not.",
+                )
+            )
+        bar = QHBoxLayout()
+        lost = sum(
+            bool(r.old and r.new)
+            and r.old.waf_status is WafStatus.MATCHED
+            and r.new.waf_status in (WafStatus.NOT_MATCHED, WafStatus.MIXED)
+            for r in comparison.rows
+        )
+        text = f"{len(comparison.rows)} changed, {comparison.unchanged} unchanged"
+        if comparison.not_comparable:
+            text += f", {comparison.not_comparable} without an answer in both"
+        if lost:
+            text += f". {lost} no longer fully matched"
+        self.summary = label(text, "secondary")
+        bar.addWidget(self.summary)
+        bar.addStretch()
+        self.filter = QComboBox()
+        self.filter.setAccessibleName("Show changes")
+        self.filter.addItem("All changes")
+        self.filter.addItems([c.value for c in Change])
+        self.filter.currentTextChanged.connect(self._apply_filter)
+        bar.addWidget(self.filter)
+        self.body.addLayout(bar)
+        self.model: ListModel[DomainChange] = ListModel(_COLUMNS)
+        self.model.set_rows(self._rows)
+        table = DataTable(self.model, "Changes between inspections", multi=False)
+        for index, column in enumerate(_COLUMNS):
+            table.setColumnWidth(index, column.width)
+        table.horizontalHeader().setStretchLastSection(True)
+        self.body.addWidget(table, 1)
+        self.add_button("Close", "primary", default=True)
+
+    def _apply_filter(self, text: str) -> None:
+        self.model.set_rows([r for r in self._rows if text == "All changes" or text in r.changes])

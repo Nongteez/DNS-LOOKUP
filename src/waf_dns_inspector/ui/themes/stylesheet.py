@@ -1,0 +1,165 @@
+"""The application stylesheet, generated from the tokens."""
+
+from __future__ import annotations
+
+from waf_dns_inspector.ui.themes.tokens import Font, Palette, Radius, Size, Space
+
+
+def build_stylesheet(p: Palette, images: dict[str, str]) -> str:
+    inner = Size.CONTROL - 2  # controls have a 1 px border on each side
+    return f"""
+* {{ font-family: {Font.FAMILY}; font-size: {Font.BODY}px; }}
+QWidget {{ color: {p.text}; }}
+QMainWindow, QDialog, #page {{ background: {p.background}; }}
+QToolTip {{ background: {p.raised}; color: {p.text}; border: 1px solid {p.border_strong};
+    padding: {Space.XS}px {Space.SM}px; }}
+
+/* Text roles */
+QLabel {{ background: transparent; }}
+QLabel[role="title"] {{ font-size: {Font.TITLE}px; font-weight: 600; }}
+QLabel[role="section"] {{ font-size: {Font.SECTION}px; font-weight: 600; }}
+QLabel[role="strong"] {{ font-weight: 600; }}
+QLabel[role="secondary"] {{ color: {p.text_secondary}; }}
+QLabel[role="muted"] {{ color: {p.text_muted}; }}
+QLabel[role="caption"] {{ color: {p.text_muted}; font-size: {Font.CAPTION}px; }}
+QLabel[role="metric"] {{ font-size: {Font.TITLE}px; font-weight: 600; }}
+QLabel[role="error"] {{ color: {p.danger}; font-size: {Font.CAPTION}px; }}
+QLabel[role="warning"] {{ color: {p.warning}; font-size: {Font.CAPTION}px; }}
+QLabel[role="mono"] {{ font-family: {Font.MONO}; font-size: {Font.CAPTION}px; }}
+
+/* Sidebar */
+#sidebar {{ background: {p.sidebar}; border: none; border-right: 1px solid {p.border}; }}
+QPushButton[variant="nav"] {{ text-align: left; border: 1px solid transparent;
+    background: transparent; color: {p.text_secondary}; padding: 0 {Space.SM}px;
+    border-radius: {Radius.MD}px; min-height: {inner}px; }}
+QPushButton[variant="nav"]:hover {{ background: {p.hover}; color: {p.text}; }}
+QPushButton[variant="nav"]:checked {{ background: {p.selected}; color: {p.text};
+    font-weight: 600; }}
+QPushButton[variant="nav"]:focus {{ border-color: {p.focus}; }}
+
+/* Buttons */
+QPushButton {{ min-height: {inner}px; padding: 0 {Space.MD}px; border-radius: {Radius.MD}px;
+    border: 1px solid {p.border_strong}; background: {p.surface}; color: {p.text}; }}
+QPushButton:hover {{ background: {p.hover}; }}
+QPushButton:pressed {{ background: {p.selected}; }}
+QPushButton:focus {{ border: 1px solid {p.focus}; }}
+QPushButton:disabled {{ color: {p.text_muted}; border-color: {p.border};
+    background: {p.background}; }}
+QPushButton::menu-indicator {{ image: none; width: 0; }}
+QPushButton[variant="primary"] {{ background: {p.primary}; color: {p.on_primary};
+    border-color: {p.primary}; font-weight: 600; }}
+QPushButton[variant="primary"]:hover {{ background: {p.primary_hover}; }}
+QPushButton[variant="primary"]:focus {{ border: 2px solid {p.focus};
+    padding: 0 {Space.MD - 1}px; min-height: {inner - 2}px; }}
+QPushButton[variant="primary"]:disabled {{ background: {p.neutral_soft};
+    color: {p.text_muted}; border-color: {p.border}; }}
+QPushButton[variant="danger"] {{ background: {p.danger_soft}; color: {p.danger};
+    border-color: {p.danger}; font-weight: 600; }}
+QPushButton[variant="danger"]:focus {{ border: 2px solid {p.focus}; }}
+QPushButton[variant="ghost"] {{ border-color: transparent; background: transparent;
+    color: {p.text_secondary}; padding: 0 {Space.SM}px; }}
+QPushButton[variant="ghost"]:hover {{ background: {p.hover}; color: {p.text}; }}
+QPushButton[variant="ghost"]:focus {{ border-color: {p.focus}; }}
+QPushButton[variant="ghost"]:disabled {{ color: {p.text_muted}; background: transparent; }}
+QPushButton[variant="link"] {{ border: none; background: transparent; padding: 0;
+    color: {p.text_secondary}; min-height: 24px; }}
+QPushButton[variant="link"]:hover {{ color: {p.text}; text-decoration: underline; }}
+QPushButton[variant="link"]:focus {{ color: {p.focus}; text-decoration: underline; }}
+QPushButton[variant="tab"] {{ border: none; border-bottom: 2px solid transparent;
+    border-radius: 0; background: transparent; color: {p.text_muted};
+    padding: 0 {Space.XS}px; margin-right: {Space.LG}px; min-height: 34px; }}
+QPushButton[variant="tab"]:hover {{ color: {p.text}; }}
+QPushButton[variant="tab"]:checked {{ color: {p.text}; font-weight: 600;
+    border-bottom-color: {p.text}; }}
+QPushButton[variant="tab"]:focus {{ color: {p.focus}; border-bottom-color: {p.focus}; }}
+
+/* Inputs */
+QLineEdit, QComboBox, QSpinBox {{ min-height: {inner}px; border-radius: {Radius.MD}px;
+    border: 1px solid {p.border_strong}; background: {p.surface}; padding: 0 {Space.SM}px;
+    selection-background-color: {p.focus}; selection-color: #ffffff; }}
+QPlainTextEdit {{ border-radius: {Radius.MD}px; border: 1px solid {p.border_strong};
+    background: {p.surface}; selection-background-color: {p.focus}; selection-color: #ffffff;
+    font-family: {Font.MONO}; }}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QPlainTextEdit:focus {{
+    border-color: {p.focus}; }}
+QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{ color: {p.text_muted};
+    background: {p.background}; border-color: {p.border}; }}
+QLineEdit[invalid="true"] {{ border-color: {p.danger}; }}
+QComboBox::drop-down {{ border: none; width: 24px; }}
+QComboBox::down-arrow {{ image: url("{images["down"]}"); width: 14px; height: 14px; }}
+QComboBox QAbstractItemView {{ background: {p.raised}; border: 1px solid {p.border_strong};
+    selection-background-color: {p.selected}; selection-color: {p.text}; outline: none; }}
+QSpinBox::up-button, QSpinBox::down-button {{ border: none; background: transparent;
+    width: 20px; }}
+QSpinBox::up-arrow {{ image: url("{images["up"]}"); width: 11px; height: 11px; }}
+QSpinBox::down-arrow {{ image: url("{images["down"]}"); width: 11px; height: 11px; }}
+QCheckBox, QRadioButton {{ spacing: {Space.SM}px; min-height: 24px; background: transparent; }}
+QCheckBox::indicator, QRadioButton::indicator {{ width: 14px; height: 14px;
+    border: 1px solid {p.border_strong}; background: {p.surface}; }}
+QCheckBox::indicator {{ border-radius: {Radius.SM}px; }}
+QRadioButton::indicator {{ border-radius: 8px; }}
+QCheckBox::indicator:checked {{ background: {p.primary}; border-color: {p.primary};
+    image: url("{images["check"]}"); }}
+QRadioButton::indicator:checked {{ border: 5px solid {p.primary}; width: 6px; height: 6px; }}
+QCheckBox:focus, QRadioButton:focus {{ color: {p.focus}; }}
+
+/* Surfaces */
+QFrame[surface="panel"] {{ background: {p.surface}; border: 1px solid {p.border};
+    border-radius: {Radius.LG}px; }}
+QFrame[surface="line"] {{ background: {p.border}; border: none; }}
+QFrame[surface="details"] {{ background: {p.surface}; border: 1px solid {p.border};
+    border-radius: {Radius.LG}px; }}
+QFrame[surface="row"] {{ background: transparent; border: 1px solid transparent;
+    border-bottom-color: {p.border}; }}
+QFrame[surface="row"]:hover {{ background: {p.hover}; }}
+QFrame[surface="row"]:focus {{ border: 1px solid {p.focus}; border-radius: {Radius.MD}px; }}
+QFrame[tone="info"] {{ background: {p.info_soft}; }}
+QFrame[tone="warning"] {{ background: {p.warning_soft}; }}
+QFrame[tone="danger"] {{ background: {p.danger_soft}; }}
+QFrame[tone="success"] {{ background: {p.success_soft}; }}
+QFrame[tone="neutral"] {{ background: {p.neutral_soft}; }}
+QFrame[surface="banner"] {{ border: 1px solid {p.border}; border-radius: {Radius.MD}px; }}
+QFrame[surface="toast"] {{ background: {p.raised}; border: 1px solid {p.border_strong};
+    border-radius: {Radius.LG}px; }}
+QScrollArea, QScrollArea > QWidget > #scrollBody {{ background: transparent; border: none; }}
+QSplitter::handle {{ background: transparent; }}
+
+/* Tables */
+QTableView {{ background: {p.surface}; border: 1px solid {p.border};
+    border-radius: {Radius.LG}px; gridline-color: transparent; outline: none;
+    selection-background-color: {p.selected}; selection-color: {p.text}; }}
+QTableView:focus {{ border-color: {p.focus}; }}
+QTableView::item {{ padding: 0 {Space.SM}px; border-bottom: 1px solid {p.border}; }}
+QTableView::item:selected {{ background: {p.selected}; }}
+QHeaderView {{ background: transparent; border: none; }}
+QHeaderView::section {{ background: {p.surface}; color: {p.text_muted}; border: none;
+    border-bottom: 1px solid {p.border_strong}; padding: 0 {Space.SM}px 0 11px; height: 32px;
+    font-size: {Font.CAPTION}px; font-weight: 600; text-align: left; }}
+QHeaderView::section:hover {{ color: {p.text}; }}
+QHeaderView::down-arrow {{ image: url("{images["down"]}"); width: 12px; height: 12px; }}
+QHeaderView::up-arrow {{ image: url("{images["up"]}"); width: 12px; height: 12px; }}
+QAbstractScrollArea::corner {{ background: transparent; border: none; }}
+QTableCornerButton::section {{ background: {p.surface}; border: none; }}
+
+/* Menus, progress, scroll bars */
+QMenu {{ background: {p.raised}; border: 1px solid {p.border_strong}; padding: {Space.XS}px; }}
+QMenu::item {{ padding: 6px {Space.XL}px 6px {Space.SM}px; border-radius: {Radius.SM}px; }}
+QMenu::item:selected {{ background: {p.hover}; }}
+QMenu::item:disabled {{ color: {p.text_muted}; }}
+QMenu::separator {{ height: 1px; background: {p.border}; margin: {Space.XS}px 0; }}
+QMenu::indicator {{ width: 14px; height: 14px; margin-left: {Space.SM}px;
+    border: 1px solid {p.border_strong}; border-radius: {Radius.SM}px; }}
+QMenu::indicator:checked {{ background: {p.primary}; border-color: {p.primary};
+    image: url("{images["check"]}"); }}
+QProgressBar {{ background: {p.neutral_soft}; border: none; border-radius: 3px;
+    max-height: 6px; min-height: 6px; }}
+QProgressBar::chunk {{ background: {p.info}; border-radius: 3px; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
+QScrollBar::handle {{ background: {p.border_strong}; border-radius: 3px; margin: 2px; }}
+QScrollBar::handle:vertical {{ min-height: 28px; }}
+QScrollBar::handle:horizontal {{ min-width: 28px; }}
+QScrollBar::handle:hover {{ background: {p.text_muted}; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+"""

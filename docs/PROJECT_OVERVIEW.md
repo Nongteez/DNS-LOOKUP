@@ -1,0 +1,56 @@
+# Project overview
+
+## Purpose
+
+WAF DNS Inspector answers one question for many domains at once: does DNS point to our Internal WAF?
+It runs the operating system's `nslookup` on the user's computer and compares every resolved address
+with the Internal WAF subnets configured in a profile.
+
+A match shows that DNS agrees with the configured networks. It does not prove that web traffic passes
+through the WAF.
+
+## Users and use cases
+
+For IT security and network engineers who:
+
+- check that a list of applications resolves to the WAF
+- find domains that point elsewhere, or only partly to the WAF
+- compare results before and after a DNS change
+- hand over a report with the raw evidence
+
+## Workflow
+
+1. Connect the VPN if the domains are internal.
+2. Create or open a profile.
+3. Enter or import domains, then add WAF subnets and choose the DNS server.
+4. Run the lookup and follow the results as they arrive.
+5. Review, compare with an earlier inspection, and export.
+
+## Main features
+
+Profiles, domain import (Excel, CSV, text), subnet and label configuration, system or custom DNS
+server, rate-limited lookups with pause, resume, cancel and retry, live results, automatic history,
+comparison, export (Excel, CSV, text), backup and restore, light, dark and system themes.
+
+## Platforms and technology
+
+Windows and macOS. Python 3.12+, PySide6 (Qt 6), SQLite, openpyxl, PyInstaller. What was actually
+tested on each platform is in the [test report](project-memory/TEST_REPORT.md).
+
+## Scope
+
+In scope: A and AAAA lookups through native `nslookup`, CNAME chains, subnet matching, local storage
+and reports.
+
+Not goals:
+
+- Proving that HTTP traffic passes through a WAF, or testing WAF protection
+- Port, HTTP or vulnerability scanning
+- Managing the VPN or changing DNS settings
+- Cloud storage, accounts, telemetry or a web version
+- Replacing `nslookup` with a DNS library
+
+## Stage
+
+Version 1.0.0 is feature-complete from source and has not been released. See
+[PROGRESS.md](project-memory/PROGRESS.md).
