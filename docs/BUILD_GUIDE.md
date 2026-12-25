@@ -55,6 +55,12 @@ xcrun notarytool submit dist/DNS-Inspector.dmg --keychain-profile PROFILE --wait
 xcrun stapler staple dist/DNS-Inspector.dmg
 ```
 
+## Names
+
+The package, installer and bundle are called DNS Inspector (bundle identifier `local.dns-inspector`). The
+installer keeps its `AppId`. Neither the installer nor the bundle has been built under this name. A build
+of version 1.0.0 in `dist/` has the former name.
+
 ## Icon
 
 The drawings are `packaging/icon/app.svg` and `app-small.svg` (32 pixels and less). After a change, run

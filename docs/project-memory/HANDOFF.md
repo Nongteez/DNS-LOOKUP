@@ -8,13 +8,13 @@ history belongs in the [session logs](sessions/).
 Version 1.2.0 works from source on Windows 11 and is ready for user acceptance testing. It is not
 released, and there is no package of this version. No code is half finished.
 
-- **Last completed task:** ANA-001, modular analysis workspace (ADR-020 to ADR-024).
-- **Before that:** TEST-004, independent review, autosave fixed (ISS-016); DNS-002 with multi-resolver comparison, TEST-001 and UI-001.
+- **Last completed task:** REPO-003, renamed to DNS Inspector (ADR-025).
+- **Before that:** ANA-001, modular analysis workspace (ADR-020 to ADR-024); TEST-004, independent review, autosave fixed (ISS-016); DNS-002 with multi-resolver comparison, TEST-001 and UI-001.
 - **Earlier:** SETUP-001 (Git, icon, shortcut), DOC-001 (documentation), BUILD-001 (application).
 
 | Implemented and tested on Windows | Implemented, not verified | Still to be done |
 |---|---|---|
-| Profiles, import, lookups, resolver selection, DNS results, analysis modules, comparison, history, export, storage, themes, icon, Desktop shortcut | macOS support, menus and scripts, VPN and internal DNS, installer, packages | [TASKS.md](TASKS.md) |
+| Profiles, import, lookups, resolver selection, DNS results, analysis modules, comparison, history, export, storage, copy of earlier data, themes, icon, Desktop shortcut | macOS support, menus and scripts, VPN and internal DNS, installer, packages | [TASKS.md](TASKS.md) |
 
 ## Next task
 
@@ -27,7 +27,7 @@ Windows PowerShell, in the project folder. The environment already exists on the
 otherwise see [README.md](../../README.md).
 
 ```powershell
-$py = "$HOME\.venvs\dns-inspector\Scripts\python.exe"
+$py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"  # this computer; new ones use dns-inspector
 & $py -m pytest
 & $py -m ruff check .
 & $py -m ruff format --check .
@@ -36,8 +36,8 @@ $py = "$HOME\.venvs\dns-inspector\Scripts\python.exe"
 
 ## Good to know
 
-- The owner's data has database version 2. Version 1.2.0 asks once to update it to version 3. Do not answer
-  for the owner.
+- The owner's data is in `WAF DNS Inspector` on the Desktop. The first start asks whether to copy it, and may
+  ask to update the database to version 3. Do not answer for the owner.
 - Always use `--storage-dir` during development. Otherwise the application opens the owner's real data.
 - The owner uses the application through the Desktop shortcut. It runs this source folder, so a broken
   change breaks the owner's application. A running window keeps the old code until it is restarted.
@@ -63,10 +63,11 @@ Problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Recently changed
 
-The status model, storage (migration 0003), results, history, exports and configuration page. The file
-list is in the [session log](sessions/2026-12-25-modular-analysis.md).
+Package name, startup, storage migration, icon, launchers and packaging names; before that the analysis
+modules. See the session logs of the [rename](sessions/2026-12-25-rename-dns-inspector.md) and the
+[analysis workspace](sessions/2026-12-25-modular-analysis.md).
 
 ## Related documents
 
-[Architecture](../ARCHITECTURE.md), [decisions](DECISIONS.md) (start with ADR-002 to ADR-005 ADR-014
-to ADR-018 and ADR-020 to ADR-024), [test report](TEST_REPORT.md), [progress](PROGRESS.md).
+[Architecture](../ARCHITECTURE.md), [decisions](DECISIONS.md) (start with ADR-002 to ADR-005, ADR-014
+to ADR-018 and ADR-020 to ADR-025), [test report](TEST_REPORT.md), [progress](PROGRESS.md).

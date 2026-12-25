@@ -19,7 +19,9 @@ you rely on it. If they disagree, trust the code and correct the document.
 
 ## Project
 
-DNS Inspector is a desktop application for security and network engineers. It looks up many
+DNS Inspector ("DNS Lookup & Network Analysis", called WAF DNS Inspector until 2026-12-25) is a desktop
+application for security and network engineers. DNS resolution is its core; WAF checks are analysis
+modules. It looks up many
 domains with the computer's own `nslookup`, stores the answers, and analyses the stored answers with
 separate modules: Internal WAF, Radware Cloud WAF, custom rules and resolver comparison. Python 3.12+, PySide6 (Qt 6), SQLite, openpyxl, pytest, Ruff, PyInstaller. Targets are
 Windows and macOS.
@@ -36,6 +38,8 @@ Do not change these without the owner's approval and an entry in
 - Domains go to a public DNS server only after the user confirms it for that run or retry. The
   inspection controller enforces this, not only the UI.
 - One rate limiter covers all workers and retries.
+- Data under the former name "WAF DNS Inspector" is found and offered for copying. It is never moved,
+  changed or deleted, and nothing is copied without the user's agreement.
 - Stored inspections never change. A retry creates a new inspection.
 - An analysis reads stored results and never starts a lookup. Applying rules again adds an analysis
   session; it never replaces one.

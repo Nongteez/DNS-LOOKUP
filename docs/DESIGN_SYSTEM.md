@@ -59,6 +59,13 @@ column.
 - An analysis without a result shows an empty state that names the next step, never zeros.
 - Every analysis shows the module's note about what the result does not prove.
 
+## Brand
+
+- Name: DNS Inspector. Tagline: DNS Lookup & Network Analysis. Both come from `dns_inspector/__init__.py`.
+- Application icon: a magnifying glass over a name (green node) that resolves to addresses (white nodes).
+  No shield. The small drawing has two address nodes.
+- The `shield` icon belongs to the Internal WAF module only.
+
 ## Accessibility
 
 Text and status colours reach 4.5:1 on every surface, including hovered and selected rows; the edges of

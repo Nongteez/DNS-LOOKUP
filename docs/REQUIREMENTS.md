@@ -127,6 +127,7 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 | STO-01 | Store everything locally, by default in `DNS Inspector` on the real Desktop folder |
 | STO-02 | Migrations, transactions, backup, restore and a storage location that can be changed |
 | STO-03 | Warn about folders synchronised by OneDrive or iCloud and offer another folder |
+| STO-04 | Find data stored under the former name and offer a checked copy with a backup, after confirmation; never change, overwrite or delete the earlier folder |
 | SEC-01 | No telemetry, accounts, cloud services or uploads |
 | SEC-02 | Prevent command, SQL, path and spreadsheet formula injection |
 | SEC-03 | Handle malicious and oversized imports safely |
@@ -151,3 +152,4 @@ None.
 |---|---|---|
 | PROP-01 | Named public DNS choices | Approved by the owner on 2026-12-25; now RES-07 to RES-11 and CMP-01 to CMP-06 |
 | PROP-02 | Modular analysis workspace (version 1.2.0) | Approved by the owner on 2026-12-25; now ANA-01 to ANA-11 and EXP-04 |
+| PROP-03 | Rename to DNS Inspector, with a new icon | Approved by the owner on 2026-12-25; now STO-04 |

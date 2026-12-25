@@ -37,6 +37,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Custom Analysis | ANA-08 | Verified | `test_analysis_modules.py`, `test_analysis_workspace.py` |
 | Analysis without lookups | ANA-02 | Verified | Processes counted in tests and in a real run: none |
 | Analysis sessions and configurations | ANA-03 to 05, 09 to 11 | Verified | `test_analysis_sessions.py`, `test_analysis_workspace.py` |
+| Copy of data from the former name | STO-04 | Verified | `test_rename.py`, and data written by the 1.1.0 code in a real window; not yet with the owner's data |
 | Update from version 1.1.0 | STO-02 | Verified | `test_storage.py`, and a database written by the 1.1.0 code |
 | DNS engine on Windows | DNS-01 to 05 | Verified | `test_dns_parser.py`, `test_execution.py`, real smoke test |
 | Localised Windows errors | DNS-04 | Implemented | Known English reasons are recognised in translated sentences, the rest is "Unrecognised output"; no real localised sample |
@@ -53,7 +54,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Security controls | SEC-01 to 03 | Verified | Tests and source review |
 | Synthetic test data | SEC-04 | Verified | Search of the repository on 2026-12-25 |
 | Application icon | PKG-01, 02 | Verified | `test_launchers.py`; seen on the shortcut and the window |
-| Windows Desktop shortcut | PLT-01 | Verified | Opened directly for 1.0.0; for 1.1.0 its command was run with a temporary data folder; not opened again for 1.2.0 |
+| Windows Desktop shortcut | PLT-01 | Verified | Opened directly for 1.2.0 (DNS Inspector): it reached the question about earlier data. A copy of it with a temporary data folder opened the main window |
 | macOS source launcher and menu bar | PLT-02 | Implemented | Script logic and menu content tested on Windows only |
 | Themes and icons | UX-01, 02 | Verified | UI test and screenshots |
 | Accessibility | UX-03 | In Progress | Keyboard tested, contrast calculated by `test_design.py`; no screen reader test (UI-002) |
@@ -63,7 +64,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Windows package | PKG-01 | Blocked | 1.0.0 built, later versions not; an unsigned `.exe` is blocked here (PKG-001) |
 | Windows installer | PKG-01 | Implemented | Script written, never compiled |
 | macOS package | PKG-02 | Implemented | Build script and configuration written, never run |
-| Automated tests | QA-01 | Verified | 350 passed |
+| Automated tests | QA-01 | Verified | 364 passed |
 
 ## Missing features
 

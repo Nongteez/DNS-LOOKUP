@@ -256,6 +256,20 @@ Superseded by ADR-020: a lookup has no WAF status any more.
 - **Reasoning:** missing evidence is not evidence of a wrong configuration.
 - **Consequences:** with both kinds of rules, a domain without a CNAME is judged by its addresses alone; the message says so.
 
+## ADR-025: Rename with a checked copy of the data
+
+- **Context:** the owner renamed the product to DNS Inspector. Data, shortcuts and environments with the former
+  name exist.
+- **Alternatives:** move or rename the data folder; keep the old folder silently; keep the old package name.
+- **Decision:** at the first start the user chooses between a copy and the earlier folder. The copy is built
+  under a temporary name, compared file by file, and gets an extra database backup. If both folders hold data,
+  the user picks one and nothing is merged. The package is `dns_inspector`; a two-file package with the
+  former name starts it.
+- **Reasoning:** a copy can always be undone, also when a cloud client or a full disk interrupts it.
+- **Consequences:** the data needs its space twice until the user deletes the earlier folder. The former name
+  stays in the few places that a test lists. The existing virtual environment keeps its folder name, because
+  environments cannot be moved. Older session logs keep the former names.
+
 ## Accepted deviations from the specification
 
 | Specification | Implementation | Reason |

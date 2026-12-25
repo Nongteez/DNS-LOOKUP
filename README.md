@@ -1,9 +1,14 @@
 # DNS Inspector
 
-A desktop application for security and network engineers. It looks up many domains with the
-computer's own `nslookup` and stores the answers.
-It then compares them with your Internal WAF subnets, Radware Cloud WAF reference data or custom rules, without another lookup. It can ask the system DNS server, a public
-or custom server, or several servers and compare their answers.
+**DNS Lookup & Network Analysis**
+
+A desktop application for security and network engineers. It looks up many domains with the computer's
+own `nslookup` and stores the answers. It can ask the system DNS server, a public or custom server, or
+several servers and compare their answers. Independent modules then analyse the stored answers without
+another lookup: Internal WAF, Radware Cloud WAF and custom rules.
+
+Until December 2026 the application was called WAF DNS Inspector. Earlier data is found at the first
+start; see the [user guide](docs/USER_GUIDE.md#data-from-waf-dns-inspector).
 
 All data stays on the computer. There is no account, no telemetry and no cloud service. Domain names go
 to a public DNS server only if you select one and confirm it for each run.

@@ -9,6 +9,8 @@ Numbered 1.2.0 in the source. No version has been released.
 
 ### 1.2.0
 
+- The application is now called **DNS Inspector** and has a new icon. Data from WAF DNS Inspector is found at
+  the first start and can be copied to a new folder; the earlier folder is not changed
 - DNS lookups and analysis are separate. Look up once, then analyse the stored results as often as you like
   without another DNS query
 - Results have a tab for DNS Results, Internal WAF, Radware Cloud WAF, Custom Analysis and Resolver

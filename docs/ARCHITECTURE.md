@@ -70,6 +70,11 @@ of record that the rules need gives Insufficient Data.
 
 ## Details that are easy to break
 
+- `services/storage_migration.py` copies data from before the rename: lock, copy to a temporary name, compare
+  every file and row count, then rename. `main.open_storage` asks first.
+- `src/waf_dns_inspector` only forwards `python -m waf_dns_inspector` to `dns_inspector` for older shortcuts.
+- `APPLICATION_ID` and the lock file keep their values, so that older data and running older versions are
+  recognised.
 - Analysis views are built when their tab is first opened. Use `ResultsPage.view_of`.
 - `AppContext.close` waits for background tasks before it closes the database.
 

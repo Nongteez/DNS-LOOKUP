@@ -7,6 +7,21 @@ Desktop, also when the Desktop is redirected. If the folder looks like it is syn
 OneDrive, iCloud, Dropbox or Google Drive, you see a warning, because copies of your DNS data would
 then be uploaded to that account.
 
+### Data from WAF DNS Inspector
+
+The application used to be called WAF DNS Inspector. If it finds data stored under that name, it asks once:
+
+- **Copy to New Folder** copies profiles, history, analyses, reports, backups and settings to a
+  `DNS Inspector` folder beside the earlier one. The copy is checked, and an extra backup of the database is
+  added to it.
+- **Use Earlier Folder** continues with the folder as it is.
+- Closing the question changes nothing; the application asks again next time.
+
+The earlier folder is never changed or deleted by copying. Delete it yourself when you no longer need it.
+Close the earlier version before copying. If you chose a folder with a name of your own, it is simply used.
+
+### Updated data format
+
 After an update the application may ask to **update your saved data**. It saves a backup first and
 removes nothing. An older version of the application cannot open the updated data. If you choose
 Cancel, the application closes and changes nothing.

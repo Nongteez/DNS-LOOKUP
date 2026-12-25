@@ -1,6 +1,7 @@
 # Test report
 
-The latest verification only, for ANA-001. Earlier results are in the [session logs](sessions/).
+The latest verification, for REPO-003. The real `nslookup` runs, update and performance results are from
+ANA-001 on the same day; the rename did not change that code. Earlier results are in the [session logs](sessions/).
 
 | | |
 |---|---|
@@ -15,8 +16,8 @@ The latest verification only, for ANA-001. Earlier results are in the [session l
 | Group | Passed | Failed | Skipped |
 |---|---|---|---|
 | `tests/unit` and `tests/integration` | 273 | 0 | 0 |
-| `tests/ui` | 77 | 0 | 0 |
-| **Total** | **350** | **0** | **0** |
+| `tests/ui` | 91 | 0 | 0 |
+| **Total** | **364** | **0** | **0** |
 
 `ruff check` found no problems. `ruff format --check` found no differences.
 
@@ -32,6 +33,15 @@ Public example names and reserved names only.
 - Then all tabs were opened, four analyses were applied with three modules, the theme was changed, an
   analysis was opened from the history and nine reports were exported. **No further process started.**
 - After a restart both inspections and all four analyses were there.
+
+## Copy of data from the former name
+
+Data written by the real 1.1.0 code was placed in a temporary `Desktop/WAF DNS Inspector`, and the
+application was started in a real Windows window. After "Copy to New Folder" and "Update Data" the new
+folder held all profiles, inspections, results, the analysis, the report, the backups and the settings.
+Every file in the earlier folder was byte for byte the same. Tests cover refusal while the earlier version
+runs, a full disk, a changed file, a damaged database, two folders with data and a missing drive. The
+owner's own data was not copied.
 
 ## Update of version 1.1.0 data
 
@@ -57,7 +67,7 @@ results. Foreign key and integrity checks passed and the backup was made. The ow
 | Area | Status | Evidence |
 |---|---|---|
 | Windows 11, from source | Verified | Tests, real lookups |
-| Desktop shortcut | Not repeated | Unchanged since version 1.1.0. Then: its target, arguments and folder are correct. The same command, with a temporary data folder added, opened the window after 0.9 s and closed normally. The shortcut itself was not opened, because the owner's window was in use |
+| Desktop shortcut | Verified | `DNS Inspector.lnk` was created and opened. It showed the question about the earlier data, which was closed without an answer; sizes and times of all files in the owner's folder stayed the same. A copy of the shortcut with a temporary data folder opened and closed the main window |
 | Update of older data | Verified | Tests, and a database written by the real 1.1.0 code (above) |
 | Windows package | Not built | Version 1.0.0 was blocked, error 4551 (PKG-001) |
 | Windows installer | Not tested | Script never compiled (PKG-003) |
