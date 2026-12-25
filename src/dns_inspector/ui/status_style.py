@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from dns_inspector.analysis.base_analyzer import RuleAnalyzer
 from dns_inspector.analysis.side_by_side import ComparisonStatus
-from dns_inspector.models.analysis_result import AnalysisSession, AnalysisStatus
+from dns_inspector.models.analysis_result import AnalysisStatus
 from dns_inspector.models.inspection import InspectionSession, SessionStatus, Summary
 from dns_inspector.models.lookup_result import LookupState
 
@@ -78,8 +78,8 @@ def summary_text(summary: Summary) -> str:
     return parts_text(parts) or "No results"
 
 
-def analysis_parts(module: RuleAnalyzer, session: AnalysisSession) -> list[Part]:
-    return [(s.label, session.count(s), ANALYSIS_STYLE[s][1]) for s in module.statuses]
+def analysis_parts(module: RuleAnalyzer, counts: Mapping[str, int]) -> list[Part]:
+    return [(s.label, counts.get(s.value, 0), ANALYSIS_STYLE[s][1]) for s in module.statuses]
 
 
 def parts_text(parts: Sequence[Part]) -> str:

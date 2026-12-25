@@ -14,12 +14,13 @@ from dns_inspector.models.resolver import (
     DnsTarget,
     Resolver,
 )
+from dns_inspector.services.settings_service import SettingsService
 from dns_inspector.storage.repositories import PresetRepository
 
 
 class ResolverService:
-    def __init__(self, presets: PresetRepository) -> None:
-        self._presets = presets
+    def __init__(self, presets: PresetRepository, settings: SettingsService) -> None:
+        self._presets, self._settings = presets, settings
         # Only builds text. Reading the macOS split-DNS table would block the UI thread.
         self._commands = NslookupResolver(scoped_reader=list)
 
@@ -28,6 +29,19 @@ class ResolverService:
 
     def available(self) -> list[Resolver]:
         return [SYSTEM, *PUBLIC_RESOLVERS, *self.custom()]
+
+    def logo(self, key: str) -> str:
+        """The ID of the user's image for a custom resolver, or nothing."""
+        return self._settings.values.resolver_logos.get(key, "")
+
+    def set_logo(self, key: str, logo_id: str) -> None:
+        if logo_id == self.logo(key):
+            return
+        logos = self._settings.values.resolver_logos
+        logos.pop(key, None)
+        if logo_id:
+            logos[key] = logo_id
+        self._settings.save()
 
     @property
     def is_windows(self) -> bool:
@@ -54,6 +68,7 @@ class ResolverService:
 
     def delete(self, key: str) -> None:
         self._presets.delete(key)
+        self.set_logo(key, "")
 
 
 def _address(field: str, text: str) -> str:

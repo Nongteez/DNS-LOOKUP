@@ -425,6 +425,21 @@ class AnalysisRepository:
         )
         return {r["inspection_id"]: r["number"] for r in rows}
 
+    def count_not_used(self, analysis_ids: Iterable[str]) -> dict[str, int]:
+        """Domains whose every lookup was resolved and matched nothing, by analysis."""
+        rows = self._db.query(
+            """SELECT id, COUNT(*) AS number FROM (
+                   SELECT a.analysis_id AS id FROM analysis_results a
+                   JOIN analysis_sessions s ON s.id = a.analysis_id
+                   JOIN results r ON r.session_id = s.inspection_id AND r.position = a.position
+                   WHERE a.analysis_id IN (SELECT value FROM json_each(?))
+                   GROUP BY a.analysis_id, r.domain
+                   HAVING SUM(a.status <> 'not_matched' OR r.dns_status <> 'resolved') = 0)
+               GROUP BY id""",
+            (_dump([*analysis_ids]),),
+        )
+        return {r["id"]: r["number"] for r in rows}
+
     def delete(self, analysis_id: str) -> None:
         with self._db.transaction() as tx:
             tx.execute("DELETE FROM analysis_sessions WHERE id = ?", (analysis_id,))

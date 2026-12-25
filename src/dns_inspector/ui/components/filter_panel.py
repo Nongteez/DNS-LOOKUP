@@ -12,12 +12,15 @@ from PySide6.QtWidgets import QCheckBox, QMenu, QVBoxLayout, QWidget, QWidgetAct
 
 from dns_inspector.analysis.result_filter import (
     DNS_STATUS,
+    NO_MATCH,
+    PROVIDER,
     STATUS,
     FilterCategory,
     FilterOption,
 )
 from dns_inspector.models.lookup_result import LookupResult
 from dns_inspector.ui.components.basic import Button, label, line, scroll
+from dns_inspector.ui.components.provider_breakdown import NOT_USED_ICON
 from dns_inspector.ui.components.provider_logo import LogoImages
 from dns_inspector.ui.status_style import ANALYSIS_STYLE, LOOKUP_STYLE
 from dns_inspector.ui.text import button_text, tooltip
@@ -104,6 +107,8 @@ class FilterPanel(QWidget):
             return ANALYSIS_STYLE[option.key]
         if category.key == DNS_STATUS:
             return LOOKUP_STYLE[LookupResult(0, "", "", option.key).state]
+        if category.key == PROVIDER and option.key == NO_MATCH:
+            return NOT_USED_ICON
         return None
 
     def _fit(self) -> None:

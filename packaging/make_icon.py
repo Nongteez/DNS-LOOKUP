@@ -1,4 +1,4 @@
-"""Create the PNG, ICO and ICNS files from the SVG drawings in packaging/icon.
+"""Create the PNG, ICO and ICNS files and the installer pictures from the SVG drawings.
 
 Run this again only when a drawing changes. It works on every platform.
 Usage: python packaging/make_icon.py
@@ -8,7 +8,7 @@ import struct
 from pathlib import Path
 
 from PySide6.QtCore import QBuffer, QIODevice, QRectF, Qt
-from PySide6.QtGui import QGuiApplication, QImage, QPainter
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 ICONS = Path(__file__).resolve().parent / "icon"
@@ -73,8 +73,20 @@ def icns() -> bytes:
     return b"icns" + struct.pack(">I", len(entries) + 8) + entries
 
 
+def wizard() -> QImage:
+    """The left side of the first and the last page of the Windows installer."""
+    image = QImage(492, 942, QImage.Format.Format_ARGB32)  # three times the size at 100%
+    image.fill(QColor("#eef1f6"))
+    painter = QPainter(image)
+    painter.drawImage((492 - 288) // 2, 240, draw(288))
+    painter.end()
+    return image
+
+
 if __name__ == "__main__":
     app = QGuiApplication([])
     (ICONS / "app.png").write_bytes(png(draw(1024)))
     (ICONS / "app.icns").write_bytes(icns())
     (ASSETS / "app.ico").write_bytes(ico())
+    (ICONS / "wizard.png").write_bytes(png(wizard()))
+    (ICONS / "wizard-small.png").write_bytes(png(draw(174)))

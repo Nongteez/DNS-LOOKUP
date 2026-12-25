@@ -1,12 +1,12 @@
 # Test report
 
-The latest verification, for UI-008. The smoke test, copy, update, theme speed and results checks are from
-REPO-003, ANA-001 and UI-003 to UI-007 on the same day. Earlier results are in the [session logs](sessions/).
+The latest verification, for the release packages (PKG-003) and all uncommitted changes. The smoke test, copy, update, theme speed and results checks are from
+REPO-003, ANA-001 and UI-003 to UI-008 on the same day. Earlier results are in the [session logs](sessions/).
 
 | | |
 |---|---|
 | Date | 2026-12-25 |
-| Version | 1.2.0, from source |
+| Version | 1.2.0, from source and as a Windows package |
 | System | Windows 11 Home, build 10.0.26300 |
 | Python and Qt | Python 3.13.13, Qt 6.12.1 |
 | Command | `python -m pytest`, split into parts that ran in parallel |
@@ -15,16 +15,79 @@ REPO-003, ANA-001 and UI-003 to UI-007 on the same day. Earlier results are in t
 
 | Group | Passed | Failed | Skipped |
 |---|---|---|---|
-| `tests/unit` and `tests/integration` | 497 | 0 | 0 |
-| `tests/ui` | 228 | 0 | 0 |
-| **Total** | **725** | **0** | **0** |
+| `tests/unit` and `tests/integration` | 519 | 0 | 0 |
+| `tests/ui` | 286 | 0 | 0 |
+| **Total** | **805** | **0** | **0** |
 
-`test_large_list_stays_responsive` is unreliable on this computer (ISS-021). It failed in the last
-parallel run (1.01 s instead of 1 s) and sometimes alone. Commit `b6639fd` and this work ran it 12 times each in turn: 2 and 4
-failures, with the same time of 0.96 to 0.99 s for the whole test while the computer was calm. The table counts it as passed.
+`test_large_list_stays_responsive` is unreliable on this computer (ISS-021). It passed in the
+last parallel run. For UI-008, commit `b6639fd` and the new code ran it 12 times each in turn: 2 and 4
+failures, with the same time of 0.96 to 0.99 s for the whole test while the computer was calm.
 Reading the filter options of 10,000 analysed rows took 0.22 s, applying a filter 0.02 s.
 
 `ruff check` found no problems. `ruff format --check` found no differences.
+
+## Windows packages (PKG-003)
+
+On the development computer, which has Python and the source, but the package did not use them: `PATH` held only Windows
+folders, and all loaded modules came from the package, Windows or Defender. Smart App Control was off. The packages are
+unsigned. The lookups, analyses, exports and themes were checked with the build before the last one; only installer pages and
+pictures changed after it.
+
+| Check | Result |
+|---|---|
+| Build | Successful |
+| Start of the installed and of the portable application | Verified |
+| Install per user, Start Menu and Desktop shortcut to the installed `.exe`, Installed Apps, second install, refusal while open, uninstall, data kept | Verified with `test_installer.ps1`, using other names so that the owner's shortcut stayed |
+| `Setup.exe` itself: install without Desktop shortcut, start, uninstall | Verified |
+| Wizard pages Welcome, folder, tasks, summary | Seen. The finish page was used, but not recorded |
+| Real lookups of `example.com` names with the system server, Cloudflare and Google, after the question about public DNS | Verified: 12 of 12 completed |
+| Internal WAF, Cloud WAF and Custom Analysis applied; DNS Comparison and Resolver Comparison opened | Verified |
+| Export to Excel, CSV and text; opening the storage folder | Verified |
+| Both themes, restart with the same data, folder name with Thai letters and spaces | Verified |
+| Existing data | Verified: the owner's folder was found and opened without conversion |
+| Log without domains, addresses or profile names | Verified |
+| First start with the default folder in the package | Not tested; tested from source only, because this computer has a remembered folder |
+| Computer without Python and source, Windows 10, standard user, custom DNS server that answers | Not tested |
+| Signed package | Blocked: no certificate |
+| macOS application, DMG, workflow | Never built or run; only the syntax of the shell scripts was checked |
+
+## Resolver selection in DNS Comparison (UI-011)
+
+- Tests cover the default, mouse and keyboard, the minimum of two, columns, statuses, counts, bar, search, filter, sorting,
+  open details, returning to the tab, reopening from history, and exports. No lookup is started.
+- Screenshots of a real Windows window with six synthetic servers, in both themes at 1000 x 640 and 1366 x 768, were
+  checked. The normal entry point also started with an empty temporary folder.
+- Not checked: real lookups, macOS, a screen reader.
+
+## Rule fields and resolver logos (ANA-003, UI-010)
+
+- Tests cover loading, highlighting, independent check boxes, mouse and keyboard, drafts, saving with Apply, copies of
+  built-in providers, invalid and empty rules, unchanged earlier analyses, and the question when closing.
+- In a real Windows window with temporary data and synthetic answers, in both themes: rules were edited by mouse and
+  keyboard, kept after switching, saved and applied. No lookup was started. The normal entry point also started with an
+  empty temporary folder.
+- A test measures the spacing of 16 and 6 px and the field height of 100 px in both themes.
+- In the last full run 777 of 778 passed. The failure (edited provider scrolled out of the list) was fixed, and all tests
+  that use the panel passed again; the full suite was not repeated, because another session was changing the same folder.
+- Screenshots at 1000 x 640, 1366 x 768 and 1920 x 1040 were checked. At 1366 x 768 with results both fields shrink to two lines and the
+  list scrolls. At 1000 x 640 a click on a provider scrolls to the fields.
+- Logos of all built-in resolvers, System default, and a custom server with and without an image were compared with the
+  component of the configuration. Logos and names are not cut off at 1000 and 1366 pixels.
+
+## Cloud WAF (ANA-002)
+
+- Tests cover overlapping matches, unique domains, several DNS servers, "Not used" against NXDOMAIN, timeout, SERVFAIL and
+  missing CNAMEs, the selection per profile, filters, search, history, all three export formats and records of one provider.
+- Screenshots in both themes at 1000 x 640, 1366 x 768 and 1920 x 1040 were checked. With five providers at 1000 x 640
+  the table shows about two and a half rows.
+- 10,000 domains with four providers: 0.68 s to analyse, 0.12 s for the statistics.
+- All data was synthetic. No real lookup and no macOS test.
+
+## Messages (UI-009)
+
+A script with synthetic data exported xlsx, csv and txt from all six result tabs in a hidden window. After each export
+the message was centred (1 px rounding) and 24 px from the bottom. The analysis tabs and DNS Results ran in both
+themes, the two comparison tabs in the light theme. Screenshots at 1366 x 860 and 1000 x 640 were checked.
 
 ## Real nslookup on Windows
 
@@ -164,8 +227,8 @@ results. Foreign key and integrity checks passed and the backup was made. The ow
 | Windows 11, from source | Verified | Tests, real lookups |
 | Desktop shortcut | Verified | `DNS Inspector.lnk` was created and opened. It showed the question about the earlier data, which was closed without an answer; sizes and times of all files in the owner's folder stayed the same. A copy of the shortcut with a temporary data folder opened and closed the main window |
 | Update of older data | Verified | Tests, and a database written by the real 1.1.0 code (above) |
-| Windows package | Not built | Version 1.0.0 was blocked, error 4551 (PKG-001) |
-| Windows installer | Not tested | Script never compiled (PKG-003) |
+| Windows package | Verified, unsigned | See [above](#windows-packages-pkg-003). Version 1.0.0 was blocked by Smart App Control, error 4551 (PKG-001) |
+| Windows installer | Verified, unsigned | See above |
 | macOS, from source and packaged | Not tested | No Mac (MAC-001, PKG-002). On Windows only: script syntax, script logic with stand-in commands, content of the menu bar, macOS output written from documentation |
 
 ## Security review

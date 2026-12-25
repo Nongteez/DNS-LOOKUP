@@ -23,7 +23,7 @@ DNS Inspector ("DNS Lookup & Network Analysis", called WAF DNS Inspector until 2
 application for security and network engineers. DNS resolution is its core; WAF checks are analysis
 modules. It looks up many
 domains with the computer's own `nslookup`, stores the answers, and analyses the stored answers with
-separate modules: Internal WAF, Radware Cloud WAF, custom rules and resolver comparison. Python 3.12+, PySide6 (Qt 6), SQLite, openpyxl, pytest, Ruff, PyInstaller. Targets are
+separate modules: Internal WAF, Cloud WAF, custom rules and resolver comparison. Python 3.12+, PySide6 (Qt 6), SQLite, openpyxl, pytest, Ruff, PyInstaller. Targets are
 Windows and macOS.
 
 ## Protected behaviour
@@ -125,7 +125,8 @@ in `REQUIREMENTS.md`.
 Also update `CHANGELOG.md` for changes that users notice, and any technical document that is no
 longer true.
 
-Do not commit, push or publish unless the owner asks. Do not build a package without approval.
+Do not commit, push or publish unless the owner asks. Do not build a package without approval, and never add a
+certificate, key or password to the repository.
 
 ### Statuses
 

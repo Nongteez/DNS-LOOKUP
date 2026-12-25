@@ -44,6 +44,7 @@ column.
 |---|---|
 | `Button` | Variants: default, primary, danger, ghost, link, tab, subtab, nav, segment. Icon-only needs a tooltip |
 | `Banner`, `Toast`, `EmptyState` | Inline message, short confirmation, empty page with next step |
+| `OptionFrame` | Base of a card or row with a check box: click, focus ring and highlight |
 | `ResolverSelector` | One bordered row per resolver with a check box. The whole row can be clicked |
 | `FileDropArea` | Dashed, as high as a button, beside the import button. Highlighted only for one supported file |
 | `CountChips` (`Chip`) | Small bordered counts for the state of an input. Results use `SummaryCards` |
@@ -56,8 +57,11 @@ column.
 | `ValueText`, `add_facts` | Values that wrap anywhere and can be selected. Use them, not a label, for domains, addresses, CNAMEs and rules: a label cuts off long names |
 | `RulesView`, `RulesPanel` | Results of an analysis on the left; its rules and the primary action on the right. Details replace the rules while they are open |
 | `LogoImages`, `ProviderLogo` | A provider logo in a white circle with a thin border, in both themes. The logo is scaled to fit with free space, never cut or recoloured. Without a logo: the `cloud` icon |
-| `LogoCells` | Table cells with logos only. "—" without a provider, "+2" when not all fit. Names are in the tooltip, the accessible text and the copied row |
+| `LogoCells` | Table cells with logos only, or logos and names in Cloud WAF. "Not used" has the `minus` icon. "—" without a provider, "+2" when not all fit. Names are in the tooltip, the accessible text and the copied row |
 | `ReferenceSelector` | "Not used" with a `minus` icon, then thin lines between the sections with the headings Built-in Presets and Custom Profiles, logo, name and a check mark for the selected one |
+| `ProvidersPanel` | Cloud WAF: a row with check box, logo, name, number of rules and settings button for each provider, two fields with the rules of the highlighted provider, the number selected, and Apply. The check box selects for the analysis, the rest of the row for editing. The fields are 100 px high and scroll inside; 16 px separate the sections, 6 px (`Space.LABEL`) a label and its field. When height is short the list scrolls and the fields shrink to two lines, then list and fields scroll together |
+| `ResolverStrip` | DNS Comparison: a card with check box, logo, name, address and reported server for each resolver. All of it can be clicked. The last two selected are locked, with the reason in the tooltip. The logo comes from `resolver_logo`, like in `ResolverSelector` |
+| `ProviderBreakdown` | Below the cards of Cloud WAF: logo, name, domains and share of each selected provider, then "Not used". Two rows at most, then it scrolls |
 | `FilterPanel` | Filter menu of an analysis: check boxes in sections, with status icons or logos. Stays open while selecting, scrolls, and ends with "Show all" |
 | `ReferenceDialog` | Create or edit a reference profile, with a logo preview |
 | `DataTable` | Row selection, Enter to open, hovered row marked |
@@ -133,7 +137,8 @@ Text and status colours reach 4.5:1 on every surface, including hovered and sele
 fields and the focus colour reach 3:1. `tests/unit/test_design.py` calculates this for both palettes, so
 change a colour there first.
 
-Messages (`Toast`) appear in the title row, the one place without controls on every page. Lists and
+Messages (`Toast`) lie above the page, centred in the window and 24 px (`Space.XL`) from its bottom edge. They
+close after 5 seconds or with their X button; a new message replaces the old one and starts the time again. Lists and
 number fields ignore the mouse wheel, so scrolling cannot change a setting. On macOS the commands in
 `ui/commands.py` form the native menu bar; on Windows they are shortcuts.
 

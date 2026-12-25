@@ -395,6 +395,68 @@ Superseded by ADR-020: a lookup has no WAF status any more.
   Drafts are lost if the application crashes. Rules that were stored automatically as "Radware reference" or "Reference
   list" remain custom profiles.
 
+## ADR-032: Cloud WAF with several providers
+
+- **Context:** the owner asked for one Cloud WAF analysis with several providers, provider statistics and a "Not used"
+  result. Before, the Radware tab used one reference, and "Not used" was only the choice to enter rules by hand.
+- **Alternatives:** a new module ID (earlier analyses would lose their tab); one analysis per provider (no overlap in one
+  table); a stored "Not used" status (new status in every module, and old analyses without it).
+- **Decision:**
+  - The module keeps the ID `radware_cwaf`; only its name changes. Several providers use the snapshot of ADR-030, so the
+    schema stays at version 3.
+  - For this module Insufficient Data wins over Not Matched when providers differ: a provider that could not be judged is no
+    confirmed negative. Custom Analysis keeps its order.
+  - "Not used" is calculated from stored results: Not Matched, DNS resolved, and at least one named provider. With several
+    DNS servers it needs every answer of the domain. It therefore also appears in earlier analyses with one provider.
+  - Cards and stored counts of this module are by domain. Analyses from before keep their stored counts in History.
+  - Built-in providers stay unchanged (ADR-030). Their settings button saves a copy that replaces them in the selection.
+  - Manual rules are not offered on this tab, because it is about named providers. Stored ones are kept and can be saved as a
+    provider. This replaces the part of ADR-031 about both tabs.
+- **Consequences:** Radware, AWS and Azure have CNAME rules only. While one is selected, a resolved domain without a CNAME is
+  Insufficient Data, not "Not used". Statistics change when an analysis is applied, not when a check box changes.
+
+## ADR-033: Rules of a Cloud WAF provider in the panel
+
+- **Context:** the owner asked for the two rule fields of the earlier editor below the provider list, without a Save button.
+- **Alternatives:** change built-in providers in place (ADR-030 forbids it); use edits without saving, like Custom Analysis.
+- **Decision:** a click on a row chooses what is edited, the check box what is analysed. Edits are drafts per profile and
+  provider. Apply Analysis checks the selected providers, saves all valid edits of own providers, and saves an edited, selected
+  built-in provider as "Name (custom)", which takes its place. An invalid or empty selected provider stops the analysis and
+  is shown. The highlight now means "edited"; the check box alone means "selected". This replaces, for this tab only, the
+  part of ADR-031 that a profile changes only with Save.
+- **Consequences:** drafts of unselected built-in providers and invalid drafts stay in memory, and closing asks. An edit of a
+  shared provider counts for all profiles. Source and date are kept as they were, also when the rules change.
+
+## ADR-034: Choosing the resolvers of DNS Comparison
+
+- **Context:** the owner asked for check boxes on the resolver cards that limit the comparison.
+- **Alternatives:** hide table columns only (verdicts and counts would still include the hidden servers); store the selection
+  with the profile (an old inspection could open with servers missing, without a visible reason).
+- **Decision:** the stored answers of the selected resolvers are compared again with the unchanged comparison function. The
+  selection is kept while the inspection is shown and is not stored; opening an inspection selects all. The last two selected
+  cards are locked. Exports of this tab contain the selected resolvers and name them under "Compared Resolvers".
+- **Consequences:** search finds only answers of selected resolvers. Resolver Comparison and the combined report still use all
+  resolvers of the inspection.
+
+## ADR-035: Release packages
+
+- **Context:** the owner asked for packages that colleagues can install on Windows and macOS.
+- **Alternatives:** one-file executable (unpacks to a temporary folder at every start, is suspected by virus scanners more
+  often, hides the LGPL libraries); MSI (needs more tools for the same result); Universal 2 on macOS (larger, and one more
+  thing to verify); a suffix `-unsigned` in the file names (differs from the names the owner specified).
+- **Decision:**
+  - PyInstaller in one-folder mode, Inno Setup per user, `dmgbuild` for the DMG. The existing files were extended.
+  - Separate macOS builds for arm64 and x64. macOS 14 is the minimum, because the pinned Qt version asks for it.
+  - `BUILD-INFO` files and the log name the revision and the signing state.
+  - On Windows, Qt's network and software OpenGL parts are left out. They are unused, and with them PyInstaller bundled
+    OpenSSL files that it found on the building computer.
+  - The application holds a named mutex when it runs from a package, so that Setup never replaces files in use.
+  - Signing takes a certificate from the certificate store or keychain. No script handles a password locally.
+  - The CI workflow never publishes. Actions are pinned to commits.
+  - The installer shows no license page, because `LICENSE` grants no rights yet (LIC-001). The file is included.
+- **Consequences:** `dmgbuild` is a new build dependency on macOS only. Signing, the macOS scripts and the workflow are
+  written but have never run.
+
 ## Accepted deviations from the specification
 
 | Specification | Implementation | Reason |

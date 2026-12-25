@@ -3,22 +3,30 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from dns_inspector.analysis.base_analyzer import ConfigField, RuleAnalyzer
 from dns_inspector.analysis.providers import provider_preset
 from dns_inspector.core.errors import AppError
-from dns_inspector.services.logo_service import EXTENSIONS, MAX_BYTES, LogoService
-from dns_inspector.ui.components.basic import Button, label, restyle
+from dns_inspector.models.analysis_profile import EDITED, MANUAL
+from dns_inspector.services.logo_service import LogoService
+from dns_inspector.ui.components.basic import label, restyle
 from dns_inspector.ui.components.editor import LineEditor
-from dns_inspector.ui.components.provider_logo import LogoImages, ProviderLogo
+from dns_inspector.ui.components.logo_picker import LogoPicker
+from dns_inspector.ui.components.provider_logo import LogoImages
 from dns_inspector.ui.dialogs.base import Dialog
-from dns_inspector.ui.themes.tokens import Size, Space
+from dns_inspector.ui.themes.tokens import Space
 
 type Save = Callable[[str, dict[str, str]], object]
+
+
+def new_profile_values(module: RuleAnalyzer, values: dict[str, str] | None) -> dict[str, str]:
+    """A new profile stands for itself. Only a copy keeps the provider it had."""
+    neutral = values is None or MANUAL in values
+    found = {"provider": "" if neutral else module.default_provider} | (values or {})
+    return {k: v for k, v in found.items() if k not in (MANUAL, EDITED)}
 
 
 class ReferenceDialog(Dialog):
@@ -40,17 +48,29 @@ class ReferenceDialog(Dialog):
         *,
         name: str = "",
         values: dict[str, str] | None = None,
+        note: str = "",
     ) -> None:
         super().__init__(parent, title, width=720)
-        self._module, self._logos, self._save_profile = module, logos, save
+        self._module, self._save_profile = module, save
         self._values = dict(values or {})
         self._provider = self._values.get("provider", "")
-        self._new_logo = b""
         self.result_value: object = None
 
-        self.logo = ProviderLogo(images, Size.LOGO_LARGE)
-        self.upload = Button("Upload Image…", "upload", on_click=self._choose)
-        self.remove = Button("Remove Image", "trash-2", "ghost", on_click=self.remove_image)
+        self.picker = LogoPicker(
+            self,
+            images,
+            logos,
+            provider=self._provider,
+            logo_id=self._values.get("logo", ""),
+            name=name,
+        )
+        self.logo, self.upload, self.remove = (
+            self.picker.logo,
+            self.picker.upload,
+            self.picker.remove,
+        )
+        self.logo_error = self.picker.error
+        self.use_image, self.remove_image = self.picker.use_image, self.picker.remove_image
         self.name = QLineEdit(name)
         self.name.setAccessibleName("Profile name")
         self.name.setPlaceholderText("For example: Partner CDN")
@@ -58,8 +78,6 @@ class ReferenceDialog(Dialog):
         self.name.textChanged.connect(self._name_changed)
         self.name_error = label("", "error", wrap=True)
         self.name_error.hide()
-        self.logo_error = label("", "error", wrap=True)
-        self.logo_error.hide()
 
         top = QHBoxLayout()
         top.setSpacing(Space.LG)
@@ -69,15 +87,7 @@ class ReferenceDialog(Dialog):
         side.addWidget(label("Profile name", "strong"))
         side.addWidget(self.name)
         side.addWidget(self.name_error)
-        row = QHBoxLayout()
-        row.setSpacing(Space.SM)
-        row.addWidget(self.upload)
-        row.addWidget(self.remove)
-        row.addWidget(
-            label(f"Optional. PNG, JPG or SVG, up to {MAX_BYTES // 1024 // 1024} MB", "caption")
-        )
-        row.addStretch()
-        side.addLayout(row)
+        side.addLayout(self.picker.row)
         side.addWidget(self.logo_error)
         top.addLayout(side, 1)
         self.body.addLayout(top)
@@ -85,6 +95,9 @@ class ReferenceDialog(Dialog):
             self.body.addWidget(
                 label(f"Matches of this profile are shown as {preset.name}.", "caption", wrap=True)
             )
+
+        if note:
+            self.body.addWidget(label(note, "caption", wrap=True))
 
         self.editors: dict[str, LineEditor | QLineEdit] = {}
         self.messages = {}
@@ -99,7 +112,6 @@ class ReferenceDialog(Dialog):
         self.body.addLayout(grid, 1)
         self.add_button("Cancel")
         self.save_button = self.add_button(action, "primary", self._try, default=True)
-        self._show_logo()
         self._check()
         self.name.setFocus()
 
@@ -152,38 +164,6 @@ class ReferenceDialog(Dialog):
             self.messages[field.key].setText(text)
             self.messages[field.key].setVisible(bool(text))
 
-    # -- logo --------------------------------------------------------------------------
-
-    def _show_logo(self) -> None:
-        own = bool(self._new_logo or self._values.get("logo"))
-        self.logo.show_logo(self._provider, self._values.get("logo", ""), self.name.text())
-        if self._new_logo:
-            self.logo.show_preview(self._new_logo)
-        self.upload.setText("Replace Image…" if own else "Upload Image…")
-        self.remove.setVisible(own)
-
-    def _choose(self) -> None:
-        kinds = " ".join(f"*{e}" for e in EXTENSIONS)
-        name, _ = QFileDialog.getOpenFileName(self, "Choose a logo", "", f"Images ({kinds})")
-        if name:
-            self.use_image(Path(name))
-
-    def use_image(self, path: Path) -> None:
-        try:
-            self._new_logo = self._logos.read_file(path)
-        except AppError as exc:
-            self._explain(self.logo_error, str(exc))
-        else:
-            self._explain(self.logo_error, "")
-            self._show_logo()
-
-    def remove_image(self) -> None:
-        """Only the profile forgets the image; finished analyses still show it."""
-        self._new_logo = b""
-        self._values.pop("logo", None)
-        self._explain(self.logo_error, "")
-        self._show_logo()
-
     # -- saving ------------------------------------------------------------------------
 
     @staticmethod
@@ -202,10 +182,9 @@ class ReferenceDialog(Dialog):
     def _try(self) -> None:
         values = self.values()
         try:
-            if self._new_logo:
-                values["logo"] = self._logos.save(self._new_logo)
-                # A second attempt after a refused name must not store it again.
-                self._values["logo"], self._new_logo = values["logo"], b""
+            values.pop("logo", None)
+            if logo := self.picker.store():
+                values["logo"] = logo
             self.result_value = self._save_profile(self.name.text(), values)
         except AppError as exc:
             self._name_problem(str(exc))

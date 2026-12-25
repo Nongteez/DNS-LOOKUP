@@ -13,19 +13,23 @@ Numbered 1.2.0 in the source. No version has been released.
   the first start and can be copied to a new folder; the earlier folder is not changed
 - DNS lookups and analysis are separate. Look up once, then analyse the stored results as often as you like
   without another DNS query
-- Results have a tab for DNS Results, Internal WAF, Radware Cloud WAF, DNS Comparison, Custom Analysis and
+- Results have a tab for DNS Results, Internal WAF, Cloud WAF, DNS Comparison, Custom Analysis and
   Resolver Comparison
 - **DNS Comparison** shows the records of every DNS server side by side, for new and old inspections, with views
-  for IPv4, IPv6, CNAME, status and response time, details, filters and its own export
+  for IPv4, IPv6, CNAME, status and response time, details, filters and its own export. Its cards show the logo of each server
+- Check boxes on the server cards of **DNS Comparison** choose which servers are compared, also in exports
 - Internal WAF subnets moved from the configuration to the Internal WAF tab. Change them and choose
   Apply Comparison to see the new result at once
-- Radware Cloud WAF and Custom Analysis compare CNAMEs and addresses with a reference. **Built-in presets** for Radware
+- **Cloud WAF** compares CNAMEs and addresses with one or more providers at once. It counts every domain once and shows
+  the domains and share of each provider, and which domains use none of them (**Not used**). Click a provider to edit its
+  CNAME patterns and addresses below the list; Apply Analysis saves the changes
+- Custom Analysis compares CNAMEs and addresses with a reference. **Built-in presets** for Radware
   Cloud WAF, Cloudflare, AWS and Microsoft Azure come from the providers' documentation and are never updated online
 - **Reference profiles** of your own can have a logo (PNG, JPG or SVG). It is stored only on this computer
 - A **Provider** column shows the logos of the providers that really match. Details, search and reports use their names
 - Custom Analysis can compare with several references at once
-- Both reference tabs offer all presets, your own profiles and **Not used** for rules that you enter yourself and that
-  name no provider. Changes to a saved profile are stored only when you choose Save
+- Both tabs offer all presets and your own profiles. Custom Analysis also has **Not used** for rules that you enter
+  yourself and that name no provider. Changes to a saved profile are stored only when you choose Save
 - **Filters** in the analysis tabs for provider, DNS status, type of match, records, DNS server and reference
 - Rules can be saved under several names, shared with all profiles and imported from Excel, CSV or text
 - Every analysis is kept. History shows the analyses of each inspection and can open, compare, export and
@@ -49,7 +53,14 @@ Numbered 1.2.0 in the source. No version has been released.
   default. When it is off, repeated domains are looked up each time and stay separate in results and exports
 - Select DNS resolvers with check boxes. Several resolvers are compared automatically
 - The command preview looks like a terminal, shows every selected server and copies the commands
+- The message after an export appears at the bottom of the window, shows the full file name, and closes after
+  5 seconds or with its X button
 - Switching the theme is faster, and closing the window no longer interrupts a running export
+- **Windows installer and portable package.** No Python is needed. The installer creates the shortcuts, installs over an
+  earlier version, and never touches the data folder. These are unsigned test builds
+- If the Desktop folder cannot be used, the application explains why and suggests another folder
+- The log also records versions, start and end of inspections and analyses, failed exports and database updates, without
+  domains or answers. Problems at the start are written to a file that the message names
 
 ### 1.1.0
 

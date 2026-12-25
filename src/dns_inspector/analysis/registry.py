@@ -6,16 +6,16 @@ Modules are part of the application. Code is never loaded from files or settings
 from __future__ import annotations
 
 from dns_inspector.analysis.base_analyzer import AnalysisModule, RuleAnalyzer
+from dns_inspector.analysis.cloud_waf import CloudWafAnalyzer
 from dns_inspector.analysis.custom_cidr import CustomAnalyzer
 from dns_inspector.analysis.dns_comparison import ResolverComparison
 from dns_inspector.analysis.internal_waf import InternalWafAnalyzer
-from dns_inspector.analysis.radware_cwaf import RadwareCloudWafAnalyzer
 from dns_inspector.analysis.side_by_side import DnsComparison
 from dns_inspector.core.errors import ValidationError
 
 MODULES: tuple[AnalysisModule, ...] = (
     InternalWafAnalyzer(),
-    RadwareCloudWafAnalyzer(),
+    CloudWafAnalyzer(),
     DnsComparison(),
     CustomAnalyzer(),
     ResolverComparison(),

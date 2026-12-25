@@ -28,6 +28,17 @@ def default_storage_dir() -> Path:
     return _desktop() / APP_NAME
 
 
+def fallback_storage_dir() -> Path:
+    """The system's place for application data, for when the Desktop cannot be used."""
+    location = QStandardPaths.StandardLocation.GenericDataLocation
+    return Path(QStandardPaths.writableLocation(location)) / APP_NAME
+
+
+def startup_log() -> Path:
+    """For errors that happen before the storage folder and its log are open."""
+    return _config_dir() / APP_NAME / "startup-error.log"
+
+
 def _config_dir() -> Path:
     return Path(
         QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericConfigLocation)

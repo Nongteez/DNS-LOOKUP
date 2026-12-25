@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.8", "pyinstaller>=6.11"]
+dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.8", "pyinstaller>=6.11", "dmgbuild>=1.6; sys_platform == 'darwin'"]
 
 [project.gui-scripts]
 dns-inspector = "dns_inspector.main:main"
@@ -45,3 +45,5 @@ ignore = ["S101", "RUF012"]
 "tests/**" = ["S"]
 # "token" means a design token here, not a credential
 "src/dns_inspector/ui/**" = ["S107"]
+# Read by dmgbuild, which provides `defines`
+"packaging/macos/dmg_settings.py" = ["F821", "A"]

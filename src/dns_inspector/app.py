@@ -37,7 +37,7 @@ class AppContext:
         self.profiles = ProfileService(ProfileRepository(storage.db), sessions, analyses)
         self.history = HistoryService(sessions)
         self.analyses = AnalysisService(analyses, sessions)
-        self.resolvers = ResolverService(PresetRepository(storage.db))
+        self.resolvers = ResolverService(PresetRepository(storage.db), storage.settings)
         self.exports = ExportService()
         self.logos = LogoService(lambda: storage.layout.logos)  # the folder can change
         self.inspections = InspectionController(sessions, resolver_factory)

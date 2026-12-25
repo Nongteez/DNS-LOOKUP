@@ -299,13 +299,13 @@ def main() -> None:
             ),
             "storage": StorageDialog(Path("C:/Users/you/OneDrive/Desktop/DNS Inspector")),
         }
-        dialogs["custom-dns"] = CustomDnsDialog(window, context.resolvers)
+        dialogs["custom-dns"] = CustomDnsDialog(window, context.resolvers, context.logos)
         dialogs["review"] = ReviewDialog(
             window,
             analyze_domains("https://portal.example.com:8443/login\nportal.example.com\nbad one"),
             remove_duplicates=True,
         )
-        dialogs["custom-form"] = ResolverForm(window, context.resolvers, lab)
+        dialogs["custom-form"] = ResolverForm(window, context.resolvers, context.logos, lab)
         QTimer.singleShot(0, lambda m=mode: modal_shot(f"{m}-dialog-public"))
         confirm_public_dns(window, 12, several.dns.public_targets)
         for name, dialog in dialogs.items():

@@ -190,7 +190,7 @@ def test_rows_survive_a_restart(engine, analyses, sessions, profile, inspection)
     [
         ("internal_waf", "addresses", "10.0.14.0/24 =1+1", "Internal_WAF"),
         ("custom_cidr", "addresses", "10.0.14.0/24", "Custom"),
-        ("radware_cwaf", "cnames", "*.example.net", "Radware_Cloud_WAF"),
+        ("radware_cwaf", "cnames", "*.example.net", "Cloud_WAF"),
     ],
 )
 def test_analysis_exports(engine, tmp_path, profile, inspection, module, key, text, kind):
@@ -231,8 +231,8 @@ def test_dns_and_combined_exports(engine, sessions, tmp_path, profile, inspectio
     report = combined_report(inspection, results, data)
     book = load_workbook(export(tmp_path, ExportFormat.XLSX, report)[0])
     assert book.sheetnames == [
-        "Summary", "DNS Results", "Internal WAF", "Radware Cloud WAF", "Reference Rules",
-        "Raw Output",
+        "Summary", "DNS Results", "Internal WAF", "Cloud WAF", "Provider Breakdown",
+        "Reference Rules", "Raw Output",
     ]  # fmt: skip
     # Raw DNS output does not depend on any analysis.
     raw = [[c.value for c in row] for row in book["Raw Output"].iter_rows()]
@@ -243,6 +243,6 @@ def test_dns_and_combined_exports(engine, sessions, tmp_path, profile, inspectio
     assert [r["Internal WAF: Status"] for r in rows] == [
         "Matched", "Not Matched", "Not Evaluated", "Matched",
     ]  # fmt: skip
-    assert rows[0]["Radware Cloud WAF: Status"] == "Insufficient Data"
+    assert rows[0]["Cloud WAF: Status"] == "Insufficient Data"
     text = export(tmp_path, ExportFormat.TXT, report)[0].read_text("utf-8")
     assert "Internal WAF" in text and results[0].stdout.splitlines()[0] in text

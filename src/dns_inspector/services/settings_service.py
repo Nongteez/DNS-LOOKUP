@@ -19,6 +19,10 @@ class AppSettings:
     window_geometry: str = ""
     # The reference that was chosen last, by "module/profile". Empty: manual rules.
     references: dict[str, str] = field(default_factory=dict)
+    # The providers that are selected for a Cloud WAF analysis, by profile.
+    cloud_providers: dict[str, list[str]] = field(default_factory=dict)
+    # Images of custom DNS servers: the ID of the logo by the key of the resolver.
+    resolver_logos: dict[str, str] = field(default_factory=dict)
 
 
 class SettingsService:
@@ -45,7 +49,14 @@ class SettingsService:
         if defaults.theme not in THEMES:
             defaults.theme = "system"
         defaults.hidden_columns = [c for c in defaults.hidden_columns if isinstance(c, str)]
-        defaults.references = {k: v for k, v in defaults.references.items() if isinstance(v, str)}
+        for name in ("references", "resolver_logos"):
+            texts = {k: v for k, v in getattr(defaults, name).items() if isinstance(v, str)}
+            setattr(defaults, name, texts)
+        defaults.cloud_providers = {
+            profile: [i for i in ids if isinstance(i, str)]
+            for profile, ids in defaults.cloud_providers.items()
+            if isinstance(ids, list)
+        }
         return defaults
 
     def save(self) -> None:

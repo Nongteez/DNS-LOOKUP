@@ -24,7 +24,7 @@ class LookupService:
         self._resolver = resolver
         self._settings = session.settings
         self._control = control
-        self._limiter = limiter or RateLimiter(session.settings.query_delay_ms / 1000)
+        self._limiter = limiter or RateLimiter(session.settings.query_interval_s)
 
     def inspect(self, pending: LookupResult) -> LookupResult:
         best: Lookup | None = None

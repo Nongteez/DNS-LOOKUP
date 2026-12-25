@@ -101,6 +101,16 @@ class RuleAnalyzer(AnalysisModule, ABC):
     # Of references that were stored before they could name a provider or none.
     default_provider: ClassVar[str] = ""
     combines: ClassVar[bool] = False  # one analysis may use several references
+    by_provider: ClassVar[bool] = False  # the user selects providers; domains count once
+    # Which outcome a domain gets when its references differ, the most telling one first: a
+    # domain that lines up with one reference is not "Mixed" because of the others.
+    combine_order: ClassVar[tuple[AnalysisStatus, ...]] = (
+        AnalysisStatus.MATCHED,
+        AnalysisStatus.MIXED,
+        AnalysisStatus.NOT_MATCHED,
+        AnalysisStatus.INSUFFICIENT_DATA,
+        AnalysisStatus.NOT_EVALUATED,
+    )
 
     def check(self, values: dict[str, str]) -> dict[str, FieldCheck]:
         return {f.key: check_field(f, values.get(f.key, "")) for f in self.fields}

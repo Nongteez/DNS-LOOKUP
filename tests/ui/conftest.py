@@ -29,7 +29,7 @@ def window(qtbot, context):
         context.inspections.shutdown()
         for view in w.workspace.results.rule_views:
             view.panel.discard()
-            view.panel.drafts.clear()
+            view.panel.forget_drafts()
 
     qtbot.addWidget(w, before_close_func=stop)
     w.show()

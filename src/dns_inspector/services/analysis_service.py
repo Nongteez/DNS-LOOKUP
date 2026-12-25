@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 
-from dns_inspector.analysis.providers import PRESETS, analyze_references
+from dns_inspector.analysis.provider_statistics import domain_statistics
+from dns_inspector.analysis.providers import PRESETS, analyze_references, names_providers
 from dns_inspector.analysis.registry import RULE_MODULES, rule_module
 from dns_inspector.core.clock import utc_now
 from dns_inspector.core.errors import StorageError, ValidationError
@@ -17,10 +19,17 @@ from dns_inspector.models.analysis_profile import (
     PRESET_PREFIX,
     AnalysisConfiguration,
 )
-from dns_inspector.models.analysis_result import AnalysisRow, AnalysisSession, Reference
+from dns_inspector.models.analysis_result import (
+    AnalysisResult,
+    AnalysisRow,
+    AnalysisSession,
+    Reference,
+)
 from dns_inspector.models.inspection import InspectionSession, SessionStatus
 from dns_inspector.models.lookup_result import LookupResult
 from dns_inspector.storage.repositories import AnalysisRepository, SessionRepository
+
+log = logging.getLogger(__name__)
 
 CONFIG_NAME = "a configuration name"
 
@@ -198,7 +207,8 @@ class AnalysisService:
             raise StorageError("This inspection no longer exists.")
         if inspection.status is SessionStatus.RUNNING:
             raise ValidationError("Wait until the lookups are finished.")
-        results = analyze_references(module, self._sessions.results(inspection_id), references)
+        lookups = self._sessions.results(inspection_id)
+        results = analyze_references(module, lookups, references)
         session = AnalysisSession(
             id=uuid.uuid4().hex,
             inspection_id=inspection_id,
@@ -210,8 +220,29 @@ class AnalysisService:
             counts=AnalysisSession.count_all(results),
             more=tuple(references[1:]),
         )
+        if module.by_provider:
+            session.counts = self._domain_counts(session, lookups, results)
         self._analyses.create(session, results)
+        log.info("Analysis %s stored for %d lookups", module.id, len(results))
         return session
+
+    @staticmethod
+    def _domain_counts(
+        session: AnalysisSession, lookups: Sequence[LookupResult], results: Sequence[AnalysisResult]
+    ) -> dict[str, int]:
+        rows = [AnalysisRow(a, b) for a, b in zip(lookups, results, strict=True)]
+        return domain_statistics(rule_module(session.module_id), session, rows).counts
+
+    def not_used_counts(self, sessions: Sequence[AnalysisSession]) -> dict[str, int]:
+        """Domains that match no selected provider, by analysis. Others are left out."""
+        ids = [
+            s.id
+            for s in sessions
+            if any(m.id == s.module_id and m.by_provider for m in RULE_MODULES)
+            and names_providers(s)
+        ]
+        found = self._analyses.count_not_used(ids) if ids else {}
+        return {i: found.get(i, 0) for i in ids}
 
     def list(self, *inspection_ids: str, module_id: str = "") -> list[AnalysisSession]:
         found = self._analyses.list(inspection_ids)

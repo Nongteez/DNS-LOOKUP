@@ -11,7 +11,7 @@ from collections.abc import Callable, Collection, Hashable, Mapping, Sequence
 from dataclasses import dataclass
 
 from dns_inspector.analysis.base_analyzer import RuleAnalyzer
-from dns_inspector.analysis.providers import PRESETS, ProviderMatch
+from dns_inspector.analysis.providers import NOT_USED, PRESETS, ProviderMatch, selected_providers
 from dns_inspector.models.analysis_result import (
     AnalysisRow,
     AnalysisSession,
@@ -22,7 +22,7 @@ from dns_inspector.models.lookup_result import DnsStatus
 
 STATUS, PROVIDER, DNS_STATUS = "status", "provider", "dns"
 MATCH_TYPE, RECORDS, RESOLVER, REFERENCE = "match", "records", "resolver", "reference"
-NO_PROVIDER = "none"
+NO_PROVIDER, NO_MATCH = "none", "not_used"  # keys beside those of the providers
 
 type Choice = Mapping[str, Collection[Hashable]]  # selected option keys by category
 
@@ -50,19 +50,21 @@ class ResultFilter:
         analysis: AnalysisSession | None = None,
         rows: Sequence[AnalysisRow] = (),
         providers_of: Callable[[AnalysisRow], Sequence[ProviderMatch]] = lambda _: (),
+        not_used: Callable[[AnalysisRow], bool] = lambda _: False,
     ) -> None:
         self._keys: dict[int, dict[str, frozenset[Hashable]]] = {}
         providers: dict[Hashable, ProviderMatch] = {}
         resolvers: dict[Hashable, str] = {}
         for row in rows:
-            named = {(p.provider_id, p.name): p for p in providers_of(row)}
+            named = {p.key: p for p in providers_of(row)}
             for key, provider in named.items():
                 providers.setdefault(key, provider)
             resolvers.setdefault(row.lookup.target, row.lookup.target.label)
             hits = [m for m in row.analysis.matches if m.rule is not None]
+            nobody = NO_MATCH if not_used(row) else NO_PROVIDER
             self._keys[row.lookup.position] = {
                 STATUS: frozenset({row.analysis.status}),
-                PROVIDER: frozenset(named or {NO_PROVIDER}),
+                PROVIDER: frozenset(named or {nobody}),
                 DNS_STATUS: frozenset({row.lookup.dns_status}),
                 MATCH_TYPE: frozenset(kind for m in hits for kind in _match_types(m)),
                 RECORDS: frozenset(_records(row)),
@@ -71,6 +73,9 @@ class ResultFilter:
             }
         references = analysis.all_references if analysis else ()
         several = {r.id if index else "": r.name for index, r in enumerate(references)}
+        named_once = analysis and len(selected_providers(module, analysis)) == len(references)
+        if module.by_provider and named_once:
+            several = {}  # the providers say the same
         found = {p: v.name for p, v in sorted(providers.items(), key=lambda i: _rank(i[1]))}
         self.categories = [
             FilterCategory(
@@ -79,6 +84,8 @@ class ResultFilter:
         ]
         if module.provider_ids:
             options = [FilterOption(key, name, providers[key]) for key, name in found.items()]
+            if module.by_provider:
+                options.append(FilterOption(NO_MATCH, NOT_USED))
             options.append(FilterOption(NO_PROVIDER, "No Provider"))
             self.categories.append(FilterCategory(PROVIDER, "Provider", tuple(options)))
         for key, title, labels in (

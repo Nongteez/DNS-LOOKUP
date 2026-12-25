@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import logging
 from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
@@ -23,6 +24,8 @@ from dns_inspector.core.validators import sanitize_filename
 from dns_inspector.models.analysis_result import AnalysisStatus
 from dns_inspector.models.lookup_result import DnsStatus, LookupResult
 from dns_inspector.services.reports import Column, Report, Table
+
+log = logging.getLogger(__name__)
 
 EXCEL_CELL_LIMIT = 32_767
 
@@ -80,6 +83,8 @@ class ExportService:
                 path.unlink(missing_ok=True)
                 raise
         except OSError as exc:
+            # Without the path: it contains the name of the profile.
+            log.error("Export to %s failed: %s", fmt, exc.strerror or type(exc).__name__)
             raise ExportError(f"The report could not be written: {exc.strerror or exc}") from exc
 
     # -- csv ---------------------------------------------------------------------

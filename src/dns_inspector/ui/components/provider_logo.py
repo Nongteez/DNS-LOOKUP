@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QLabel, QStyleOptionViewItem
 
-from dns_inspector.analysis.providers import ProviderMatch, provider_preset
+from dns_inspector.analysis.providers import NOT_USED, ProviderMatch, provider_preset
 from dns_inspector.services.logo_service import LogoService
 from dns_inspector.ui.components.table import DataTable, RowHover
 from dns_inspector.ui.table_models.list_model import LOGO_ROLE
@@ -29,11 +29,22 @@ from dns_inspector.ui.themes.tokens import LIGHT, Size, Space
 
 _SCALE = 3  # sharp up to 300 % display scaling
 _GAP = 4
+_NAME_ROOM = 40  # a shorter name says nothing
 NO_PROVIDER = "—"
+# Files of the public DNS servers; the first one that exists is used.
+_RESOLVERS = ("google", "quad9", "opendns")
+
+
+def _files(owner: str) -> list[str]:
+    """Packaged images of a provider or resolver. Cloudflare is both."""
+    if preset := provider_preset(owner):
+        return [f"providers/{preset.logo}"]
+    return [f"resolvers/{owner}{kind}" for kind in (".svg", ".png")] if owner in _RESOLVERS else []
 
 
 def _packaged(file: str) -> QImage | None:
-    source = resources.files("dns_inspector") / "assets" / "providers" / file
+    """`file` is a path below the assets, such as "providers/aws.png"."""
+    source = resources.files("dns_inspector").joinpath("assets", *file.split("/"))
     try:
         data = source.read_bytes()
     except OSError:
@@ -87,11 +98,12 @@ class LogoImages:
         self._images: dict[str, tuple[QImage, QPointF, float]] = {}
         self._pixmaps: dict[tuple[object, ...], QPixmap] = {}
 
-    def pixmap(self, provider_id: str, logo: str, size: int) -> QPixmap:
+    def pixmap(self, provider_id: str, logo: str, size: int, fallback: str = "cloud") -> QPixmap:
+        """`provider_id` may also be the key of a resolver. `fallback` is an icon."""
         source = self._source(provider_id, logo)
-        key = (source, size, theme().is_dark)
+        key = (source or fallback, bool(source), size, theme().is_dark)
         if key not in self._pixmaps:
-            self._pixmaps[key] = self._draw(source, size)
+            self._pixmaps[key] = self._paint(self._images.get(source), size, fallback)
         return self._pixmaps[key]
 
     def icon(self, provider_id: str, logo: str, size: int = Size.LOGO) -> QIcon:
@@ -128,11 +140,9 @@ class LogoImages:
             # A missing file is asked for again: a synchronised folder may still deliver it.
             if (data := self._service.load(logo)) and self._keep(logo, QImage.fromData(data)):
                 return logo
-        preset = provider_preset(provider_id)
-        if preset and (
-            preset.logo in self._images or self._keep(preset.logo, _packaged(preset.logo))
-        ):
-            return preset.logo
+        for file in _files(provider_id):
+            if file in self._images or self._keep(file, _packaged(file)):
+                return file
         return ""
 
     def _keep(self, key: str, image: QImage | None) -> bool:
@@ -141,11 +151,10 @@ class LogoImages:
         self._images[key] = (image, *_visible_circle(image))
         return True
 
-    def _draw(self, source: str, size: int) -> QPixmap:
-        return self._paint(self._images.get(source), size)
-
     @staticmethod
-    def _paint(content: tuple[QImage, QPointF, float] | None, size: int) -> QPixmap:
+    def _paint(
+        content: tuple[QImage, QPointF, float] | None, size: int, fallback: str = "cloud"
+    ) -> QPixmap:
         side = size * _SCALE
         pixmap = QPixmap(side, side)
         pixmap.fill(Qt.GlobalColor.transparent)
@@ -179,7 +188,7 @@ class LogoImages:
             icon = round(size * 0.55)
             offset = round((size - icon) / 2 * _SCALE)
             area = QRect(offset, offset, icon * _SCALE, icon * _SCALE)
-            painter.drawPixmap(area, theme().draw("cloud", LIGHT.text_secondary, icon))
+            painter.drawPixmap(area, theme().draw(fallback, LIGHT.text_secondary, icon))
         painter.end()
         pixmap.setDevicePixelRatio(_SCALE)
         return pixmap
@@ -188,9 +197,9 @@ class LogoImages:
 class ProviderLogo(QLabel):
     """One logo of a fixed size."""
 
-    def __init__(self, images: LogoImages, size: int = Size.LOGO) -> None:
+    def __init__(self, images: LogoImages, size: int = Size.LOGO, fallback: str = "cloud") -> None:
         super().__init__()
-        self._images, self._side = images, size
+        self._images, self._side, self._fallback = images, size, fallback
         self._provider, self._logo, self._png = "", "", b""
         self.setFixedSize(size, size)
         theme().changed.connect(self._update)
@@ -208,15 +217,17 @@ class ProviderLogo(QLabel):
         if self._png:
             self.setPixmap(self._images.preview(self._png, self._side))
         else:
-            self.setPixmap(self._images.pixmap(self._provider, self._logo, self._side))
+            self.setPixmap(
+                self._images.pixmap(self._provider, self._logo, self._side, self._fallback)
+            )
 
 
 class LogoCells(RowHover):
-    """Cells that show logos only. The names stay available as text, tooltip and for copying."""
+    """Logos, and after them the names if wanted. Tooltip and copied text always have names."""
 
-    def __init__(self, table: DataTable, images: LogoImages) -> None:
+    def __init__(self, table: DataTable, images: LogoImages, *, names: bool = False) -> None:
         super().__init__(table)
-        self._table, self._images = table, images
+        self._table, self._images, self._names = table, images, names
 
     @property
     def row(self) -> int:
@@ -244,7 +255,15 @@ class LogoCells(RowHover):
         middle = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
         painter.save()
         painter.setPen(theme().color("text_muted"))
-        if not found:
+        if not found and index.data() == NOT_USED:
+            top = area.top() + (area.height() - Size.ICON) // 2
+            left = area.left() + (Size.LOGO_CELL - Size.ICON) // 2
+            icon = theme().icon("minus", "text_secondary")
+            icon.paint(painter, QRect(left, top, Size.ICON, Size.ICON))
+            painter.setPen(theme().color("text_secondary"))
+            text = area.adjusted(Size.LOGO_CELL + _GAP, 0, 0, 0)
+            painter.drawText(text, middle, NOT_USED)
+        elif not found:
             painter.drawText(area, middle, NO_PROVIDER)
         shown = self.fitting(len(found), option.rect.width())
         side = Size.LOGO_CELL
@@ -257,6 +276,15 @@ class LogoCells(RowHover):
             rest = area.adjusted(shown * (side + _GAP), 0, 0, 0)
             painter.setPen(theme().color("text_secondary"))
             painter.drawText(rest, middle, f"+{len(found) - shown}")
+        elif found and self._names:
+            rest = area.adjusted(shown * (side + _GAP), 0, 0, 0)
+            names = ", ".join(p.name for p in found)
+            if rest.width() >= _NAME_ROOM:
+                shape = option.fontMetrics.elidedText(
+                    names, Qt.TextElideMode.ElideRight, rest.width()
+                )
+                painter.setPen(theme().color("text"))
+                painter.drawText(rest, middle, shape)
         painter.restore()
 
     def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:

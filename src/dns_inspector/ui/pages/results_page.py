@@ -221,7 +221,7 @@ class ResultsPage(QWidget):
     def discard(self) -> None:
         for view in self.rule_views:
             view.panel.discard()
-            view.panel.drafts.clear()
+            view.panel.forget_drafts()
 
     # -- loading -------------------------------------------------------------------
 

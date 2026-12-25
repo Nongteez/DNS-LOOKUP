@@ -31,6 +31,14 @@ def make_service(resolver, control=None, **settings):
 # -- commands ---------------------------------------------------------------
 
 
+def test_the_query_delay_can_be_switched_off(resolver):
+    old = ExecutionSettings(**{"query_delay_ms": 700})  # stored before the option existed
+    assert old.use_query_delay and old.query_interval_s == 0.7
+    for on, interval in ((True, 0.7), (False, 0)):
+        service = make_service(resolver, query_delay_ms=700, use_query_delay=on)
+        assert service._limiter._interval == interval
+
+
 def test_command_is_an_argument_list(resolver):
     argv = resolver.build_command(D, "192.0.2.53", 5)
     assert argv == ["nslookup", "-timeout=1", "-retry=1", "app.example.com.", "192.0.2.53"]

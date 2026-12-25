@@ -1,5 +1,66 @@
 # User guide
 
+## Install
+
+### Windows
+
+Windows 11, x64. The installer refuses versions before Windows 10 1809; Windows 10 itself has not been tested.
+
+1. Run `DNS-Inspector-VERSION-Windows-x64-Setup.exe`. It installs for your account and needs no administrator
+   and no internet connection.
+2. Keep or clear **Create a Desktop shortcut**, and choose **Install**.
+3. Start **DNS Inspector** from the Desktop or the Start menu.
+
+If Windows says that the publisher is unknown, the package is an unsigned test build. Install it only if you
+got it directly from the project owner, and compare its [checksum](#check-a-download). If Smart App Control or
+your organisation blocks it, do not switch off the protection: ask the owner for a signed package.
+
+**Portable:** unpack the whole `Portable.zip` to a folder and start `DNS Inspector.exe` there. It uses the same
+data folder as the installed application. To keep the data somewhere else for one session, start it with
+`--storage-dir PATH`.
+
+### macOS
+
+macOS 14 or newer. Not built or tested yet; these are the planned steps.
+
+1. Open the DMG: `arm64` for Apple Silicon, `x64` for Intel.
+2. Drag **DNS Inspector** to **Applications** and open it from there. Keep it in the Dock if you like.
+3. macOS asks for access to the Desktop, because the default data folder is there. If you refuse, the
+   application suggests another folder. To allow it later, open **System Settings > Privacy & Security > Files
+   and Folders**.
+
+### Update
+
+Close DNS Inspector and install the new version over the old one. Profiles, results, reports and settings are
+in the data folder and stay as they are. For the portable version, replace the unpacked folder.
+
+### Uninstall
+
+- **Windows:** Settings > Apps > Installed apps > DNS Inspector > Uninstall.
+- **macOS:** move DNS Inspector from Applications to the Trash.
+
+The data folder stays. Delete it yourself if you no longer need it.
+
+### Check a download
+
+The owner sends `SHA256SUMS.txt` with the package. In PowerShell, compare the result with the line in it:
+
+```powershell
+Get-FileHash .\DNS-Inspector-1.2.0-Windows-x64-Setup.exe
+```
+
+### If something goes wrong
+
+- **The application does not start:** the message names a file, `startup-error.log`. It is in
+  `%LOCALAPPDATA%\DNS Inspector` on Windows and `~/Library/Preferences/DNS Inspector` on macOS.
+- **Other errors:** see `logs/app.log` in the data folder. Up to four files of 1 MB are kept. They contain
+  versions, times, counts and errors, not your domains or DNS answers. Nothing is sent anywhere; read a log
+  before you give it to someone.
+- **The data folder cannot be used:** the application explains why and suggests a folder in your user profile.
+  On Windows, Controlled folder access can block the Desktop. Data that is already in the first folder is not
+  copied.
+- **Setup says that DNS Inspector is running:** close its window and choose OK.
+
 ## First start
 
 The application asks where to store its data. The default is a `DNS Inspector` folder on your
@@ -135,12 +196,39 @@ is meant. When ranges overlap, the most specific one is shown.
 
 Compares every resolved address with your WAF networks.
 
-### Radware Cloud WAF and Custom Analysis
+### Cloud WAF
 
-Both compare CNAMEs and addresses with a **reference**. Choose one in the list and select **Apply**. Nothing is looked up again.
-Both tabs offer the same list:
+Compares CNAMEs and addresses with one or more **providers** at once. Nothing is looked up again.
 
-- **Not used:** enter or import the rules yourself. They are saved automatically for this profile and tab, and are still
+1. Select providers on the right. Each has its own rules, which are never mixed. The selection is remembered for the
+   profile; nothing is selected for you.
+2. To see or change the rules of a provider, click its name. **Expected CNAME Patterns** and **Reference IP Addresses /
+   CIDR** below the list show the rules of the highlighted provider, one per line. This does not change its check box.
+3. Choose **Apply Analysis**. A changed selection or rule counts only after you apply again.
+
+Your edits are kept while you switch between providers. Apply Analysis saves them; if a rule of a selected provider is
+invalid, it shows that line instead. Built-in providers never change: your version is saved as a provider of your own, for
+example "AWS (custom)", and takes its place in the selection. Edits of a built-in provider that is not selected are not
+saved, and closing the application asks first. A provider that is available in all profiles changes in all of them.
+
+The settings button of a provider also opens its name, logo, source and date. **+** adds a provider. Your own
+providers can also be duplicated, shared with all profiles and deleted. Custom Analysis offers the same list.
+
+The cards count every domain once, also with several DNS servers. **Provider Breakdown** shows the domains and share of
+each selected provider. A domain that matches several providers counts for each, so the shares can exceed 100%.
+
+**Not used** means: the domain was resolved, the answer had what every selected provider needs, and none matched. It is
+not a provider and cannot be selected. Failed lookups, NXDOMAIN and Insufficient Data are never "Not used". Radware, AWS
+and Azure are known by CNAME only, so a domain without a CNAME gives Insufficient Data while one of them is selected.
+
+If you entered rules by hand on this tab in an earlier version, **Add earlier manual rules…** saves them as a provider.
+Earlier analyses stay as they are.
+
+### Custom Analysis
+
+Compares CNAMEs and addresses with a **reference**. Choose one in the list and select **Apply**. Nothing is looked up again.
+
+- **Not used:** enter or import the rules yourself. They are saved automatically for this profile, and are still
   there when you return from another reference. A match says Matched but names no provider and shows no logo, even if
   a rule looks like a provider's name. Without rules nothing is evaluated.
 - **Built-in Presets:** the four providers below.
@@ -172,7 +260,8 @@ sends the image anywhere.
 **Compare Also With…** in Custom Analysis adds more references to the same analysis. The best result of all references
 is the status; the details show each reference on its own.
 
-The **Provider** column shows the logo of every provider with a match and "—" without one. Point at it for the name, the
+The **Provider** column of both tabs shows the logo of every provider with a match and "—" without one; Cloud WAF adds
+the names. Point at it for the name, the
 reference and the matching rule. You can also search for a provider's name. Reports name the providers in text.
 
 | CNAME rule | Matches |
@@ -189,7 +278,7 @@ matches, the status is Mixed.
 **Filter** above the results offers what the inspection contains: analysis status, provider, DNS status, type of match,
 DNS records, DNS server and, with several references, the reference that matched. Several options in one section show rows
 with any of them; sections and the search text apply together. **No Provider** finds rows without a provider, also those
-that match your manual rules. **Show all** clears the filter. Internal WAF has no provider section. Exports of filtered
+that match your manual rules. Cloud WAF also has **Not used**. **Show all** clears the filter. Internal WAF has no provider section. Exports of filtered
 rows follow the filter; the cards above always count all rows.
 
 ### Analysis status
@@ -217,6 +306,10 @@ with at least two DNS servers and uses the stored results. Nothing is looked up 
 | Insufficient Data | A result is missing or incomplete, or only some servers reported a CNAME |
 | Identical | All servers gave the same records. Order and response time do not count |
 | Unresolved | All servers gave the same negative answer |
+
+The check box on each server card chooses what is compared. All servers are selected when you open an inspection, and at
+least two stay selected. The columns, statuses, counts, search and exports of this tab follow the selection. The stored
+inspection does not change.
 
 The first status in this list that applies is used. Choose the records to compare in the list beside **Export**.
 "No record" is an answer; "Not checked", "Not reported" and "Not collected" mean that the information is missing.

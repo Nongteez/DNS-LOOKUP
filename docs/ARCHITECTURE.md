@@ -47,9 +47,9 @@ finished results.
 | Module | ID | Rules |
 |---|---|---|
 | Internal WAF | `internal_waf` | Addresses and CIDR ranges with labels |
-| Radware Cloud WAF | `radware_cwaf` | CNAME targets, patterns and chains; addresses and CIDR ranges; source and date of the data |
+| Cloud WAF | `radware_cwaf` (stored, never rename) | CNAME targets, patterns and chains; addresses and CIDR ranges; source and date of the data; one or more providers at once |
 | DNS Comparison | `side_by_side` | None; needs two DNS servers. Calculated when shown, not stored (ADR-028) |
-| Custom Analysis | `custom_cidr` | The same fields and references as Radware, and several references at once |
+| Custom Analysis | `custom_cidr` | The same fields and references as Cloud WAF, manual rules, and several references at once |
 | Resolver Comparison | `dns_comparison` | None; needs two DNS servers. Calculated when shown, not stored |
 
 `AnalysisModule` declares ID, name, icon, description, note, minimum number of servers and
@@ -71,6 +71,13 @@ different kind of view also needs a branch in `ResultsPage._create_view`.
   several references, and `find_providers`, which names the providers that stored matches prove.
 - To add a preset: a `ProviderPreset` with documented entries, a logo in `assets/providers`, its ID in `provider_ids` of
   the module, and a test. Its ID is stored with analyses and must never change.
+- `by_provider` marks a module where the user selects providers (Cloud WAF). It gets `ProvidersPanel` instead of
+  `RulesPanel`, the provider breakdown, "Not used" and counts by domain. `combine_order` decides which status wins when
+  references differ (ADR-032).
+- `analysis/provider_statistics.py` counts domains and providers of an analysis and decides what is "Not used". The cards,
+  the breakdown, the table, filters and reports use it. History counts "Not used" with SQL in
+  `AnalysisRepository.count_not_used`; both must follow the same rule.
+- The selected providers of a profile are in `settings.json` under `cloud_providers`.
 - `ReferenceAnalyzer` holds the fields and rules shared by the two reference modules. A list with addresses only keeps the
   older meaning in Custom Analysis: no address gives Not Evaluated.
 - `services/logo_service.py` checks, redraws and stores images; `StorageLayout.logos` is their folder. The database
@@ -78,6 +85,8 @@ different kind of view also needs a branch in `ResultsPage._create_view`.
 - The reference modules share their profiles: `AnalysisService.configurations` returns those of both. Manual rules
   ("Not used") are one configuration per module and profile with the key `manual`, from `AnalysisService.manual`.
   `find_providers` skips a reference with this key, also in old analyses.
+- `ProvidersPanel.drafts` holds edits of its two fields in memory. `prepare`, called before an analysis, checks the
+  selected providers and saves the edits; an edited preset becomes a copy (ADR-033). `RulesPanel.prepare` saves no profile.
 - `RulesPanel.drafts` holds unsaved edits of profiles and presets in memory. Only `save_changes` writes them. The last
   selection is in `settings.json` under `references`.
 - `analysis/result_filter.py` decides what an analysis can be filtered by, from its stored rows; `FilterPanel` shows it.
@@ -130,5 +139,9 @@ The reasons behind the design, and accepted deviations from the specification, a
 - SQL uses parameters. Imports have limits for file size, unpacked size, rows and columns.
 - CSV cells that could be formulas get a leading apostrophe; Excel cells are stored as text.
 - User text is shown as plain text, also in tooltips, where Qt would otherwise render HTML.
-- Logs hold errors, not lookup results.
+- Logs hold versions, counts, events and errors, not domains, addresses, profile names or lookup results. The size is
+  limited to four files of 1 MB. An error before the storage folder is open replaces `startup-error.log` beside
+  `location.json`.
+- `--self-check` (`self_check.py`) opens the window of a package, draws the pages, reads an Excel file and closes. It
+  needs `--storage-dir` and sends no DNS query. The build scripts use it.
 - The database is not encrypted. Protect the folder with disk encryption if policy requires it.

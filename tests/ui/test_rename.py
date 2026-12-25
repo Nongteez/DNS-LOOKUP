@@ -214,7 +214,11 @@ def test_former_package_still_starts_the_application():
 
 
 def test_former_name_is_only_used_for_compatibility():
-    allowed = {"src/dns_inspector/__init__.py", "scripts/install_shortcut.ps1"}
+    allowed = {
+        "src/dns_inspector/__init__.py",
+        "scripts/windows/build.ps1",
+        "scripts/install_shortcut.ps1",
+    }
     allowed |= {"scripts/macos/common.sh"}
     found = set()
     for folder in ("src", "scripts", "packaging"):

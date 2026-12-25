@@ -4,16 +4,21 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QStackedLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QStackedLayout, QVBoxLayout, QWidget
 
 from dns_inspector.core.clock import plural
 from dns_inspector.core.errors import AppError
 from dns_inspector.models.resolver import DnsTarget, Resolver
+from dns_inspector.services.logo_service import LogoService
 from dns_inspector.services.resolver_service import ResolverService
 from dns_inspector.ui.components.basic import Button, EmptyState, label
+from dns_inspector.ui.components.logo_picker import LogoPicker
+from dns_inspector.ui.components.provider_logo import LogoImages
+from dns_inspector.ui.components.resolver_selector import CUSTOM_ICON
 from dns_inspector.ui.components.table import DataTable
 from dns_inspector.ui.dialogs.base import Dialog, confirm, show_error
 from dns_inspector.ui.table_models.list_model import ListColumn, ListModel
+from dns_inspector.ui.themes.tokens import Space
 
 
 def confirm_public_dns(parent: QWidget | None, domains: int, targets: Sequence[DnsTarget]) -> bool:
@@ -33,12 +38,35 @@ class ResolverForm(Dialog):
     """Create or edit one custom resolver."""
 
     def __init__(
-        self, parent: QWidget | None, service: ResolverService, resolver: Resolver | None = None
+        self,
+        parent: QWidget | None,
+        service: ResolverService,
+        logos: LogoService,
+        resolver: Resolver | None = None,
     ) -> None:
-        super().__init__(parent, "Edit custom DNS" if resolver else "Add custom DNS")
+        super().__init__(parent, "Edit custom DNS" if resolver else "Add custom DNS", width=560)
         self._service = service
         self._resolver = resolver
         self.error = label("", "error", wrap=True)
+        self.picker = LogoPicker(
+            self,
+            LogoImages(logos),
+            logos,
+            logo_id=service.logo(resolver.key) if resolver else "",
+            name=resolver.name if resolver else "",
+            fallback=CUSTOM_ICON,
+        )
+        top = QHBoxLayout()
+        top.setSpacing(Space.LG)
+        top.addWidget(self.picker.logo)
+        side = QVBoxLayout()
+        side.setSpacing(Space.XS)
+        side.addWidget(label("Logo", "strong"))
+        side.addLayout(self.picker.row)
+        side.addWidget(self.picker.error)
+        side.addStretch()
+        top.addLayout(side, 1)
+        self.body.addLayout(top)
         self.name = self._field("Name", "For example: Head office DNS")
         self.primary = self._field("Primary server", "IPv4 or IPv6 address")
         self.secondary = self._field("Secondary server (optional)", "IPv4 or IPv6 address")
@@ -72,7 +100,11 @@ class ResolverForm(Dialog):
     def _save(self) -> None:
         key = self._resolver.key if self._resolver else ""
         try:
-            self._service.save(self.name.text(), self.primary.text(), self.secondary.text(), key)
+            logo = self.picker.store()
+            saved = self._service.save(
+                self.name.text(), self.primary.text(), self.secondary.text(), key
+            )
+            self._service.set_logo(saved.key, logo)
         except AppError as exc:
             self.error.setText(str(exc))
         else:
@@ -89,11 +121,13 @@ _COLUMNS: list[ListColumn[Resolver]] = [
 class CustomDnsDialog(Dialog):
     """List of the saved custom resolvers. They are available in every profile."""
 
-    def __init__(self, parent: QWidget | None, service: ResolverService) -> None:
+    def __init__(
+        self, parent: QWidget | None, service: ResolverService, logos: LogoService
+    ) -> None:
         super().__init__(
             parent, "Custom DNS", "Saved servers are available in every profile.", width=560
         )
-        self._service = service
+        self._service, self._logos = service, logos
         bar = QHBoxLayout()
         self.add = Button("Add…", "plus", on_click=lambda: self._edit(None))
         self.edit = Button("Edit…", "pencil", on_click=lambda: self._edit(self._selected()))
@@ -136,7 +170,7 @@ class CustomDnsDialog(Dialog):
         self._update_buttons()
 
     def _edit(self, resolver: Resolver | None) -> None:
-        if ResolverForm(self, self._service, resolver).exec():
+        if ResolverForm(self, self._service, self._logos, resolver).exec():
             self._reload()
 
     def _delete(self) -> None:

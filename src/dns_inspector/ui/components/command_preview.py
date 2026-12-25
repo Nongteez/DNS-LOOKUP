@@ -57,7 +57,6 @@ class _Screen(QPlainTextEdit):
 class CommandPreview(QFrame):
     def __init__(self, *, windows: bool) -> None:
         super().__init__()
-        self._prompt, self._remark = ("C:\\> ", "REM ") if windows else ("$ ", "# ")
         self.commands: list[str] = []
         self.setProperty("surface", "terminal")
         layout = QVBoxLayout(self)
@@ -81,7 +80,7 @@ class CommandPreview(QFrame):
         layout.addWidget(self.screen_text)
 
     def text(self) -> str:
-        """Everything that is shown, with prompts."""
+        """Everything that is shown, with the names of the servers."""
         return self.screen_text.toPlainText()
 
     def show_commands(self, groups: Sequence[CommandGroup]) -> None:
@@ -90,9 +89,9 @@ class CommandPreview(QFrame):
         parts: list[tuple[str, str]] = []
         for index, (name, commands) in enumerate(groups):
             gap = "\n\n" if index else ""
-            parts.append((f"{gap}{self._remark}{name}", "terminal_muted"))
+            parts.append((f"{gap}{name}", "terminal_muted"))
             for command in commands:
-                parts += [(f"\n{self._prompt}", "terminal_muted"), *_highlight(command)]
+                parts += [("\n", "terminal_muted"), *_highlight(command)]
         self._write(parts)
 
     def show_message(self, text: str) -> None:

@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
 
 from PySide6.QtCore import QModelIndex, Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from dns_inspector.analysis.base_analyzer import RuleAnalyzer
-from dns_inspector.analysis.providers import ProviderMatch, find_providers
+from dns_inspector.analysis.provider_statistics import domain_statistics, is_not_used
+from dns_inspector.analysis.providers import NOT_USED, ProviderMatch, find_providers
 from dns_inspector.analysis.result_filter import ResultFilter
 from dns_inspector.app import AppContext
 from dns_inspector.core.clock import local_text, plural
-from dns_inspector.models.analysis_profile import PRESET_PREFIX
 from dns_inspector.models.analysis_result import (
     AnalysisResult,
     AnalysisRow,
@@ -25,6 +24,7 @@ from dns_inspector.models.lookup_result import LookupResult
 from dns_inspector.services.reports import AnalysisData, analysis_report
 from dns_inspector.ui.actions import Notify
 from dns_inspector.ui.analysis_views.base_view import ResultsView
+from dns_inspector.ui.analysis_views.providers_panel import ProvidersPanel
 from dns_inspector.ui.analysis_views.rules_panel import RulesPanel
 from dns_inspector.ui.components.basic import (
     Button,
@@ -35,6 +35,7 @@ from dns_inspector.ui.components.basic import (
 from dns_inspector.ui.components.editor import LineEditor
 from dns_inspector.ui.components.facts import Fact, FactGroup
 from dns_inspector.ui.components.filter_panel import FilterPanel
+from dns_inspector.ui.components.provider_breakdown import ProviderBreakdown
 from dns_inspector.ui.components.provider_logo import LogoCells, provider_tooltip
 from dns_inspector.ui.components.summary import Metric, SummaryCards
 from dns_inspector.ui.components.table import DataTable
@@ -48,11 +49,22 @@ from dns_inspector.workers.task import run_in_background
 PROVIDER, RESOLVER = "Provider", "Requested DNS Resolver"  # column titles
 
 type Providers = Callable[[AnalysisRow], list[ProviderMatch]]
+type Test = Callable[[AnalysisRow], bool]
 
 
-def _columns(module: RuleAnalyzer, providers: Providers) -> list[ListColumn[AnalysisRow]]:
+def _columns(
+    module: RuleAnalyzer, providers: Providers, not_used: Test
+) -> list[ListColumn[AnalysisRow]]:
     def style(row: AnalysisRow) -> tuple[str, str]:
         return ANALYSIS_STYLE[row.analysis.status]
+
+    def provider_text(row: AnalysisRow) -> str:
+        return NOT_USED if not_used(row) else ", ".join(p.name for p in providers(row))
+
+    def provider_tip(row: AnalysisRow) -> str:
+        if not_used(row):
+            return "Not used: the DNS answer matches none of the selected providers"
+        return provider_tooltip(providers(row))
 
     def muted(_: AnalysisRow) -> str:
         return "text_secondary"
@@ -86,10 +98,11 @@ def _columns(module: RuleAnalyzer, providers: Providers) -> list[ListColumn[Anal
             1,
             ListColumn(
                 PROVIDER,
-                96,  # three logos, or two and a number
-                lambda r: ", ".join(p.name for p in providers(r)),
+                # Three logos, or two and a number. Names need room after four logos.
+                200 if module.by_provider else 96,
+                provider_text,
                 logos=providers,
-                tip=lambda r: provider_tooltip(providers(r)),
+                tip=provider_tip,
             ),
         )
     if module.uses_cname:
@@ -121,14 +134,20 @@ class RulesView(ResultsView):
             ]
         )
         layout.addWidget(self.metrics)
-        self.panel = RulesPanel(context, module, self.images)
+        self.breakdown = ProviderBreakdown(self.images)
+        self.breakdown.setVisible(False)
+        layout.addWidget(self.breakdown)
+        kind = ProvidersPanel if module.by_provider else RulesPanel
+        self.panel: ProvidersPanel | RulesPanel = kind(context, module, self.images)
         self.panel.apply_requested.connect(self.apply)
         self.panel.changed.connect(self._update_state)
         self._side = QStackedWidget()
         self._side.addWidget(self.panel)
         self._side.addWidget(self.details)
 
-        self.model: ListModel[AnalysisRow] = ListModel(_columns(module, self._providers_in))
+        self.model: ListModel[AnalysisRow] = ListModel(
+            _columns(module, self._providers_in, self._not_used)
+        )
         self.filter: ListFilter[AnalysisRow] = ListFilter(self.model)
         self._use_table(DataTable(self.filter, f"{module.name} results"))
         self.table.setSortingEnabled(True)
@@ -136,7 +155,7 @@ class RulesView(ResultsView):
         for index, column in enumerate(self.model.columns):
             self.table.setColumnWidth(index, column.width)
             if column.logos:
-                cells = LogoCells(self.table, self.images)
+                cells = LogoCells(self.table, self.images, names=module.by_provider)
                 self.table.setItemDelegateForColumn(index, cells)
 
         self.run_button = Button("Run NSLookup", "play", on_click=self.run_requested.emit)
@@ -197,7 +216,7 @@ class RulesView(ResultsView):
         resolver = next(i for i, c in enumerate(self.model.columns) if c.title == RESOLVER)
         self.table.setColumnHidden(resolver, not compares)
         self.metrics.titles["Total Domains"].setText(
-            "Total Lookups" if compares else "Total Domains"
+            "Total Lookups" if compares and not self.module.by_provider else "Total Domains"
         )
         self._reload()
 
@@ -215,10 +234,6 @@ class RulesView(ResultsView):
         )
         found = next((a for a in self.analyses if a.id == chosen), None)
         self._show_analysis(found or (self.analyses[0] if self.analyses else None))
-        # A preset is not stored, so the panel cannot know by itself that it was in use.
-        used = self.analysis.config_id if self.analysis else ""
-        if used.startswith(PRESET_PREFIX) and self.panel.is_undecided:
-            self._load_references()
 
     def show_analysis(self, analysis_id: str) -> None:
         """Open a stored analysis and the configuration it came from."""
@@ -229,8 +244,7 @@ class RulesView(ResultsView):
     def _load_references(self) -> None:
         """Select the references of the shown analysis, as far as they still exist."""
         if self.analysis and self.session:
-            self.panel.load(self.session.profile_id, self.analysis.config_id)
-            self.panel.set_more([r.id for r in self.analysis.more])
+            self.panel.load_analysis(self.session.profile_id, self.analysis)
 
     def _show_analysis(self, analysis: AnalysisSession | None) -> None:
         self.close_details()
@@ -244,18 +258,25 @@ class RulesView(ResultsView):
         }
         # The old filter does not know the new rows.
         self.filter.set_filter(None)
-        self._options = ResultFilter(self.module, analysis, rows, self._providers_in)
+        self._options = ResultFilter(
+            self.module, analysis, rows, self._providers_in, self._not_used
+        )
         self.model.set_rows(rows)
         self.filters.show_categories(self._options.categories)
         self._apply_filter()
         if analysis:
             self.analysis_box.setCurrentIndex(self.analyses.index(analysis))
             self.analysis_box.setToolTip(tooltip(self.analysis_box.currentText()))
-            parts = analysis_parts(self.module, analysis)
+            total, counts = analysis.total, analysis.counts
+            if self.module.by_provider:
+                statistics = domain_statistics(self.module, analysis, rows)
+                total, counts = statistics.total, statistics.counts
+                self.breakdown.show_counts(statistics.providers)
+            parts = analysis_parts(self.module, counts)
             self.metrics.set_values(
-                {"Total Domains": analysis.total} | {name: count for name, count, _ in parts},
+                {"Total Domains": total} | {name: count for name, count, _ in parts},
                 parts,
-                analysis.total,
+                total,
             )
         self._update_state()
 
@@ -287,6 +308,7 @@ class RulesView(ResultsView):
         )
         self.panel.set_stale(stale)
         self.metrics.setVisible(self.analysis is not None)
+        self.breakdown.setVisible(self.analysis is not None and bool(self.breakdown.chips))
         self.context_bar.setVisible(self.analysis is not None)
         if self.analysis:
             self.update_shown()
@@ -299,6 +321,11 @@ class RulesView(ResultsView):
         if self.live:
             return "Lookups are still running", (
                 "The analysis is available when the inspection is finished."
+            )
+        if not has_rules and self.module.by_provider:
+            return "No provider selected", (
+                f"{self.module.description} Select one or more on the right, then choose "
+                f"{self.module.action}."
             )
         if not has_rules:
             how = "Enter the rules on the right"
@@ -315,15 +342,12 @@ class RulesView(ResultsView):
     # -- actions -----------------------------------------------------------------------
 
     def apply(self) -> None:
-        if not self.session or self.live or self._applying or not self.panel.flush():
+        if not self.session or self.live or self._applying or not self.panel.prepare():
             return
         inspection_id = self.session.id
-        used = self.panel.references()[0]
-        # A profile from another tab is used with the rules of this one.
-        config = replace(
-            self.panel.current, module_id=self.module.id, name=used.name, values=used.values
-        )
-        more = self.panel.more()
+        if not (selection := self.panel.selection()):
+            return
+        config, *more = selection
         self._applying = True
         self._update_state()
 
@@ -355,7 +379,8 @@ class RulesView(ResultsView):
             f"{analysis.title}, applied {local_text(analysis.created_at)}",
             width=560,
         )
-        for field in self.module.fields:
+        several = self.module.by_provider and bool(analysis.more)
+        for field in () if several else self.module.fields:
             dialog.body.addWidget(label(field.label, "strong"))
             text = analysis.values.get(field.key, "")
             if field.kind.is_rules:
@@ -365,13 +390,20 @@ class RulesView(ResultsView):
                 dialog.body.addWidget(view)
             else:
                 dialog.body.addWidget(label(text or "Not recorded", "secondary", wrap=True))
-        if analysis.more:
+        if several:
+            view = LineEditor("Rules by provider", "None")
+            view.setPlainText("\n\n".join(map(self._reference_text, analysis.all_references)))
+            view.setReadOnly(True)
+            view.setMinimumHeight(320)
+            dialog.body.addWidget(view)
+        elif analysis.more:
             dialog.body.addWidget(label("Also compared with", "strong"))
             view = LineEditor("Also compared with", "None")
             view.setPlainText("\n\n".join(map(self._reference_text, analysis.more)))
             view.setReadOnly(True)
             dialog.body.addWidget(view)
-        dialog.add_button("Save as Configuration…", on_click=lambda: dialog.done(2))
+        if not several:
+            dialog.add_button("Save as Configuration…", on_click=lambda: dialog.done(2))
         dialog.add_button("Close", "primary", default=True)
         if dialog.exec() == 2 and self.session:
             name = self._context.analyses.free_name(
@@ -380,8 +412,11 @@ class RulesView(ResultsView):
             self.panel.create(dict(analysis.values), name)
 
     def _reference_text(self, reference: Reference) -> str:
-        rules = (reference.values.get(f.key, "") for f in self.module.fields if f.kind.is_rules)
-        return "\n".join([f"# {reference.name}", *(text for text in rules if text.strip())])
+        lines = [f"# {reference.name}"]
+        for field in self.module.fields:
+            if text := reference.values.get(field.key, "").strip():
+                lines.append(text if field.kind.is_rules else f"# {field.label}: {text}")
+        return "\n".join(lines)
 
     def _show_details(self, on: bool) -> None:
         self._side.setCurrentWidget(self.details if on else self.panel)
@@ -396,6 +431,9 @@ class RulesView(ResultsView):
 
     def _providers_in(self, row: AnalysisRow) -> list[ProviderMatch]:
         return self.providers_of(row.lookup)
+
+    def _not_used(self, row: AnalysisRow) -> bool:
+        return bool(self.analysis) and is_not_used(self.module, self.analysis, row)
 
     def details_facts(self) -> list[FactGroup]:
         if not self.analysis or not self.session:
@@ -412,7 +450,9 @@ class RulesView(ResultsView):
             Fact("Configuration", used.title),
             Fact("Reference rules", f"{rules:,}"),
         ]
-        for field in self.module.fields:
+        if self.module.by_provider:
+            facts[2] = Fact("Providers", "\n".join(r.name for r in used.all_references))
+        for field in () if used.more else self.module.fields:
             if not field.kind.is_rules and (text := used.values.get(field.key, "").strip()):
                 facts.append(Fact(field.label, text))
         facts.append(Fact("Based on inspection", local_text(self.session.started_at)))
@@ -437,6 +477,7 @@ class RulesView(ResultsView):
             texts = [*row.lookup.search_text]
             texts += [t for m in row.analysis.matches for t in (m.rule or "", m.label)]
             texts += [p.name for p in self._providers_in(row)]
+            texts += [NOT_USED] if self._not_used(row) else []
             return not needle or any(needle in t.casefold() for t in texts)
 
         self.filter.set_filter(accepts if chosen or needle else None)

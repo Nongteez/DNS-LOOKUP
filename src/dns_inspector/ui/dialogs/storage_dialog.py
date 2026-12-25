@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QFileDialog, QWidget
 
 from dns_inspector import APP_NAME, FORMER_NAME
 from dns_inspector.platform.desktop_path import cloud_service_for
+from dns_inspector.storage.layout import StorageLayout
 from dns_inspector.ui.components.basic import Banner, label
 from dns_inspector.ui.dialogs.base import Dialog
 
@@ -18,12 +19,12 @@ def pick_storage_folder(parent: QWidget | None, start: Path) -> Path | None:
     if not chosen:
         return None
     path = Path(chosen)
-    is_ours = path.name in (APP_NAME, FORMER_NAME) or (path / "data" / "inspector.db").exists()
+    is_ours = path.name in (APP_NAME, FORMER_NAME) or StorageLayout(path).has_data()
     return path if is_ours else path / APP_NAME
 
 
 class StorageDialog(Dialog):
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, note: str = "") -> None:
         super().__init__(
             None,
             "Where your data is stored",
@@ -32,6 +33,8 @@ class StorageDialog(Dialog):
             width=520,
         )
         self.path = path
+        if note:
+            self.body.addWidget(Banner("warning", note))
         self.body.addWidget(label("Storage folder", "strong"))
         self._folder = label("", "mono", wrap=True, selectable=True)
         self.body.addWidget(self._folder)

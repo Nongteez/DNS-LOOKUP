@@ -27,9 +27,9 @@ def load_migrations() -> list[tuple[int, str]]:
 
 def needs_upgrade(path: Path) -> bool:
     """True when opening this database would convert it to a newer format."""
-    if not path.is_file():
-        return False
     try:
+        if not path.is_file():
+            return False
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
     except (OSError, sqlite3.Error):
@@ -86,6 +86,7 @@ class Database:
         pending = [(number, sql) for number, sql in self._migrations if number > version]
         if pending and version > 0:
             self.backup("before-migration")
+            log.info("Updating the database from version %d", version)
         for number, sql in pending:
             try:
                 self.connection.executescript(
@@ -96,6 +97,8 @@ class Database:
                 if self.connection.in_transaction:
                     self.connection.execute("ROLLBACK")
                 raise
+        action = "opened" if not pending else "updated" if version else "created"
+        log.info("Database %s, version %d", action, self.version)
 
     @property
     def connection(self) -> sqlite3.Connection:

@@ -1,0 +1,169 @@
+# Tests the source and builds the packages for Windows and macOS. Start it by hand (Actions > Build
+# packages > Run workflow) or push a version tag. It never publishes a release: the packages are
+# artifacts of the run, which people with access to the repository can download.
+name: Build packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+
+env:
+  PYTHON_VERSION: "3.13"
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          architecture: x64
+      - name: Compare the tag with the version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(python packaging/release_info.py version)"
+      - name: Install dependencies
+        run: python -m pip install -c packaging/constraints.txt -e ".[dev]"
+      - name: Check the code
+        run: |
+          python -m ruff check .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m ruff format --check .
+      - name: Run the tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest
+      - name: Import the signing certificate
+        id: certificate
+        env:
+          CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:CERTIFICATE) { Write-Output 'No certificate: these are unsigned test builds'; exit 0 }
+          $file = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          try {
+            [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($env:CERTIFICATE))
+            $password = ConvertTo-SecureString $env:PASSWORD -AsPlainText -Force
+            $found = Import-PfxCertificate -FilePath $file -Password $password -CertStoreLocation Cert:\CurrentUser\My
+          } finally { Remove-Item $file -ErrorAction SilentlyContinue }
+          "thumbprint=$($found.Thumbprint)" >> $env:GITHUB_OUTPUT
+      - name: Build the packages
+        shell: powershell
+        env:
+          DNS_INSPECTOR_SIGN_THUMBPRINT: ${{ steps.certificate.outputs.thumbprint }}
+        run: .\scripts\windows\build.ps1 -Python (Get-Command python).Source
+      - name: Test the installer
+        shell: powershell
+        run: .\scripts\windows\test_installer.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: |
+            dist/windows/DNS-Inspector-*
+            dist/windows/BUILD-INFO.txt
+          if-no-files-found: error
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      DNS_INSPECTOR_VENV: ${{ github.workspace }}/.venv
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install dependencies
+        run: |
+          python -m venv "$DNS_INSPECTOR_VENV"
+          bash scripts/macos/setup.command --dev
+      - name: Run the tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: '"$DNS_INSPECTOR_VENV/bin/python" -m pytest'
+      - name: Import the signing certificate and notary credentials
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: |
+          [ -n "$CERTIFICATE" ] || { echo "No certificate: these are unsigned test builds"; exit 0; }
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          SECRET="$(openssl rand -hex 24)"
+          echo "::add-mask::$SECRET"
+          trap 'rm -f "$RUNNER_TEMP/signing.p12" "$RUNNER_TEMP/notary.p8"' EXIT
+          echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$SECRET" "$KEYCHAIN"
+          security set-keychain-settings -lut 7200 "$KEYCHAIN"
+          security unlock-keychain -p "$SECRET" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/signing.p12" -P "$PASSWORD" -k "$KEYCHAIN" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$SECRET" "$KEYCHAIN" >/dev/null
+          security default-keychain -s "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          echo "DNS_INSPECTOR_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          if [ -n "$NOTARY_KEY" ]; then
+            echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+            xcrun notarytool store-credentials dns-inspector --key "$RUNNER_TEMP/notary.p8" \
+              --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
+            echo "DNS_INSPECTOR_NOTARY_PROFILE=dns-inspector" >> "$GITHUB_ENV"
+          fi
+      - name: Build the packages
+        run: bash scripts/macos/package.command
+      - name: Start the application from the disk image
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" dist/macos/DNS-Inspector-*.dmg
+          test -L "$RUNNER_TEMP/image/Applications"
+          mkdir "$RUNNER_TEMP/installed"
+          ditto "$RUNNER_TEMP/image/DNS Inspector.app" "$RUNNER_TEMP/installed/DNS Inspector.app"
+          hdiutil detach "$RUNNER_TEMP/image"
+          "$RUNNER_TEMP/installed/DNS Inspector.app/Contents/MacOS/DNS Inspector" \
+            --self-check --storage-dir "$RUNNER_TEMP/data"
+          cat "$RUNNER_TEMP/data/logs/app.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            dist/macos/DNS-Inspector-*
+            dist/macos/BUILD-INFO-*.txt
+          if-no-files-found: error
+
+  checksums:
+    name: Checksums
+    needs: [windows, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+      - name: Collect the packages in the layout of the dist folder
+        run: |
+          mkdir -p dist/macos
+          mv dist/macos-arm64/* dist/macos-x64/* dist/macos/
+          rmdir dist/macos-arm64 dist/macos-x64
+          python3 packaging/release_info.py checksums dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DNS-Inspector-all-packages
+          path: dist
+          if-no-files-found: error

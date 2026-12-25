@@ -70,6 +70,13 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 | ANA-18 | "Not used" compares with rules entered by hand. They name no provider in results, details, exports and history, whatever they contain, and are kept while another reference is selected |
 | ANA-19 | A saved reference profile changes only with an explicit save; unsaved edits are not lost without a question |
 | ANA-20 | Analysis tabs filter by status, provider, DNS status, match type, DNS records, DNS server and reference profile, only with values that the inspection contains. OR within a category, AND between categories and with the search |
+| ANA-21 | The tab is called Cloud WAF. It compares every domain with all selected providers in one analysis and keeps rules and evidence of each provider apart. Changes ANA-06 and, for this tab, ANA-14, ANA-17 and ANA-18 |
+| ANA-22 | Select providers with check boxes, remembered per profile; edit each on its own; no analysis without a selection |
+| ANA-23 | Cards count unique domains. A breakdown shows domains and share of each selected provider; providers may overlap |
+| ANA-24 | "Not used" for resolved domains with sufficient data and no matching provider, in breakdown, table, filter, history and exports. Never for NXDOMAIN, timeouts, errors or missing data; never a selectable provider |
+| ANA-25 | Analyses of one reference or of manual rules from earlier versions stay readable |
+| ANA-26 | Cloud WAF shows the CNAME patterns and the addresses of one provider in two fields below the list. A click on a provider loads its rules and never changes its check box; edits are kept when switching |
+| ANA-27 | Apply Analysis checks the rules of the selected providers and saves valid edits first. Built-in data stays unchanged: an edited built-in provider is saved as an own provider that takes its place. Changes ANA-19 for this tab |
 
 ### DNS engine
 
@@ -111,6 +118,8 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 | CMP-08 | Every row is Identical, Different, Unresolved, Error or Insufficient Data; the counts add up to the number of domain occurrences |
 | CMP-09 | Views of IPv4, IPv6, CNAME, resolution status and response time; missing information is never shown as an empty answer |
 | CMP-10 | Records and raw output of all servers side by side; search, filter, sort, copy, history and an own export |
+| CMP-11 | The resolver cards of DNS Comparison show the logo of each resolver, like the configuration |
+| CMP-12 | Check boxes on the resolver cards of DNS Comparison choose which stored answers are compared: columns, statuses, counts, search and export. All are selected at first, at least two stay selected, and nothing is looked up |
 
 ### Execution
 
@@ -167,6 +176,10 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 | PLT-02 | Run on macOS, with its native menu bar and shortcuts |
 | PKG-01 | Windows package with application icon that needs no Python; optional installer |
 | PKG-02 | macOS `.app` with application icon that needs no Python; optional DMG |
+| PKG-03 | The Windows installer works without an administrator, creates Start Menu and optional Desktop shortcuts, updates an existing installation, and keeps user data on update and removal |
+| PKG-04 | Package names, version, source revision and SHA-256 checksums make every build traceable; unsigned builds say so |
+| STO-06 | If the default folder is refused, explain it and offer another folder, never create a second one silently |
+| STO-07 | A local log with limited size for start, storage, inspections, analyses, failed exports, errors and end, without customer data |
 | QA-01 | Automated unit, integration and UI tests with mocked DNS |
 
 ## Proposed (not approved)
@@ -186,3 +199,7 @@ None.
 | PROP-07 | Automatic domain normalization | Requested by the owner on 2026-12-25; now IMP-08 to IMP-11 |
 | PROP-08 | Provider presets, logos and reference profiles | Requested by the owner on 2026-12-25; now ANA-12 to ANA-16 and STO-05 |
 | PROP-09 | Reference selection, manual rules and analysis filters | Requested by the owner on 2026-12-25; now ANA-17 to ANA-20 |
+| PROP-10 | Cloud WAF with several providers | Requested by the owner on 2026-12-25; now ANA-21 to ANA-25 |
+| PROP-11 | Rules of a Cloud WAF provider in the panel; resolver logos in DNS Comparison | Requested by the owner on 2026-12-25; now ANA-26, ANA-27 and CMP-11 |
+| PROP-12 | Choose the resolvers in DNS Comparison | Requested by the owner on 2026-12-25; now CMP-12 |
+| PROP-13 | Release packages for Windows and macOS | Requested by the owner on 2026-12-25; now PKG-03, PKG-04, STO-06 and STO-07 |

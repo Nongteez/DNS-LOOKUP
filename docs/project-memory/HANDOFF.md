@@ -5,25 +5,23 @@ history belongs in the [session logs](sessions/).
 
 ## State
 
-Version 1.2.0 works from source on Windows 11 and the owner has accepted everything up to UI-005. It is not
-released, and there is no package of this version. No code is half finished.
+Version 1.2.0 works on Windows 11 from source and as an unsigned package. It is not released. No code is half finished.
+In the release task of 2026-12-25 the owner stated that feature development and the UI are completed and accepted; this
+covers all uncommitted features (UI-006 to UI-011, ANA-002, ANA-003, resolver logos, custom DNS logos, query delay).
 
-- **Last completed task:** UI-008, "Not used" with manual rules, the same references on both tabs, analysis filters
-  (ADR-031). No database change. **The owner has not accepted it yet.**
-- **Before that:** UI-007, provider presets, logos and reference profiles (ADR-030), **not accepted yet**; UI-006, automatic domain normalization (ADR-029), **also not accepted yet**; UI-005, DNS Comparison tab (ADR-028);
-  UI-004, clearer configuration workspace, duplicate option and resolver check boxes (ADR-027);
-  UI-003, clearer results workspace (ADR-026); REPO-003, renamed to DNS Inspector (ADR-025); ANA-001, modular analysis workspace (ADR-020 to ADR-024); TEST-004, independent review, autosave fixed (ISS-016); DNS-002 with multi-resolver comparison, TEST-001 and UI-001.
-- **Earlier:** SETUP-001 (Git, icon, shortcut), DOC-001 (documentation), BUILD-001 (application).
+- **Last completed task:** PKG-003, release preparation (ADR-035): Windows installer and portable package, build scripts,
+  macOS scripts, CI workflow, start and log improvements. **Waits for the owner's acceptance.**
+- **Committed and pushed** to `main` on 2026-12-25 with the owner's approval. The GitHub repository is public.
+- **Never run:** the macOS scripts, the workflow, and signing on both systems.
 
 | Implemented and tested on Windows | Implemented, not verified | Still to be done |
 |---|---|---|
-| Profiles, import, lookups, resolver selection, DNS results, analysis modules, comparison, history, export, storage, copy of earlier data, themes, icon, Desktop shortcut | macOS support, menus and scripts, VPN and internal DNS, installer, packages | [TASKS.md](TASKS.md) |
+| Profiles, import, lookups, resolver selection, DNS results, analysis modules, comparison, history, export, storage, copy of earlier data, themes, icon, Desktop shortcut, package, installer | macOS support, menus, scripts and packages, workflow, signing, VPN and internal DNS | [TASKS.md](TASKS.md) |
 
 ## Next task
 
-The owner reviews UI-006, UI-007 and UI-008. They have also announced a change of resolver logos and execution settings;
-it was not started and needs their task description. Then the owner decides about packaging (PKG-001), which needs approval and
-a certificate. UI-002 is open; everything else is blocked.
+The owner tests the installer in `dist/windows`. The build workflow is run on GitHub (PKG-005). Then the owner decides about
+certificates (PKG-001) and the license (LIC-001). UI-002 is open; everything else is blocked.
 
 ## Commands
 
@@ -40,18 +38,18 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"  # this computer; new 
 
 ## Good to know
 
-- The owner's data is in `WAF DNS Inspector` on the Desktop. The first start asks whether to copy it, and may
-  ask to update the database to version 3. Do not answer for the owner.
+- The owner's data is in `DNS Inspector` on the Desktop and has database version 3.
+  Never open it during development.
 - Always use `--storage-dir` during development. Otherwise the application opens the owner's real data.
 - The owner uses the application through the Desktop shortcut. It runs this source folder, so a broken
   change breaks the owner's application. A running window keeps the old code until it is restarted.
-- The repository is on branch `main`. A GitHub remote named `origin` was added outside the
-  development sessions, and commits up to `7a8435e` were pushed there by someone else. Never push or
-  publish unless the owner asks.
+- The repository is on branch `main`; `origin` is a public GitHub repository. Never push or publish unless the owner asks.
 - The repository is inside OneDrive (ISS-012); do not move it without approval.
 - Public DNS servers are asked only through `public_confirmed=True`; see ADR-015.
-- `dist/` holds the unsigned Windows build of version 1.0.0. Do not commit it. Do not build a new one
-  without approval.
+- `dist/` holds the unsigned packages of version 1.2.0 and an old build of 1.0.0. Git ignores it. Build with
+  `scripts/windows/build.ps1`; see the [build guide](../BUILD_GUIDE.md).
+- The finish page of the installer starts the application with the real data folder. Clear that box in tests.
+- Windows PowerShell 5.1 ignores `-Include` together with `-LiteralPath`; filter with `Where-Object`.
 - After changing a drawing in `packaging/icon`, run `python packaging/make_icon.py`.
 - `LookupResult.state` groups DNS statuses for counts, filters and retries. Statuses such as Matched exist
   only in `AnalysisResult`.
@@ -74,7 +72,7 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"  # this computer; new 
 
 ## Unresolved
 
-Blocked by something outside the repository: PKG-001, MAC-001, NET-001, LIC-001, REPO-002, DNS-001.
+Blocked by something outside the repository: PKG-001, PKG-002, PKG-005, MAC-001, NET-001, LIC-001, REPO-002, DNS-001.
 Problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Recently changed
@@ -88,4 +86,4 @@ modules. See the session logs of the [reference selection](sessions/2026-12-25-r
 ## Related documents
 
 [Architecture](../ARCHITECTURE.md), [decisions](DECISIONS.md) (start with ADR-002 to ADR-005, ADR-014
-to ADR-018 and ADR-020 to ADR-031), [test report](TEST_REPORT.md), [progress](PROGRESS.md).
+to ADR-018 and ADR-020 to ADR-035), [test report](TEST_REPORT.md), [progress](PROGRESS.md).

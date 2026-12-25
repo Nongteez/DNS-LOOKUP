@@ -247,6 +247,7 @@ class InspectionController(QObject):
         workers = min(session.settings.workers, len(job.queue))
         job.workers_left = workers
         self._pool.setMaxThreadCount(workers)
+        log.info("Inspection started: %d lookups, %d workers", len(job.queue), workers)
         self.started.emit(session)
         self._set_state(RunState.RUNNING)
         for _ in range(workers):
@@ -313,6 +314,7 @@ class InspectionController(QObject):
         try:
             self._sessions.save_results(session.id, stopped)
             self._sessions.finish(session)
+            log.info("Inspection ended: %s, %d results", session.status.name, len(job.results))
         except AppError as exc:
             log.exception("The inspection could not be closed in the database")
             self.failed.emit(str(exc))

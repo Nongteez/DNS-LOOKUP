@@ -89,7 +89,9 @@ def test_shortcut_script(tmp_path):
     assert "different shortcut" in refused.stderr
 
 
-@pytest.mark.parametrize("name", ["setup.command", "launch.command", "build_app.command"])
+@pytest.mark.parametrize(
+    "name", ["setup.command", "launch.command", "build_app.command", "package.command"]
+)
 def test_macos_scripts_have_unix_line_endings(name):
     data = (ROOT / "scripts" / "macos" / name).read_bytes()
     assert data.startswith(b"#!/bin/bash\n")

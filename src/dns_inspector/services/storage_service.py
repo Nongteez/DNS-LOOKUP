@@ -12,6 +12,7 @@ from PySide6.QtCore import QLockFile
 
 from dns_inspector.core.errors import StorageError
 from dns_inspector.platform.desktop_path import save_storage_choice
+from dns_inspector.platform.system_info import describe
 from dns_inspector.services.settings_service import SettingsService
 from dns_inspector.storage.database import Database
 from dns_inspector.storage.layout import StorageLayout
@@ -52,7 +53,8 @@ class StorageService:
         self._start_logging()
         try:
             self.db = Database(self.layout.database, self.layout.backups)
-        except StorageError:
+        except StorageError as exc:
+            log.error("The database could not be opened: %s", exc.__cause__ or exc)
             self.close()
             raise
         self.settings = SettingsService(self.layout.settings)
@@ -68,6 +70,7 @@ class StorageService:
         root.setLevel(logging.INFO)
         root.addHandler(handler)
         self._log_handler = handler
+        log.info("Log opened by %s", describe())
 
     def _stop_logging(self) -> None:
         if self._log_handler:
@@ -85,7 +88,7 @@ class StorageService:
                 log.warning("The daily backup could not be created")
 
     def has_existing_data(self, root: Path) -> bool:
-        return StorageLayout(root).database.exists()
+        return StorageLayout(root).has_data()
 
     def move_to(self, root: Path) -> None:
         """Switch to another folder.
@@ -124,5 +127,6 @@ class StorageService:
     def close(self) -> None:
         if hasattr(self, "db"):
             self.db.close()
+            log.info("Storage closed")
         self._stop_logging()
         self._lock.unlock()

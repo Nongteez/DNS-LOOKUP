@@ -1,8 +1,10 @@
 """Resolver selection, consent for public DNS and the comparison view."""
 
+from types import SimpleNamespace
+
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QGuiApplication, QWheelEvent
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QWheelEvent
 from PySide6.QtWidgets import QApplication
 
 from dns_inspector.analysis.dns_comparison import Difference
@@ -15,6 +17,9 @@ from dns_inspector.models.resolver import (
     DnsMode,
     ResolverChoice,
 )
+from dns_inspector.services.settings_service import SettingsService
+from dns_inspector.ui.components import provider_logo
+from dns_inspector.ui.components.provider_logo import LogoImages, ProviderLogo
 from dns_inspector.ui.dialogs.resolver_dialog import CustomDnsDialog, ResolverForm
 from dns_inspector.ui.pages.workspace_page import CONFIGURATION, RESULTS
 from dns_inspector.ui.table_models.comparison_model import FIRST_TARGET
@@ -175,7 +180,7 @@ def test_scrolling_does_not_change_the_resolver(page):
 
 
 def test_custom_dns_dialogs(qtbot, window, context):
-    form = ResolverForm(window, context.resolvers)
+    form = ResolverForm(window, context.resolvers, context.logos)
     qtbot.addWidget(form)
     form.name.setText("Branch")
     form.primary.setText("not an address")
@@ -184,13 +189,13 @@ def test_custom_dns_dialogs(qtbot, window, context):
     form.primary.setText("192.0.2.60")
     form.submit_button.click()
     assert [r.name for r in context.resolvers.custom()] == ["Branch"]
-    edit = ResolverForm(window, context.resolvers, context.resolvers.custom()[0])
+    edit = ResolverForm(window, context.resolvers, context.logos, context.resolvers.custom()[0])
     qtbot.addWidget(edit)
     assert (edit.name.text(), edit.primary.text()) == ("Branch", "192.0.2.60")
     edit.secondary.setText("192.0.2.61")
     edit.submit_button.click()
     assert [r.secondary for r in context.resolvers.custom()] == ["192.0.2.61"]
-    manager = CustomDnsDialog(window, context.resolvers)
+    manager = CustomDnsDialog(window, context.resolvers, context.logos)
     qtbot.addWidget(manager)
     assert not manager.remove.isEnabled()
     manager.table.selectRow(0)
@@ -299,3 +304,124 @@ def test_comparison_fits_the_smallest_window(qtbot, window, context, page):
     for button in window.workspace.results.tabs.buttons:
         button.click()
         assert window.minimumSizeHint().width() <= 1000, button.text()
+
+
+# -- logos -----------------------------------------------------------------------------------------
+
+
+def image_of(widget):
+    return widget.pixmap().toImage()
+
+
+def test_rows_have_logos(qtbot, page, context):
+    def drawn(owner, fallback):
+        logo = ProviderLogo(LogoImages(context.logos), fallback=fallback)
+        qtbot.addWidget(logo)
+        logo.show_logo(owner, "", owner)
+        return image_of(logo)
+
+    for item in page.resolvers.rows.values():
+        logo = item.logo
+        assert (logo.width(), logo.height()) == (32, 32)
+        assert item.check.geometry().right() < logo.x() < logo.geometry().right() < item.name.x()
+        assert item.height() == 44 and item.name.text() == item.resolver.name
+    assert image_of(row(page, "Cloudflare").logo) == drawn("cloudflare", "cloud")
+    system = drawn("system", "monitor")
+    missing = drawn("custom", "server")
+    assert image_of(row(page, "System default").logo) == system != missing
+    assert image_of(row(page, "Lab").logo) == missing
+    qtbot.mouseClick(row(page, "Quad9").logo, Qt.MouseButton.LeftButton)
+    assert "Quad9" in chosen(page)  # like the rest of the row
+
+
+@pytest.mark.parametrize("kind", ["png", "svg"])
+def test_resolver_files_are_optional(context, monkeypatch, tmp_path, kind):
+    folder = tmp_path / "assets" / "resolvers"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(provider_logo, "resources", SimpleNamespace(files=lambda _: tmp_path))
+    images = LogoImages(context.logos)
+    neutral = images.pixmap("custom", "", 32, "server").toImage()
+    assert images.pixmap("google", "", 32, "server").toImage() == neutral
+    if kind == "png":
+        picture(folder / "google.png")
+    else:
+        (folder / "google.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">'
+            '<rect width="9" height="9" fill="red"/></svg>'
+        )
+    assert images.pixmap("google", "", 32, "server").toImage() != neutral  # without a restart
+
+
+def picture(path, color="#7a3fb0"):
+    image = QImage(90, 60, QImage.Format.Format_RGB32)
+    image.fill(QColor(color))
+    assert image.save(str(path))
+    return path
+
+
+def test_custom_dns_logo(qtbot, window, context, page, lab, tmp_path):
+    service, folder = context.resolvers, context.storage.layout.logos
+
+    def form():
+        resolver = next(r for r in service.custom() if r.key == lab.key)
+        dialog = ResolverForm(window, service, context.logos, resolver)
+        qtbot.addWidget(dialog)
+        return dialog
+
+    def reload():
+        page.resolvers.load(page.resolvers.config(), service.available())
+        return image_of(row(page, "Lab").logo)
+
+    neutral = image_of(row(page, "Lab").logo)
+    dialog = form()
+    picker = dialog.picker
+    assert picker.upload.text() == "Upload Image…" and picker.remove.isHidden()
+    broken = tmp_path / "broken.png"
+    broken.write_bytes(b"no image")
+    picker.use_image(broken)
+    assert "not a PNG" in picker.error.text()
+    source = picture(tmp_path / "logo.png")
+    picker.use_image(source)
+    assert picker.upload.text() == "Replace Image…" and not picker.remove.isHidden()
+    assert not folder.exists()  # nothing is stored before saving
+    dialog.primary.setText("x")
+    dialog.submit_button.click()
+    assert "Primary server" in dialog.error.text() and service.logo(lab.key) == ""
+    dialog.primary.setText("192.0.2.53")
+    dialog.submit_button.click()
+    first = service.logo(lab.key)
+    assert len(list(folder.iterdir())) == 1 and context.logos.load(first)
+    source.unlink()
+    assert reload() != neutral
+    again = SettingsService(context.storage.layout.root / "settings.json")
+    assert again.values.resolver_logos == {lab.key: first}
+
+    dialog = form()
+    dialog.name.setText("Lab")  # saving other changes keeps the logo
+    dialog.submit_button.click()
+    assert service.logo(lab.key) == first
+    dialog = form()
+    dialog.picker.remove.click()
+    assert dialog.picker.remove.isHidden()
+    dialog.submit_button.click()
+    assert service.logo(lab.key) == "" and reload() == neutral
+    service.set_logo(lab.key, first)
+    service.delete(lab.key)
+    assert context.settings.values.resolver_logos == {}
+
+
+def test_names_of_public_servers_fit_the_smallest_window(qtbot, window, page):
+    choose(page, *(r.name for r in PUBLIC_RESOLVERS))
+    window.resize(1000, 640)
+    qtbot.wait(30)
+    for resolver in PUBLIC_RESOLVERS:
+        name = row(page, resolver.name).name
+        assert name.fontMetrics().horizontalAdvance(resolver.name) <= name.width()
+
+
+def test_custom_dns_button_is_beside_the_heading(window, page):
+    button, first = page.custom_button, next(iter(page.resolvers.rows.values()))
+    top = button.mapTo(page, QPoint(0, 0)).y()
+    assert top + button.height() < first.mapTo(page, QPoint(0, 0)).y()
+    right = button.mapTo(page, QPoint(button.width(), 0)).x()
+    assert right == first.mapTo(page, QPoint(first.width(), 0)).x()

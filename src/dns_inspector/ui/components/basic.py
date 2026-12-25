@@ -8,6 +8,7 @@ from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QFont,
     QFontMetrics,
+    QHideEvent,
     QIcon,
     QPainter,
     QPainterPath,
@@ -275,7 +276,9 @@ class DistributionBar(QWidget):
 
 
 class Toast(QFrame):
-    """Short confirmation at the top of the page."""
+    """Short confirmation at the bottom of the window. It lies above the page."""
+
+    DURATION_MS = 5000
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
@@ -290,15 +293,18 @@ class Toast(QFrame):
         self._action.setMinimumWidth(0)
         self._action.clicked.connect(self._run_action)
         layout.addWidget(self._action)
+        self.close_button = Button("", "x", "ghost", tooltip="Dismiss", on_click=self.hide)
+        layout.addWidget(self.close_button)
         self._callback: Callable[[], object] | None = None
-        self._timer = QTimer(self, singleShot=True, interval=6000)
+        self._timer = QTimer(self, singleShot=True, interval=self.DURATION_MS)
         self._timer.timeout.connect(self.hide)
+        parent.installEventFilter(self)
         self.hide()
 
     def show_message(
         self, text: str, action: str = "", callback: Callable[[], object] | None = None
     ) -> None:
-        shown = self._text.fontMetrics().elidedText(text, Qt.TextElideMode.ElideMiddle, 230)
+        shown = self._text.fontMetrics().elidedText(text, Qt.TextElideMode.ElideMiddle, 420)
         self._text.setText(shown)
         self._text.setToolTip(as_tooltip(text))
         self._callback = callback
@@ -309,7 +315,17 @@ class Toast(QFrame):
         self.show()
         self.reposition()
         self.raise_()
-        self._timer.start()
+        self._timer.start()  # starts again when the message replaces another one
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        super().hideEvent(event)
+        if not event.spontaneous():  # not when the whole window is minimised
+            self._timer.stop()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() is QEvent.Type.Resize and self.isVisible():
+            self.reposition()
+        return False
 
     def _run_action(self) -> None:
         self.hide()
@@ -319,10 +335,8 @@ class Toast(QFrame):
     def reposition(self) -> None:
         self.adjustSize()
         parent = self.parentWidget()
-        # The middle of the title row is the only place without controls on every page.
-        center = Size.SIDEBAR + (parent.width() - Size.SIDEBAR - self.width()) // 2
-        beside_buttons = parent.width() - self.width() - 210
-        self.move(max(center, beside_buttons), Space.SM)
+        left = (parent.width() - self.width()) // 2
+        self.move(left, parent.height() - self.height() - Space.XL)
 
 
 def bold_width(button: Button) -> int:

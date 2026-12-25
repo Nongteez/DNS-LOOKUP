@@ -6,7 +6,10 @@ import argparse
 import contextlib
 import ctypes
 import logging
+import os
 import sys
+import threading
+import traceback
 from importlib import resources
 from pathlib import Path
 from types import TracebackType
@@ -19,10 +22,14 @@ from dns_inspector.app import AppContext
 from dns_inspector.core.errors import AppError, StorageError
 from dns_inspector.platform.desktop_path import (
     default_storage_dir,
+    fallback_storage_dir,
     former_storage_dirs,
     load_storage_choice,
     save_storage_choice,
+    startup_log,
 )
+from dns_inspector.platform.system_info import describe, is_packaged
+from dns_inspector.self_check import run_self_check
 from dns_inspector.services.storage_service import StorageService
 from dns_inspector.storage.database import needs_upgrade
 from dns_inspector.storage.layout import StorageLayout
@@ -50,6 +57,29 @@ def _handle_crash(
         )
 
 
+def _handle_thread_crash(args: threading.ExceptHookArgs) -> None:
+    if args.exc_value:
+        log.critical(
+            "Unhandled error in a thread",
+            exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+        )
+
+
+def _startup_failed(error: Exception, *, quiet: bool) -> None:
+    """Keep the reason: a packaged application has no console, and maybe no storage log yet."""
+    log.critical("The application could not start", exc_info=error)
+    path = startup_log()
+    details = "".join(traceback.format_exception(error))
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"{describe()}\n\n{details}", "utf-8")  # replaced, so it cannot grow
+        where = f"Details are in this file:\n{path}"
+    except OSError:
+        where = str(error)
+    if not quiet:
+        show_error(None, f"Your saved data was not changed. {where}", f"{APP_NAME} could not start")
+
+
 def app_icon() -> QIcon:
     """The ICO file holds a drawing for every size and is readable on every platform."""
     return QIcon(str(resources.files("dns_inspector") / "assets" / "app.ico"))
@@ -59,6 +89,9 @@ def _separate_from_python() -> None:
     """Give the Windows taskbar our own identity; otherwise it shows Python's icon and group."""
     if sys.platform == "win32":
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DNSInspector.Desktop")
+        if is_packaged():
+            # The installer looks for this name, so files in use are never replaced or removed.
+            ctypes.windll.kernel32.CreateMutexW(None, False, "DNSInspector.Desktop")
 
 
 def _may_open(path: Path) -> bool:
@@ -78,7 +111,7 @@ def _may_open(path: Path) -> bool:
 def _continue_from_former_name() -> tuple[bool, Path | None]:
     """Look for data stored before the rename. Returns whether to continue, and the folder."""
     folders = former_storage_dirs()
-    former = next((f for f in folders if StorageLayout(f).database.exists()), None)
+    former = next((f for f in folders if StorageLayout(f).has_data()), None)
     if former is None:
         chosen = folders[0]
         missing = len(folders) > 1 and not confirm(
@@ -101,6 +134,23 @@ def _continue_from_former_name() -> tuple[bool, Path | None]:
     return True, former
 
 
+def _storage_problem(error: StorageError) -> str:
+    """The error, with the usual reason when the system refused access."""
+    if not isinstance(error.__cause__, PermissionError):
+        return str(error)
+    if sys.platform == "darwin":
+        hint = (
+            f"macOS did not allow access. To allow it, open System Settings > Privacy & Security > "
+            f"Files and Folders, switch on the folder for {APP_NAME}, and start it again."
+        )
+    else:
+        hint = (
+            "Access was refused. The permissions of the folder or, on Windows, Controlled folder "
+            "access in Windows Security can be the reason."
+        )
+    return f"{error}\n\n{hint}"
+
+
 def open_storage(given: Path | None) -> StorageService | None:
     """Use the given or remembered folder; ask on first launch or on failure."""
     if given:
@@ -116,9 +166,10 @@ def open_storage(given: Path | None) -> StorageService | None:
         proceed, path = _continue_from_former_name()
         if not proceed:
             return None
+    proposal, note = default_storage_dir(), ""
     while True:
         if path is None:
-            dialog = StorageDialog(default_storage_dir())
+            dialog = StorageDialog(proposal, note)
             if not dialog.exec():
                 return None
             path = dialog.path
@@ -126,20 +177,38 @@ def open_storage(given: Path | None) -> StorageService | None:
             return None
         try:
             storage = StorageService(path)
-            save_storage_choice(path)
-            return storage
-        except (StorageError, OSError) as exc:
-            show_error(None, str(exc), "Storage is not available")
+        except StorageError as exc:
+            show_error(None, _storage_problem(exc), "Storage is not available")
             if "already open" in str(exc):
                 return None
+            if path == default_storage_dir():
+                proposal = fallback_storage_dir()
+                note = (
+                    "The Desktop folder cannot be used, so another folder is suggested. Data that "
+                    "is already in the Desktop folder stays there and is not copied. To use it, "
+                    "cancel, allow access and start again."
+                )
             path = None
+            continue
+        try:
+            save_storage_choice(path)
+        except OSError:
+            log.warning("The storage location could not be remembered")
+        return storage
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dns-inspector", description=f"{APP_NAME}: {TAGLINE}")
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--storage-dir", type=Path, help="use this storage folder for this session")
+    parser.add_argument(
+        "--self-check",
+        action="store_true",
+        help="open the window, check the bundled parts and close; needs --storage-dir",
+    )
     options, qt_arguments = parser.parse_known_args(sys.argv[1:] if argv is None else argv)
+    if options.self_check and not options.storage_dir:
+        parser.error("--self-check needs --storage-dir, so that it never opens your own data")
 
     _separate_from_python()
     app = QApplication([sys.argv[0], *qt_arguments])
@@ -148,16 +217,38 @@ def main(argv: list[str] | None = None) -> int:
     app.setStyle("Fusion")
     theme().apply("system")
     app.setWindowIcon(app_icon())
-    sys.excepthook = _handle_crash
+    sys.excepthook = _exit_on_crash if options.self_check else _handle_crash
+    threading.excepthook = _handle_thread_crash
+    try:
+        return _run(app, options)
+    except Exception as exc:
+        _startup_failed(exc, quiet=options.self_check)
+        return 1
 
+
+def _exit_on_crash(
+    kind: type[BaseException], error: BaseException, trace: TracebackType | None
+) -> None:
+    """For the self-check, which nobody watches: a message would wait forever."""
+    log.critical("Unhandled error", exc_info=(kind, error, trace))
+    os._exit(3)
+
+
+def _run(app: QApplication, options: argparse.Namespace) -> int:
     storage = open_storage(options.storage_dir)
     if storage is None:
         return 1
     theme().apply(storage.settings.values.theme)
     context = AppContext(storage)
-    window = MainWindow(context)
-    window.show()
     try:
+        window = MainWindow(context)
+        window.show()
+        if options.self_check:
+            problems = run_self_check(window, context)
+            for problem in problems:
+                log.error("Self-check: %s", problem)
+            log.info("Self-check %s", "failed" if problems else "passed")
+            return 2 if problems else 0
         return app.exec()
     finally:
         context.close()

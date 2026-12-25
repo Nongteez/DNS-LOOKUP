@@ -7,7 +7,8 @@ from dataclasses import replace
 import pytest
 from openpyxl import load_workbook
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QColor, QImage
+from PySide6.QtWidgets import QApplication, QLabel
 
 from dns_inspector.analysis.registry import MODULES
 from dns_inspector.models.profile import ExecutionSettings
@@ -21,12 +22,14 @@ from dns_inspector.models.resolver import (
 from dns_inspector.platform.command_runner import CommandOutput
 from dns_inspector.services.export_service import ExportFormat
 from dns_inspector.ui.components.facts import ValueText
+from dns_inspector.ui.components.provider_logo import ProviderLogo
 from dns_inspector.ui.table_models.side_by_side_model import RecordView
 from dns_inspector.ui.themes.theme import theme
+from dns_inspector.ui.themes.tokens import Size
 from tests.fixtures import WIN_HEADER
 
 LAB = "192.0.2.53"
-SIX = ["DNS Results", "Internal WAF", "Radware Cloud WAF", "DNS Comparison", "Custom Analysis",
+SIX = ["DNS Results", "Internal WAF", "Cloud WAF", "DNS Comparison", "Custom Analysis",
        "Resolver Comparison"]  # fmt: skip
 LONG = "a-very-long-service-name.internal-applications.regional-office.example.com"
 
@@ -156,6 +159,65 @@ def test_two_resolvers(view):
     assert column(view, 1)[5].endswith("CNAME differs")  # equal addresses explain nothing
 
 
+def shown_logos(view):
+    return view.resolvers.widget().findChildren(ProviderLogo)
+
+
+def test_cards_show_the_logo_of_every_resolver(qtbot, window, context, inspect, show, tmp_path):
+    image = QImage(64, 64, QImage.Format.Format_ARGB32)
+    image.fill(QColor("#d02020"))
+    image.save(str(tmp_path / "logo.png"))
+    public = [ResolverChoice(r) for r in PUBLIC_RESOLVERS]
+    lab = ResolverChoice(inspect.lab, AddressUse.BOTH)
+    view = show(inspect(ResolverChoice(SYSTEM), *public, lab))
+    images = view.images
+    keys = ["system", "cloudflare", "google", "quad9", "opendns", inspect.lab.key, inspect.lab.key]
+
+    def drawn(logo):
+        return logo.pixmap().toImage()
+
+    def expected(key, logo_id):
+        logo = ProviderLogo(images, fallback="monitor" if key == "system" else "server")
+        logo.show_logo(key, logo_id if key == inspect.lab.key else "", "")
+        return drawn(logo)
+
+    def same(logo_id):
+        return [drawn(w) for w in shown_logos(view)] == [expected(k, logo_id) for k in keys]
+
+    assert same("") and all(images._source(k, "") for k in keys[1:5])
+    assert not images._source("system", "") and not images._source(inspect.lab.key, "")
+    # The user adds and removes an image; the same inspection follows.
+    logo_id = context.logos.save(context.logos.read_file(tmp_path / "logo.png"))
+    for chosen in (logo_id, ""):
+        context.resolvers.set_logo(inspect.lab.key, chosen)
+        window.workspace.results.show_module("internal_waf")
+        window.workspace.results.show_module("side_by_side")
+        assert same(chosen)
+    # Another inspection with other resolvers.
+    view = show(inspect(public[1], public[3]))
+    assert [logo.accessibleName() for logo in shown_logos(view)] == [
+        "Logo of Google Public DNS", "Logo of OpenDNS",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+@pytest.mark.parametrize("width", [1000, 1366])
+def test_logos_and_names_are_not_cut_off(qtbot, window, inspect, show, mode, width):
+    theme().apply(mode)
+    window.resize(width, 640)
+    view = show(inspect())
+    qtbot.wait(50)
+    for logo in shown_logos(view):
+        card = logo.parentWidget()
+        assert logo.size().width() == logo.size().height() == Size.LOGO
+        assert card.rect().contains(logo.geometry())
+        assert abs(logo.geometry().center().y() - card.rect().center().y()) <= 1
+        for text in card.findChildren(QLabel):
+            assert card.rect().contains(text.geometry())
+            assert text is logo or text.width() >= text.sizeHint().width()
+            assert text is logo or text.x() > logo.geometry().right()
+
+
 def test_counts_reconcile_and_stay_with_a_filter(view):
     expected = {"Total Domains": 9, "Identical": 2, "Different": 4, "Unresolved": 1, "Errors": 1,
                 "Insufficient Data": 1}  # fmt: skip
@@ -203,6 +265,162 @@ def test_many_resolvers_get_a_column_each(inspect, show, window):
     assert table.visualRect(view.filter.index(2, 1)).left() >= table.columnWidth(0) - 1
     show(inspect())  # fewer columns afterwards
     assert view.filter.columnCount() == 4
+
+
+# -- choosing the resolvers to compare ---------------------------------------------------
+
+
+@pytest.fixture
+def three(inspect, show):
+    """System default and Google agree; Lab differs."""
+    return show(
+        inspect(
+            ResolverChoice(SYSTEM), ResolverChoice(PUBLIC_RESOLVERS[1]), ResolverChoice(inspect.lab)
+        )
+    )
+
+
+def headers(view):
+    count = view.filter.columnCount()
+    return [view.filter.headerData(i, Qt.Orientation.Horizontal) for i in range(count)]
+
+
+def click(qtbot, view, index):
+    qtbot.mouseClick(view.resolvers.cards[index], Qt.MouseButton.LeftButton, pos=QPoint(100, 20))
+
+
+def chosen(view):
+    return [c.check.isChecked() for c in view.resolvers.cards]
+
+
+GOOGLE = "Google Public DNS (8.8.8.8)"
+
+
+def test_every_resolver_is_selected_at_first(three):
+    assert chosen(three) == [True] * 3
+    assert headers(three) == ["Domain", "System default", GOOGLE, f"Lab ({LAB})", "Status"]
+    for card, logo in zip(three.resolvers.cards, shown_logos(three), strict=True):
+        assert card.property("on") and card.check.isEnabled()
+        assert card.check.geometry().right() < logo.x()
+
+
+def test_selection_changes_columns_and_verdicts(qtbot, three, runner):
+    calls, before = len(runner.calls), cards(three)
+    bar = list(three.metrics.bar._parts)
+    click(qtbot, three, 2)
+    assert headers(three) == ["Domain", "System default", GOOGLE, "Status"]
+    assert column(three, 3)[0] == "Identical" and "Error" not in column(three, 3)
+    assert cards(three) != before and cards(three)["Different"] == 0
+    assert sum(cards(three).values()) == 2 * cards(three)["Total Domains"] == 18
+    assert list(three.metrics.bar._parts) != bar
+    card = three.resolvers.cards[2]
+    assert card.isVisible() and not card.property("on")
+    three.search.setText("203.0.113.20")  # an answer of the resolver that is left out
+    assert three.filter.rowCount() == 0
+    three.search.clear()
+    qtbot.mouseClick(card.check, Qt.MouseButton.LeftButton)
+    assert cards(three) == before and list(three.metrics.bar._parts) == bar
+    assert headers(three)[3] == f"Lab ({LAB})" and len(runner.calls) == calls
+
+
+def test_two_resolvers_always_stay(qtbot, three):
+    said = []
+    three._notify = said.append
+    click(qtbot, three, 0)
+    assert chosen(three) == [False, True, True]
+    assert [c.check.isEnabled() for c in three.resolvers.cards] == [True, False, False]
+    assert "at least 2" in three.resolvers.cards[1].toolTip()
+    click(qtbot, three, 1)
+    qtbot.mouseClick(three.resolvers.cards[2].check, Qt.MouseButton.LeftButton)
+    assert chosen(three) == [False, True, True]
+    assert said == ["Select at least 2 resolvers to compare"] * len(said) and said
+    click(qtbot, three, 0)
+    assert all(c.check.isEnabled() for c in three.resolvers.cards)
+    assert "at least 2" not in three.resolvers.cards[1].toolTip()
+
+
+def test_selection_with_the_keyboard(qtbot, three):
+    box = three.resolvers.cards[1].check
+    box.setFocus(Qt.FocusReason.TabFocusReason)
+    qtbot.keyClick(box, Qt.Key.Key_Space)
+    assert chosen(three) == [True, False, True] and three.model.targets[1].name == "Lab"
+
+
+def test_view_filter_and_sorting_stay(qtbot, three):
+    three.record_view.setCurrentIndex(1)
+    pick(three, "Different")
+    header = three.table.horizontalHeader()
+    three.table.sortByColumn(3, Qt.SortOrder.DescendingOrder)  # Lab
+    order = column(three, 0)
+    click(qtbot, three, 1)
+    assert header.sortIndicatorSection() == 2 and column(three, 0) == order
+    assert three.model.view is RecordView.IPV4 and three.status_button.text() == "Different"
+    click(qtbot, three, 1)
+    assert header.sortIndicatorSection() == 3
+    three.table.sortByColumn(4, Qt.SortOrder.AscendingOrder)
+    click(qtbot, three, 2)
+    assert header.sortIndicatorSection() == 3  # still the status
+    click(qtbot, three, 2)
+    three.table.sortByColumn(3, Qt.SortOrder.AscendingOrder)
+    click(qtbot, three, 2)
+    assert header.sortIndicatorSection() == -1
+
+
+def test_open_details_follow_the_selection(qtbot, window, three):
+    window.resize(1920, 1040)
+    three.table.setCurrentIndex(three.filter.index(0, 3))
+    three.open_details()
+    details = three.details
+    assert details.raw_target.currentText() == f"Lab ({LAB})"
+    click(qtbot, three, 1)
+    assert details.isVisible() and details.domain.text() == "diff.example.com"
+    assert details.raw_target.count() == 2
+    assert details.raw_target.currentText() == f"Lab ({LAB})"
+    assert details.cells["IPv4 (A)", 1].text() == "203.0.113.20"
+    assert three.table.selected_rows() == [0]
+    click(qtbot, three, 1)
+    pick(three, "Different")
+    three.table.setCurrentIndex(three.filter.index(0, 0))
+    click(qtbot, three, 2)  # nothing differs any more
+    assert not details.isVisible()
+
+
+def test_selection_lasts_while_the_inspection_is_shown(qtbot, window, inspect, show, three):
+    session = three.session
+    click(qtbot, three, 1)
+    results = window.workspace.results
+    results.show_module("internal_waf")
+    results.show_module("side_by_side")
+    assert chosen(three) == [True, False, True]
+    assert "2 of 3 DNS servers" in str(three.details_facts())
+    show(session)
+    assert chosen(three) == [True] * 3 and len(three.model.targets) == 3
+
+
+def test_export_has_only_the_selected_resolvers(qtbot, context, three, tmp_path):
+    click(qtbot, three, 1)
+    build = three.report(filtered=False)
+    click(qtbot, three, 1)  # the export keeps what was selected when it started
+    report = build()
+    titles = [c.title for c in report.tables[0].columns]
+    assert not any("Google" in t for t in titles) and any("Lab" in t for t in titles)
+    assert [r[0] for r in report.tables[1].rows] == ["System default", "Lab"]
+    facts = dict(report.facts)
+    assert facts["Compared Resolvers"] == f"System default\nLab ({LAB})"
+    assert facts["Total Lookups"] == 18 and facts["Different Count"] == 4
+    for fmt in ExportFormat:
+        context.exports.export(tmp_path, fmt, report)
+    (path,) = tmp_path.rglob("*.csv")
+    text = path.read_text("utf-8-sig")
+    assert "8.8.8.8" not in text and LAB in text
+
+
+def test_a_new_reported_server_during_a_click(qtbot, three):
+    """The cards are built again while one of them handles the click."""
+    three.results[0] = replace(three.results[0], server_ip="192.0.2.99")
+    qtbot.mouseClick(three.resolvers.cards[1].check, Qt.MouseButton.LeftButton)
+    qtbot.wait(20)
+    assert chosen(three) == [True, False, True] and "192.0.2.99" in three.resolvers.text()
 
 
 # -- record views, search, filter and sorting ------------------------------------------

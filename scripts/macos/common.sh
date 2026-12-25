@@ -2,6 +2,7 @@
 set -euo pipefail
 
 PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+APP="build/macos/DNS Inspector.app"
 VENV="${DNS_INSPECTOR_VENV:-$HOME/.venvs/dns-inspector}"
 # An environment made before the application was renamed still works.
 if [ -z "${DNS_INSPECTOR_VENV:-}" ] && [ ! -d "$VENV" ] && [ -d "$HOME/.venvs/waf-dns-inspector" ]; then

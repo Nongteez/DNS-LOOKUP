@@ -143,6 +143,7 @@ QCheckBox::indicator:checked {{ background: {p.primary}; border-color: {p.primar
 QRadioButton::indicator:checked {{ border: 5px solid {p.primary}; width: 6px; height: 6px; }}
 QCheckBox[compact="true"] {{ min-height: 18px; }}
 QCheckBox:focus, QRadioButton:focus {{ color: {p.focus}; }}
+QCheckBox[bare="true"]::indicator:focus {{ border-color: {p.focus}; }}
 
 /* Surfaces */
 QFrame[surface="panel"] {{ background: {p.surface}; border: 1px solid {p.border};

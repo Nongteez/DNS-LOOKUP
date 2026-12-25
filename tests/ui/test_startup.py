@@ -5,7 +5,7 @@ from datetime import datetime
 import pytest
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QAction, QDropEvent
-from PySide6.QtWidgets import QApplication, QFileDialog
+from PySide6.QtWidgets import QApplication, QFileDialog, QWidget
 
 from dns_inspector import main as app_main
 from dns_inspector.core.errors import StorageError
@@ -15,7 +15,7 @@ from dns_inspector.storage.database import Database, load_migrations
 from dns_inspector.ui import commands
 from dns_inspector.ui.dialogs.import_dialog import ImportDialog
 from dns_inspector.ui.dialogs.storage_dialog import StorageDialog
-from dns_inspector.ui.main_window import HISTORY, SETTINGS
+from dns_inspector.ui.main_window import HISTORY
 from dns_inspector.ui.themes.tokens import Size
 from tests.ui.test_app import answer_dialog, press, run_all
 
@@ -174,28 +174,43 @@ def test_copy_actions(qtbot, window, context, runner, profile, clipboard):
     assert clipboard.text() == "h0.example.com"
 
 
-def test_message_does_not_cover_controls(qtbot, window, profile):
-    from PySide6.QtWidgets import QAbstractButton
-
-    window.resize(1000, 640)
-    for show in (
-        lambda: window.open_profile(profile.id),
-        lambda: window.navigate(HISTORY),
-        lambda: window.navigate(SETTINGS),
-        lambda: window.navigate(0),
-    ):
-        show()
-        window.notify(
-            "Inspection of “A rather long profile name for a test”: completed", "View", str
-        )
+def test_message_is_at_the_bottom_center(qtbot, window, profile):
+    window.open_profile(profile.id)
+    toast, root = window._toast, window.centralWidget()
+    before = window.pages.geometry()
+    window.notify("Saved Example.csv", "Open folder", str)
+    for size in ((1000, 640), (1400, 900), (1101, 700)):
+        window.resize(*size)
         QApplication.processEvents()
-        toast = window._toast.geometry()
-        assert toast.left() >= Size.SIDEBAR
-        root = window.centralWidget()
-        for button in window.pages.currentWidget().findChildren(QAbstractButton):
-            if button.isVisible():
-                place = button.rect().translated(button.mapTo(root, button.rect().topLeft()))
-                assert not place.intersects(toast), button.text()
+        place = toast.geometry()
+        assert abs(place.left() - (root.width() - place.right() - 1)) <= 1
+        assert root.height() - place.bottom() - 1 == 24
+        assert root.childAt(place.center()) in (toast, *toast.findChildren(QWidget))
+    window.resize(before.width() + Size.SIDEBAR, before.height())
+    QApplication.processEvents()
+    assert window.pages.geometry() == before  # the page does not make room for it
+
+
+def test_message_is_dismissed(qtbot, window):
+    toast = window._toast
+    assert toast.DURATION_MS == toast._timer.interval() == 5000
+    toast._timer.setInterval(400)
+    window.notify("Saved one.csv", "Open folder", str)
+    qtbot.wait(250)
+    window.notify("Saved two.csv", "Open folder", str)
+    assert toast._timer.remainingTime() > 300  # the time starts again
+    assert toast._text.text() == "Saved two.csv"
+    qtbot.waitUntil(lambda: not toast.isVisible(), timeout=2000)
+
+    opened = []
+    window.notify("Saved three.csv", "Open folder", lambda: opened.append(1))
+    layout = toast.layout()
+    assert layout.itemAt(layout.count() - 1).widget() is toast.close_button
+    qtbot.mouseClick(toast.close_button, Qt.MouseButton.LeftButton)
+    assert not toast.isVisible() and not toast._timer.isActive() and not opened
+    window.notify("Saved four.csv", "Open folder", lambda: opened.append(1))
+    toast._action.click()
+    assert not toast.isVisible() and opened == [1]
 
 
 # -- commands ---------------------------------------------------------------------------

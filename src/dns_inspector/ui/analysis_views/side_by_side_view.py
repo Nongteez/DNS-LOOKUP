@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QComboBox, QStackedLayout, QVBoxLayout, QWidget
 from dns_inspector.analysis.side_by_side import (
     ComparisonStatus,
     DnsComparison,
+    ResolverInfo,
     SideBySide,
     compare_side_by_side,
     describe_resolvers,
@@ -81,7 +82,11 @@ class SideBySideView(ResultsView):
             action.setCheckable(True)
         self.filter_menu.addActions(self.status_group.actions())
         self.status_group.triggered.connect(self._status_changed)
-        self.resolvers = ResolverStrip()
+        self.resolvers = ResolverStrip(self.images, context.resolvers.logo)
+        self.resolvers.changed.connect(self._selection_changed)
+        self.resolvers.refused.connect(
+            lambda: self._notify(f"Select at least {module.min_resolvers} resolvers to compare")
+        )
         layout.addWidget(self.resolvers)
         self.model = SideBySideModel()
         self.filter = SideBySideFilter(self.model)
@@ -117,6 +122,7 @@ class SideBySideView(ResultsView):
         self, session: InspectionSession | None, results: list[LookupResult], *, live: bool
     ) -> None:
         super().load(session, results, live=live)
+        self.resolvers.select_all()
         self.record_view.setCurrentIndex(0)
         self.table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)  # the order of the inspection
         self.clear_filters()
@@ -138,12 +144,16 @@ class SideBySideView(ResultsView):
         if not self.session or not self._compares:
             self.model.set_rows([], [])
             return
-        targets = self.session.dns.targets
+        self.resolvers.set_resolvers(
+            describe_resolvers(self.session.dns, self.results),
+            [c.resolver.key for c in self.session.dns.choices for _ in c.targets],
+        )
+        targets = [info.target for info in self._compared()]
         fresh = targets != self.model.targets
         rows = compare_side_by_side(self.results, targets)
         self.model.set_rows(rows, targets)
-        self.resolvers.set_resolvers(describe_resolvers(self.session.dns, self.results))
         if fresh:
+            self.details.set_targets(targets)
             self._sized_by_hand = False
             self._fit_columns()
         counts = {s: sum(r.status is s for r in rows) for s in ComparisonStatus}
@@ -155,6 +165,36 @@ class SideBySideView(ResultsView):
         self.update_shown()
         if self.details.isVisible():
             self._fill_details(self.table.currentIndex())
+
+    def _compared(self) -> list[ResolverInfo]:
+        """The selected resolvers, in the order of the inspection."""
+        return [self.resolvers.resolvers[i] for i in self.resolvers.selected()]
+
+    def _selection_changed(self) -> None:
+        """Compare again with other resolvers; order, current row and details stay."""
+        before, header = self.model.targets, self.table.horizontalHeader()
+        column, order = header.sortIndicatorSection(), header.sortIndicatorOrder()
+        by_status = column == self.model.status_column
+        sorted_by = before[column - FIRST_TARGET] if 0 < column <= len(before) else None
+        current = self.table.currentIndex()
+        label = self.filter.row_at(current.row()).label if current.isValid() else ""
+        raw = self.details.raw_target.currentIndex()
+        shown = before[raw] if 0 <= raw < len(before) else None
+        self.refresh()
+        now = self.model.targets
+        if by_status:
+            column = self.model.status_column
+        elif sorted_by:
+            column = FIRST_TARGET + now.index(sorted_by) if sorted_by in now else -1
+        self.table.sortByColumn(column, order)
+        rows = self.filter.visible_rows() if label else []
+        row = next((i for i, r in enumerate(rows) if r.label == label), None)
+        if row is not None:
+            self.table.setCurrentIndex(self.filter.index(row, DOMAIN))
+            if shown in now:
+                self.details.raw_target.setCurrentIndex(now.index(shown))
+        elif self.details.isVisible():
+            self.close_details()
 
     def update_result(self, result: LookupResult) -> None:
         """Results that arrive during a run are shown with the next `refresh`."""
@@ -249,7 +289,7 @@ class SideBySideView(ResultsView):
             return None
         rows: list[SideBySide] = self.filter.visible_rows() if filtered else list(self.model.rows)
         session, scope = self.session, self._scope(filtered=filtered)
-        resolvers = describe_resolvers(session.dns, self.results)
+        resolvers = self._compared()
         return lambda: side_by_side_report(session, rows, resolvers, scope)
 
     def details_facts(self) -> list[FactGroup]:
@@ -257,7 +297,11 @@ class SideBySideView(ResultsView):
             return []
         facts = [
             Fact("Analysis module", self.module.name),
-            Fact("Compared", f"{len(self.model.targets)} DNS servers"),
+            Fact("Compared", self._compared_text()),
             Fact("Basis", "Calculated from the stored results of this inspection"),
         ]
         return [FactGroup("Analysis", facts)]
+
+    def _compared_text(self) -> str:
+        chosen, total = len(self.model.targets), len(self.resolvers.resolvers)
+        return f"{chosen} DNS servers" if chosen == total else f"{chosen} of {total} DNS servers"

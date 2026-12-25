@@ -38,6 +38,7 @@ from dns_inspector.ui.components.command_preview import CommandPreview
 from dns_inspector.ui.components.count_chips import Chip, CountChips
 from dns_inspector.ui.components.editor import LineEditor
 from dns_inspector.ui.components.file_drop import FileDropArea
+from dns_inspector.ui.components.provider_logo import LogoImages
 from dns_inspector.ui.components.resolver_selector import ResolverSelector
 from dns_inspector.ui.dialogs.base import confirm, show_error
 from dns_inspector.ui.dialogs.import_dialog import ImportDialog, domain_import
@@ -48,7 +49,13 @@ from dns_inspector.ui.themes.tokens import Space
 
 _SETTINGS = (
     ("query_delay_ms", "Query delay", " ms", 100, "Minimum time between query starts"),
-    ("timeout_s", "Query timeout", " s", 1, "nslookup is stopped after this time"),
+    (
+        "timeout_s",
+        "Query timeout",
+        " s",
+        1,
+        "nslookup is stopped after this time. Each request in it gets about a third (-timeout)",
+    ),
     ("workers", "Concurrent workers", "", 1, "The query delay applies across all workers"),
     ("retries", "Retry attempts", "", 1, "Only for timeouts, SERVFAIL and network errors"),
     ("retry_delay_ms", "Retry delay", " ms", 100, "Extra wait before a retry"),
@@ -174,18 +181,23 @@ class ConfigurationPage(QWidget):
 
     def _dns_panel(self) -> QWidget:
         frame, box = panel()
-        box.addWidget(label("DNS resolver", "section"))
-        box.addWidget(label("Select one or more DNS resolvers.", "muted", wrap=True))
-        self.resolvers = ResolverSelector()
-        self.resolvers.changed.connect(self._option_changed)
-        box.addWidget(self.resolvers)
+        heading = QHBoxLayout()
+        heading.addWidget(label("DNS resolver", "section"))
+        heading.addStretch()
         self.custom_button = Button(
             "Custom DNS…",
             "plus",
             tooltip="Add, edit or delete your own DNS servers",
             on_click=self._manage_custom,
         )
-        box.addWidget(self.custom_button)
+        heading.addWidget(self.custom_button)
+        box.addLayout(heading)
+        box.addWidget(label("Select one or more DNS resolvers.", "muted", wrap=True))
+        self.resolvers = ResolverSelector(
+            LogoImages(self._context.logos), self._context.resolvers.logo
+        )
+        self.resolvers.changed.connect(self._option_changed)
+        box.addWidget(self.resolvers)
         self.dns_error = label("", "error", wrap=True)
         box.addWidget(self.dns_error)
         self.public_note = Banner(
@@ -224,6 +236,12 @@ class ConfigurationPage(QWidget):
         grid.setHorizontalSpacing(Space.MD)
         grid.setVerticalSpacing(Space.SM)
         grid.setColumnStretch(0, 1)
+        self.use_delay = QCheckBox("Enable query delay")
+        self.use_delay.setToolTip(
+            tooltip("Off: queries start without a wait between them. The value is kept.")
+        )
+        self.use_delay.toggled.connect(self._delay_switched)
+        box.addWidget(self.use_delay)
         self.spins: dict[str, QSpinBox] = {}
         for row, (key, title, suffix, step, hint) in enumerate(_SETTINGS):
             low, high = ExecutionSettings.LIMITS[key]
@@ -237,13 +255,17 @@ class ConfigurationPage(QWidget):
             spin.setAccessibleDescription(hint)
             spin.valueChanged.connect(self._edited)
             spin.setToolTip(tooltip(f"{hint} ({low} to {high}{suffix})"))
-            text = QVBoxLayout()
+            title_box = QWidget()
+            text = QVBoxLayout(title_box)
+            text.setContentsMargins(0, 0, 0, 0)
             text.setSpacing(0)
             text.addWidget(label(title))
             text.addWidget(label(hint, "caption", wrap=True))
-            grid.addLayout(text, row, 0)
+            grid.addWidget(title_box, row, 0)
             grid.addWidget(spin, row, 1, Qt.AlignmentFlag.AlignVCenter)
             self.spins[key] = spin
+            if key == "query_delay_ms":
+                self._delay_row = (title_box, spin)
         box.addLayout(grid)
         box.addWidget(line())
         box.addWidget(label("Inspection overview", "strong"))
@@ -279,6 +301,8 @@ class ConfigurationPage(QWidget):
             spin.setValue(getattr(profile.settings, key))
         self.dedupe.setChecked(profile.settings.remove_duplicates)
         self.normalize.setChecked(profile.settings.normalize_urls)
+        self.use_delay.setChecked(profile.settings.use_query_delay)
+        self._show_delay()
         self._loading = False
         self._analyze()
 
@@ -297,8 +321,16 @@ class ConfigurationPage(QWidget):
             self._save.start()
             self._analyze()
 
+    def _delay_switched(self) -> None:
+        self._show_delay()
+        self._option_changed()
+
+    def _show_delay(self) -> None:
+        for widget in self._delay_row:
+            widget.setVisible(self.use_delay.isChecked())
+
     def _manage_custom(self) -> None:
-        CustomDnsDialog(self, self._context.resolvers).exec()
+        CustomDnsDialog(self, self._context.resolvers, self._context.logos).exec()
         resolvers = self._context.resolvers.available()
         self.resolvers.load(self.resolvers.config().with_resolvers(resolvers), resolvers)
         self._option_changed()
@@ -319,6 +351,7 @@ class ConfigurationPage(QWidget):
             **{k: s.value() for k, s in self.spins.items()},
             remove_duplicates=self.dedupe.isChecked(),
             normalize_urls=self.normalize.isChecked(),
+            use_query_delay=self.use_delay.isChecked(),
         )
         try:
             self._context.profiles.save(profile)
@@ -432,7 +465,7 @@ class ConfigurationPage(QWidget):
             self.overview[name].setText(f"{value:,}")
         notes = []
         delay = self.spins["query_delay_ms"].value() / 1000
-        if planned > 1 and delay:
+        if planned > 1 and delay and self.use_delay.isChecked():
             # The delay holds between all starts, however many workers there are.
             wait = duration_text((planned - 1) * delay)
             notes.append(f"Takes at least {wait} because of the query delay.")

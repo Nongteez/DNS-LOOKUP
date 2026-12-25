@@ -15,5 +15,5 @@ TARGET="$PROJECT"
 if [ "${1:-}" = "--dev" ]; then
     TARGET="$PROJECT[dev]"
 fi
-"$VENV/bin/python" -m pip install -e "$TARGET"
+"$VENV/bin/python" -m pip install -c "$PROJECT/packaging/constraints.txt" -e "$TARGET"
 echo "Ready. Start the application with scripts/macos/launch.command"

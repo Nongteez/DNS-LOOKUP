@@ -54,6 +54,11 @@ def test_modules_and_rules_never_start_a_lookup(qtbot, window, context, runner, 
     for module in RULE_MODULES:
         results.show_module(module.id)
         view = results.current_view
+        if module.by_provider:
+            for provider in ("preset:aws", "preset:azure"):
+                view.panel.choose(provider)
+                apply(qtbot, view)
+            continue
         key = "cnames" if module.uses_cname else "addresses"
         for rules in (
             ("*.example.net", "*.example.org")
@@ -107,8 +112,8 @@ def test_internal_waf_workflow(qtbot, context, results):
     assert [r.lookup.domain for r in view.filter.visible_rows()] == ["h3.example.com"]
 
 
-def test_radware_needs_rules_and_evidence(qtbot, results):
-    results.show_module("radware_cwaf")
+def test_references_need_rules_and_evidence(qtbot, results):
+    results.show_module("custom_cidr")
     view = results.current_view
     assert not view.panel.apply_button.isEnabled()
     assert all(not editor.toPlainText() for editor in list(view.panel.editors.values())[:2])

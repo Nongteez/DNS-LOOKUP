@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QByteArray, Qt
-from PySide6.QtGui import QCloseEvent, QResizeEvent
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -244,11 +244,6 @@ class MainWindow(QMainWindow):
             )
 
     # -- window -------------------------------------------------------------------------
-
-    def resizeEvent(self, event: QResizeEvent) -> None:
-        super().resizeEvent(event)
-        if hasattr(self, "_toast") and self._toast.isVisible():
-            self._toast.reposition()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self._context.inspections.is_running and not confirm(

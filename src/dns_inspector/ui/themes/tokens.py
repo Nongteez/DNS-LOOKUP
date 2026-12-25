@@ -120,6 +120,7 @@ class Font:
 
 class Space:
     XS = 4
+    LABEL = 6  # between a label and its field
     SM = 8
     MD = 12
     LG = 16
@@ -141,6 +142,7 @@ class Size:
     CHIP = 28
     LOGO = 32
     LOGO_CELL = 24
+    LOGO_LIST = 20
     LOGO_LARGE = 76
     SIDEBAR = 212
     DETAILS = 400

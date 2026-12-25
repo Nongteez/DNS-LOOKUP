@@ -131,7 +131,7 @@ def test_layout(qtbot, window, page, size, mode):  # noqa: F811
     for widget in (page.normalize, page.dedupe, page.review_button, page.clear_button):
         assert widget.width() >= widget.sizeHint().width()
     for item in page.resolvers.rows.values():
-        assert item.height() == 44 and "…" not in item.check.text()
+        assert item.height() == 44 and "…" not in item.name.text()
     assert window.workspace.run_button.isVisible()
 
 
@@ -254,11 +254,9 @@ def test_preview_looks_like_the_platform(qtbot):
         shown.show_commands([("Lab", resolver.preview("a.example.com", "192.0.2.53", 5))])
         looks[system] = shown.text().split("\n")
         assert all(c.startswith("nslookup ") for c in shown.commands)
-    assert looks["win32"] == [
-        "REM Lab", "C:\\> nslookup -timeout=1 -retry=1 a.example.com. 192.0.2.53",
-    ]  # fmt: skip
-    assert looks["darwin"][0] == "# Lab" and len(looks["darwin"]) == 3
-    assert looks["darwin"][1].startswith("$ nslookup ") and "-type=A " in looks["darwin"][1]
+    assert looks["win32"] == ["Lab", "nslookup -timeout=1 -retry=1 a.example.com. 192.0.2.53"]
+    assert looks["darwin"][0] == "Lab" and len(looks["darwin"]) == 3
+    assert looks["darwin"][1].startswith("nslookup ") and "-type=A " in looks["darwin"][1]
 
 
 def test_long_preview_scrolls_and_short_one_does_not(window, page):  # noqa: F811
@@ -268,3 +266,31 @@ def test_long_preview_scrolls_and_short_one_does_not(window, page):  # noqa: F81
     choose(page, *(r.resolver.name for r in page.resolvers.rows.values()))
     QApplication.processEvents()
     assert screen.height() == screen.MAX_HEIGHT and screen.verticalScrollBar().maximum() > 0
+
+
+# -- query delay -----------------------------------------------------------------------------------
+
+
+def test_query_delay_is_optional(window, context, page, profile):  # noqa: F811
+    other = context.profiles.create("Other")
+    assert other.settings.use_query_delay and other.settings.query_delay_ms == 1000
+    page.domains.setPlainText("a.example.com\nb.example.com")
+    spin, (title, _) = page.spins["query_delay_ms"], page._delay_row
+    page.spins["query_delay_ms"].setValue(2500)
+    assert page.use_delay.isChecked() and spin.isVisibleTo(page) and title.isVisibleTo(page)
+    assert "query delay" in page.estimate.text()
+    page.use_delay.setChecked(False)
+    assert not spin.isVisibleTo(page) and not title.isVisibleTo(page)
+    assert "query delay" not in page.estimate.text()
+    assert page.flush()
+    stored = context.profiles.get(profile.id).settings
+    assert (stored.use_query_delay, stored.query_delay_ms) == (False, 2500)
+    assert stored.query_interval_s == 0
+
+    window.open_profile(other.id)
+    assert page.use_delay.isChecked() and spin.isVisibleTo(page) and spin.value() == 1000
+    window.open_profile(profile.id)
+    assert not page.use_delay.isChecked() and not spin.isVisibleTo(page)
+    page.use_delay.setChecked(True)
+    assert spin.isVisibleTo(page) and spin.value() == 2500 and page.flush()
+    assert context.profiles.get(profile.id).settings.query_interval_s == 2.5

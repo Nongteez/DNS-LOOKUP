@@ -7,6 +7,7 @@ from datetime import datetime
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QMenu, QSplitter, QStackedLayout, QVBoxLayout, QWidget
 
+from dns_inspector.analysis.providers import NOT_USED
 from dns_inspector.analysis.registry import module_name
 from dns_inspector.app import AppContext
 from dns_inspector.core.clock import duration_text, local_text, plural
@@ -217,9 +218,12 @@ class HistoryPage(QWidget):
             bar.addWidget(button)
         bar.addStretch()
         layout.addLayout(bar)
-        self.analysis_model: ListModel[AnalysisSession] = ListModel(_ANALYSIS_COLUMNS)
+        columns = [*_ANALYSIS_COLUMNS]
+        columns.insert(5, ListColumn(NOT_USED, 76, self._not_used_text, token=self._not_used_token))
+        self._not_used: dict[str, int] = {}
+        self.analysis_model: ListModel[AnalysisSession] = ListModel(columns)
         self.analysis_table = DataTable(self.analysis_model, "Analysis sessions")
-        for index, column in enumerate(_ANALYSIS_COLUMNS):
+        for index, column in enumerate(columns):
             self.analysis_table.setColumnWidth(index, column.width)
         self.analysis_table.horizontalHeader().setStretchLastSection(True)
         self.analysis_table.selectionModel().selectionChanged.connect(self._update_analysis_buttons)
@@ -250,6 +254,7 @@ class HistoryPage(QWidget):
         self._update_buttons()
         chosen = self.selected()
         rows = self._context.analyses.list(*(s.id for s in chosen)) if chosen else []
+        self._not_used = self._context.analyses.not_used_counts(rows)
         self.analysis_model.set_rows(rows)
         hint = ""
         if not chosen:
@@ -260,6 +265,14 @@ class HistoryPage(QWidget):
         self.analysis_hint.setVisible(bool(hint))
         self.analysis_table.setVisible(bool(rows))
         self._update_analysis_buttons()
+
+    def _not_used_text(self, analysis: AnalysisSession) -> str:
+        """Domains that match no selected provider; other modules know no providers."""
+        found = self._not_used.get(analysis.id)
+        return "—" if found is None else f"{found:,}"
+
+    def _not_used_token(self, analysis: AnalysisSession) -> str:
+        return "text_secondary" if self._not_used.get(analysis.id) else "text_muted"
 
     def selected_analyses(self) -> list[AnalysisSession]:
         return [self.analysis_model.rows[row] for row in self.analysis_table.selected_rows()]

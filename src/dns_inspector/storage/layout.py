@@ -42,6 +42,13 @@ class StorageLayout:
     def lock(self) -> Path:
         return self.root / "data" / "inspector.lock"
 
+    def has_data(self) -> bool:
+        """False also when the system refuses access; `ensure` then reports the reason."""
+        try:
+            return self.database.is_file()
+        except OSError:
+            return False
+
     def ensure(self) -> None:
         """Create the folders and prove that files can be written there."""
         try:

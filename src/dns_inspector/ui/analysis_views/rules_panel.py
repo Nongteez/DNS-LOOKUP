@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QMenu,
     QVBoxLayout,
@@ -22,8 +23,8 @@ from dns_inspector.analysis.base_analyzer import ConfigField, FieldCheck, RuleAn
 from dns_inspector.app import AppContext
 from dns_inspector.core.clock import plural
 from dns_inspector.core.errors import AppError
-from dns_inspector.models.analysis_profile import EDITED, MANUAL, AnalysisConfiguration
-from dns_inspector.models.analysis_result import Reference, same_rules
+from dns_inspector.models.analysis_profile import EDITED, AnalysisConfiguration
+from dns_inspector.models.analysis_result import AnalysisSession, Reference, same_rules
 from dns_inspector.ui.components.basic import (
     Button,
     ignore_wheel,
@@ -37,7 +38,7 @@ from dns_inspector.ui.components.provider_logo import LogoImages
 from dns_inspector.ui.components.reference_selector import ReferenceSelector, reference_names
 from dns_inspector.ui.dialogs.base import NameDialog, confirm, show_error
 from dns_inspector.ui.dialogs.import_dialog import ImportDialog, rule_import
-from dns_inspector.ui.dialogs.reference_dialog import ReferenceDialog, Save
+from dns_inspector.ui.dialogs.reference_dialog import ReferenceDialog, Save, new_profile_values
 from dns_inspector.ui.text import button_text, tooltip
 from dns_inspector.ui.themes.theme import theme
 from dns_inspector.ui.themes.tokens import Space
@@ -65,7 +66,6 @@ class RulesPanel(QFrame):
         self._more: list[str] = []  # IDs of the references that are used in addition
         self.drafts: dict[tuple[str, str], dict[str, str]] = {}  # by profile and reference
         self._stale = False  # the shown analysis used other rules
-        self._decided = False  # the selection was made by the user, not by default
         self._profile_id = ""
         self._loading = False
         self._dirty = False
@@ -205,7 +205,8 @@ class RulesPanel(QFrame):
     def load(self, profile_id: str, wanted: str | None = None) -> None:
         """Show a configuration by id. Without one: the last choice of the user.
 
-        If the user never chose, that is the profile that was edited last on this tab.
+        If the user never chose, a reference module starts with "Not used", and Internal WAF
+        with the list that was edited last.
         """
         self.discard()
         if profile_id != self._profile_id:
@@ -217,12 +218,14 @@ class RulesPanel(QFrame):
             choice = self._context.settings.values.references.get(self._choice_key)
             wanted = choice if wanted is None else wanted
             manual = self._blank()
-            self._decided = wanted is not None
-            found = [c for c in found if c.module_id == self._module.id]
-            if wanted in ("", manual.id):
-                self._show(manual)
-                return
+            self._show(next((c for c in known if c.id == wanted), manual))
+            return
         self._show(next((c for c in known if c.id == wanted), found[0] if found else None))
+
+    def load_analysis(self, profile_id: str, analysis: AnalysisSession) -> None:
+        """Select the references of an analysis, as far as they still exist."""
+        self.load(profile_id, analysis.config_id)
+        self.set_more([r.id for r in analysis.more])
 
     @property
     def _choice_key(self) -> str:
@@ -231,7 +234,6 @@ class RulesPanel(QFrame):
     def _remember(self) -> None:
         """The selection is a preference, so it is not part of the database."""
         if self._module.provider_ids:
-            self._decided = True
             chosen = "" if self.current.is_manual else self.current.id
             self._context.settings.values.references[self._choice_key] = chosen
             self._context.settings.save()
@@ -252,12 +254,6 @@ class RulesPanel(QFrame):
 
     def _presets(self) -> list[AnalysisConfiguration]:
         return self._context.analyses.presets(self._module.id)
-
-    @property
-    def is_undecided(self) -> bool:
-        """Nobody chose a reference yet, and there are no manual rules."""
-        empty = not any(self.values().get(f.key, "").strip() for f in self._module.fields)
-        return not self._decided and self.current.is_manual and empty
 
     @property
     def has_changes(self) -> bool:
@@ -350,6 +346,10 @@ class RulesPanel(QFrame):
         self._dirty = False
         return True
 
+    def prepare(self) -> bool:
+        """Called before an analysis. Edits of a reference profile are used without saving."""
+        return self.flush()
+
     # -- unsaved changes of a reference profile ------------------------------------------
 
     @property
@@ -361,6 +361,9 @@ class RulesPanel(QFrame):
             self.drafts[self._draft_key] = self.values()
         else:
             self.drafts.pop(self._draft_key, None)
+
+    def forget_drafts(self) -> None:
+        self.drafts.clear()
 
     def unsaved_names(self) -> list[str]:
         service, names = self._context.analyses, []
@@ -413,6 +416,13 @@ class RulesPanel(QFrame):
         self._show_more()
         self.changed.emit()
 
+    def selection(self) -> list[AnalysisConfiguration]:
+        """The same as configurations of this module."""
+        used = self.references()[0]
+        # A profile from another tab is used with the rules of this one.
+        first = replace(self.current, module_id=self._module.id, name=used.name, values=used.values)
+        return [first, *self.more()]
+
     def references(self) -> list[Reference]:
         """What an analysis would use now."""
         first = Reference(self.current.id, self.current.name, self.values())
@@ -454,21 +464,9 @@ class RulesPanel(QFrame):
         checks = self._module.check(self.values())
         total = 0
         for field in self._module.fields:
-            check, message = checks[field.key], self.messages[field.key]
-            editor = self.editors[field.key]
-            if isinstance(editor, LineEditor):
-                editor.set_marks(
-                    [(e.line, "danger_soft") for e in check.errors]
-                    + [(d.line, "warning_soft") for d in check.duplicates]
-                )
-                total += len(check.rules)
-            else:
-                editor.setProperty("invalid", bool(check.errors))
-                restyle(editor)
-            text = _message(field, check)
-            set_role(message, "error" if check.errors else "warning")
-            message.setText(text)
-            message.setVisible(bool(text))
+            check = checks[field.key]
+            show_check(self.editors[field.key], self.messages[field.key], field, check)
+            total += len(check.rules)
         self.count.setText(plural(total, "rule") if total else "No rules yet")
         self._show_changes()
         self.changed.emit()
@@ -533,12 +531,6 @@ class RulesPanel(QFrame):
             return False
         service = self._context.analyses
         if self._module.provider_ids:
-            # A new profile stands for itself. Only a copy keeps the provider it had.
-            neutral = values is None or MANUAL in values
-            provider = "" if neutral else self._module.default_provider
-            values = {"provider": provider} | (values or {})
-            values.pop(MANUAL, None)
-            values.pop(EDITED, None)
             config = self._ask_reference(
                 "Create Reference Profile",
                 "Create",
@@ -546,7 +538,7 @@ class RulesPanel(QFrame):
                     self._module.id, self._profile_id, text, entered
                 ),
                 name,
-                values,
+                new_profile_values(self._module, values),
             )
             if config:
                 self._show(config)
@@ -661,6 +653,24 @@ class RulesPanel(QFrame):
                 text = f"{current}\n{text}"
             editor.replace_text(text)
             self._checked()
+
+
+def show_check(
+    editor: LineEditor | QLineEdit, message: QLabel, field: ConfigField, check: FieldCheck
+) -> None:
+    """Mark the lines with a problem and explain the first one below the editor."""
+    if isinstance(editor, LineEditor):
+        editor.set_marks(
+            [(e.line, "danger_soft") for e in check.errors]
+            + [(d.line, "warning_soft") for d in check.duplicates]
+        )
+    else:
+        editor.setProperty("invalid", bool(check.errors))
+        restyle(editor)
+    text = _message(field, check)
+    set_role(message, "error" if check.errors else "warning")
+    message.setText(text)
+    message.setVisible(bool(text))
 
 
 def _message(field: ConfigField, check: FieldCheck) -> str:

@@ -5,7 +5,7 @@ Limitations that concern users are explained in the
 
 | ID | Issue | Component | Severity | Status | Task |
 |---|---|---|---|---|---|
-| ISS-001 | Unsigned Windows package is blocked | Packaging | High | Open | PKG-001 |
+| ISS-001 | Unsigned Windows package can be blocked | Packaging | High | Open | PKG-001 |
 | ISS-002 | macOS is unverified | Platform | High | Open | MAC-001 |
 | ISS-003 | Company name in tests | Tests | Medium | Fixed 2026-12-25 | TEST-002 |
 | ISS-004 | Low contrast on selected and hovered rows | UI | Medium | Fixed 2026-12-25 | UI-001 |
@@ -29,12 +29,16 @@ Limitations that concern users are explained in the
 | ISS-022 | A database backup does not contain the images of reference profiles | Storage | Low | Limitation | None |
 | ISS-023 | Provider presets are incomplete and can become outdated | Analysis | Low | Limitation | None |
 | ISS-024 | Unsaved edits of a reference profile exist only in memory | UI | Low | Limitation | None |
+| ISS-026 | Without access to the Desktop, the first start failed; a choice that could not be saved locked the folder | Storage | Medium | Fixed 2026-12-25 | PKG-003 |
+| ISS-025 | A profile made in Custom Analysis was analysed as Custom Analysis from the Cloud WAF tab | UI | Medium | Fixed 2026-12-25 | ANA-003 |
 
 ### ISS-001
 
 - Reproduce: start `dist\WAF DNS Inspector\WAF DNS Inspector.exe` on a computer with Smart App
   Control switched on. Windows reports error 4551; Code Integrity logs events 3033 and 3077.
 - Workaround: start from source. Do not switch off Smart App Control.
+- On 2026-12-25 Smart App Control was off on the development computer, and the unsigned 1.2.0 package ran. This does not
+  solve the issue: other computers can still block it.
 - Resolution: sign the package.
 
 ### ISS-002
@@ -110,6 +114,17 @@ Limitations that concern users are explained in the
 
 - After a crash the edits since the last Save are gone; closing the window normally asks first. Manual rules are not
   affected, they are saved automatically. Applied rules are always in the analysis and can be saved from Rules Used.
+
+### ISS-025
+
+- Only in uncommitted code. If such a profile was the first selected provider, the analysis was stored for the other module.
+- Fix: `ProvidersPanel.selection` uses its own module. Evidence: `test_a_profile_of_the_other_tab_stays_a_cloud_analysis`.
+
+### ISS-026
+
+- If the system refused access to the Desktop, looking for earlier data ended the start with an error. If `location.json`
+  could not be written, the storage stayed locked and the application asked for a folder again without success.
+- Fix: refused access counts as "no data", and the reason and another folder are shown. Evidence: `test_release.py`.
 
 ### ISS-020
 

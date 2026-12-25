@@ -31,19 +31,19 @@ def items(selector):
     return [selector.itemText(i) for i in range(selector.count())]
 
 
-@pytest.mark.parametrize("module", MODULES)
-def test_both_tabs_offer_everything(results, context, profile, module):  # noqa: F811
+def test_custom_analysis_offers_everything(results, context, profile):  # noqa: F811
     own = context.analyses.create_configuration("custom_cidr", profile.id, "Partner", {})
     old = context.analyses.create_configuration("radware_cwaf", profile.id, "Our sites", {})
-    results.show_module(module)
+    results.show_module("custom_cidr")
     panel = results.current_view.panel
     assert items(panel.selector) == [
         "Not used", "Built-in Presets", "Radware Cloud WAF", "Cloudflare", "AWS",
         "Microsoft Azure", "Custom Profiles", "Our sites", "Partner",
         "Create Reference Profile…",
     ]  # fmt: skip
-    # Without an explicit choice, the profile of this tab stays selected as before.
-    assert panel.current.id == (own if module == "custom_cidr" else old).id
+    assert own.id and old.id and panel.current.is_manual  # nothing is chosen for the user
+    assert panel.selector.currentText() == "Not used"
+    assert panel.selector.iconSize().width() == 20 and panel.selector.height() == 32
 
 
 def test_equal_names_of_earlier_data_are_told_apart(custom, context, profile):  # noqa: F811
@@ -51,7 +51,7 @@ def test_equal_names_of_earlier_data_are_told_apart(custom, context, profile):  
         config = AnalysisConfiguration(module, module, "Partner", profile.id, {"addresses": "::1"})
         context.analyses.save_configuration(config)
     custom.panel.sync()
-    expected = {"Partner (Radware Cloud WAF)", "Partner (Custom Analysis)"}
+    expected = {"Partner (Cloud WAF)", "Partner (Custom Analysis)"}
     assert expected <= set(items(custom.panel.selector))
     custom.panel._build_more_menu()
     assert expected <= {a.text() for a in custom.panel._more_menu.actions()}
@@ -64,10 +64,9 @@ def test_equal_names_of_earlier_data_are_told_apart(custom, context, profile):  
     }  # fmt: skip
 
 
-@pytest.mark.parametrize("module", MODULES)
-def test_manual_rules_match_without_a_provider(qtbot, results, runner, module):  # noqa: F811
+def test_manual_rules_match_without_a_provider(qtbot, results, runner):  # noqa: F811
     calls = len(runner.calls)
-    results.show_module(module)
+    results.show_module("custom_cidr")
     view = results.current_view
     assert view.panel.selector.currentText() == "Not used"
     assert view.panel.origin.isVisible() and not view.panel.apply_button.isEnabled()
@@ -197,20 +196,27 @@ def test_the_tabs_share_changes(results, context, profile):  # noqa: F811
     first.choose(config.id)
     results.show_module("radware_cwaf")
     second = results.current_view.panel
+    row = second.rows[config.id]
+    assert not row.check.isEnabled() and row.caption.text() == "No rules yet"
+
+    def fill(dialog):
+        dialog.editors["cnames"].setPlainText("a.example.net")
+        dialog.save_button.click()
+
+    answer_dialog(fill)
+    second.edit(row.config)
     second.choose(config.id)
-    second.editors["cnames"].setPlainText("a.example.net")
-    second.save_changes()
     results.show_module("custom_cidr")
     assert first.values()["cnames"] == "a.example.net"
     answer_dialog(press("Delete"))
     first.delete()
     assert first.selector.currentText() == "Not used"
     results.show_module("radware_cwaf")
-    assert second.current.is_manual
+    assert config.id not in second.rows and second.selection() == []
 
 
 def test_a_new_profile_is_not_named_after_the_tab(qtbot, results, picture):  # noqa: F811
-    results.show_module("radware_cwaf")
+    results.show_module("custom_cidr")
     view = results.current_view
     enter(view, "*.cloudfront.net", "cnames")
     view.panel._build_menu()
@@ -240,9 +246,9 @@ def test_the_choice_survives_a_restart(custom, context, profile, tmp_path):  # n
         assert again.references[f"custom_cidr/{profile.id}"] == choice
         panel.load(profile.id)
         assert ("" if panel.current.is_manual else panel.current.id) == choice
-    context.settings.values.references.clear()  # data of an earlier version
+    context.settings.values.references.clear()  # nothing was chosen
     panel.load(profile.id)
-    assert panel.current.id == config.id
+    assert panel.current.is_manual
 
 
 def test_manual_rules_are_stored_and_copied(qapp, tmp_path, resolver):

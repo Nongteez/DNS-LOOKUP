@@ -41,7 +41,14 @@ def results(qtbot, window, context, runner, profile):
     page = window.workspace.results
     for module in RULE_MODULES:
         page.show_module(module.id)
-        enter(page.current_view, "10.0.14.0/24")
+        if module.by_provider:
+            own = context.analyses.create_configuration(
+                module.id, profile.id, "Partner", {"addresses": "10.0.14.0/24"}
+            )
+            page.current_view.panel.sync()
+            page.current_view.panel.choose(own.id)
+        else:
+            enter(page.current_view, "10.0.14.0/24")
         apply(qtbot, page.current_view)
     page.show_view(0)
     return page
@@ -70,8 +77,9 @@ def test_cards_show_the_stored_counts(results):
         results.show_module(module.id)
         view = results.current_view
         expected = {s.label: str(view.analysis.count(s)) for s in module.statuses}
-        assert counts(view) == {"Total Domains": "12"} | expected
-        assert sum(int(v) for v in expected.values()) == 12
+        total = 6 if module.by_provider else 12  # domains there, lookups elsewhere
+        assert counts(view) == {"Total Domains": str(total)} | expected
+        assert sum(int(v) for v in expected.values()) == total
     results.show_module("dns_comparison")
     shown = counts(results.current_view)
     assert shown["Total Domains"] == "6" and shown["DNS Resolvers"] == "2"
@@ -162,15 +170,16 @@ def test_the_saved_analysis_is_chosen_only_in_its_own_tab(results):
 
 
 def test_cards_and_toolbar_keep_their_place_between_tabs(results):
-    places = set()
+    cards, toolbars = set(), set()
     for index in range(len(results.tabs.buttons)):
         results.show_view(index)
         QApplication.processEvents()
         view = results.current_view
-        places.add(
-            tuple(w.mapTo(results, QPoint(0, 0)).toTuple() for w in (view.metrics, view.search))
-        )
-    assert len(places) == 1
+        cards.add(view.metrics.mapTo(results, QPoint(0, 0)).toTuple())
+        # The provider breakdown of the Cloud WAF tab stands between the two.
+        if not (hasattr(view, "breakdown") and view.breakdown.isVisible()):
+            toolbars.add(view.search.mapTo(results, QPoint(0, 0)).toTuple())
+    assert len(cards) == len(toolbars) == 1
 
 
 # -- inspection details -----------------------------------------------------------------------

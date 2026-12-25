@@ -15,6 +15,7 @@ from dns_inspector.models.resolver import (
     ResolverChoice,
 )
 from dns_inspector.services.resolver_service import ResolverService
+from dns_inspector.services.settings_service import SettingsService
 from dns_inspector.storage.repositories import PresetRepository
 
 CLOUDFLARE = PUBLIC_RESOLVERS[0]
@@ -106,8 +107,8 @@ def test_unusable_configurations_are_refused(config, message):
         validate_dns_config(config)
 
 
-def test_presets(db):
-    service = ResolverService(PresetRepository(db))
+def test_presets(db, tmp_path):
+    service = ResolverService(PresetRepository(db), SettingsService(tmp_path / "settings.json"))
     lab = service.save(" Lab ", "192.0.2.53", " 2001:DB8::53 ")
     assert (lab.name, lab.secondary) == ("Lab", "2001:db8::53")
     assert service.available()[0] is SYSTEM and service.available()[-1] == lab

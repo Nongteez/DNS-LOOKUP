@@ -20,6 +20,8 @@ class ExecutionSettings:
     remove_duplicates: bool = True
     # The same for reading host names from web addresses. Profiles without it start with it on.
     normalize_urls: bool = True
+    # The same for the delay between queries. `query_delay_ms` is kept while it is off.
+    use_query_delay: bool = True
 
     LIMITS: ClassVar[dict[str, tuple[int, int]]] = {
         "query_delay_ms": (0, 10_000),
@@ -34,6 +36,11 @@ class ExecutionSettings:
             value = getattr(self, name)
             if not isinstance(value, int) or not low <= value <= high:
                 raise ValueError(f"{name} must be between {low} and {high}")
+
+    @property
+    def query_interval_s(self) -> float:
+        """The wait between two query starts that a run applies."""
+        return self.query_delay_ms / 1000 if self.use_query_delay else 0.0
 
     def to_dict(self) -> dict[str, int | bool]:
         return asdict(self)

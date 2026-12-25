@@ -4,7 +4,7 @@
 
 DNS Inspector looks up many domains at once with the operating system's `nslookup`, stores the
 answers, and analyses them as often as needed without another lookup. It began with one question, does DNS
-point to our Internal WAF, and now has separate modules for Internal WAF, Radware Cloud WAF, custom
+point to our Internal WAF, and now has separate modules for Internal WAF, Cloud WAF, custom
 rules and the comparison of DNS servers.
 
 A match shows that DNS agrees with the rules the user entered. It does not prove that web traffic passes

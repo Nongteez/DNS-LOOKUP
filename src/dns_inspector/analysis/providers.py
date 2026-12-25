@@ -18,7 +18,6 @@ from dns_inspector.models.analysis_profile import EDITED, MANUAL
 from dns_inspector.models.analysis_result import (
     AnalysisResult,
     AnalysisSession,
-    AnalysisStatus,
     Reference,
     RuleMatch,
 )
@@ -134,17 +133,10 @@ def provider_preset(provider_id: str) -> ProviderPreset | None:
     return _BY_ID.get(provider_id)
 
 
-# -- several references in one analysis -------------------------------------------------------
+NOT_USED = "Not used"  # sufficient DNS data, but no selected provider matches
 
-# The most telling outcome wins: a domain that lines up with one provider is not "Mixed" only
-# because it does not line up with the others.
-_ORDER = (
-    AnalysisStatus.MATCHED,
-    AnalysisStatus.MIXED,
-    AnalysisStatus.NOT_MATCHED,
-    AnalysisStatus.INSUFFICIENT_DATA,
-    AnalysisStatus.NOT_EVALUATED,
-)
+
+# -- several references in one analysis -------------------------------------------------------
 
 
 def analyze_references(
@@ -159,11 +151,13 @@ def analyze_references(
             judged.append(module.analyze(results, reference.values))
         except ValidationError as exc:
             raise ValidationError(f"{reference.name}: {exc}") from exc
-    return [_combine(references, found) for found in zip(*judged, strict=True)]
+    return [_combine(module, references, found) for found in zip(*judged, strict=True)]
 
 
-def _combine(references: Sequence[Reference], found: Sequence[AnalysisResult]) -> AnalysisResult:
-    status = min((r.status for r in found), key=_ORDER.index)
+def _combine(
+    module: RuleAnalyzer, references: Sequence[Reference], found: Sequence[AnalysisResult]
+) -> AnalysisResult:
+    status = min((r.status for r in found), key=module.combine_order.index)
     # The first reference is the one the analysis is named after; its matches need no mark.
     marked = [
         replace(m, reference=reference.id if index else "")
@@ -195,6 +189,12 @@ class ProviderMatch:
     references: tuple[str, ...]
     evidence: tuple[RuleMatch, ...]
     sources: tuple[str, ...] = ()
+    reference_id: str = ""  # of a provider that exists only in the user's reference
+
+    @property
+    def key(self) -> tuple[str, str]:
+        """Two profiles of the user stay apart, also when they have the same name."""
+        return self.provider_id or self.reference_id, self.name
 
     @property
     def services(self) -> list[str]:
@@ -205,19 +205,39 @@ class ProviderMatch:
         return list(dict.fromkeys(labels))
 
 
+def names_providers(session: AnalysisSession) -> bool:
+    """False for rules entered by hand, whatever they look like: the user named nobody."""
+    return any(not r.values.get(MANUAL) for r in session.all_references)
+
+
+def selected_providers(module: RuleAnalyzer, session: AnalysisSession) -> list[ProviderMatch]:
+    """The providers an analysis compared with, also those that matched nothing."""
+    everything = [(r, ()) for r in session.all_references]
+    return _by_provider(module, everything) if module.provider_ids else []
+
+
 def find_providers(
     module: RuleAnalyzer, session: AnalysisSession, result: AnalysisResult
 ) -> list[ProviderMatch]:
     """The providers with matching evidence. Choosing a reference alone names nobody."""
     if not module.provider_ids:
         return []
-    found: dict[str, ProviderMatch] = {}
+    matched = []
     for index, reference in enumerate(session.all_references):
-        if reference.values.get(MANUAL):
-            continue  # the user chose not to name a provider, whatever the rules look like
         mark = reference.id if index else ""
         evidence = tuple(m for m in result.matches if m.rule is not None and m.reference == mark)
-        if not evidence:
+        if evidence:
+            matched.append((reference, evidence))
+    return _by_provider(module, matched)
+
+
+def _by_provider(
+    module: RuleAnalyzer, matched: Sequence[tuple[Reference, tuple[RuleMatch, ...]]]
+) -> list[ProviderMatch]:
+    """Several references of one built-in provider are shown as that provider."""
+    found: dict[str, ProviderMatch] = {}
+    for reference, evidence in matched:
+        if reference.values.get(MANUAL):
             continue
         provider_id = reference.values.get("provider", module.default_provider)
         preset = provider_preset(provider_id)
@@ -236,6 +256,12 @@ def find_providers(
         else:
             name = preset.name if preset else reference.values.get(EDITED) or reference.name
             found[key] = ProviderMatch(
-                name, preset.id if preset else "", logo, (reference.name,), evidence, source
+                name,
+                preset.id if preset else "",
+                logo,
+                (reference.name,),
+                evidence,
+                source,
+                "" if preset else reference.id,
             )
     return list(found.values())

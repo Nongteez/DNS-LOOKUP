@@ -9,6 +9,7 @@ from PySide6.QtCore import QModelIndex, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QPainter, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import QComboBox, QStyledItemDelegate, QStyleOptionViewItem
 
+from dns_inspector.analysis.providers import NOT_USED
 from dns_inspector.analysis.registry import rule_module
 from dns_inspector.models.analysis_profile import AnalysisConfiguration
 from dns_inspector.ui.components.basic import ignore_wheel
@@ -20,7 +21,7 @@ from dns_inspector.ui.themes.tokens import Size, Space
 _ID = Qt.ItemDataRole.UserRole + 1
 _CREATE = "create"
 _LINE = Qt.ItemDataRole.UserRole + 2  # a line above this item starts a new section
-NOT_USED = "Not used"
+_ITEM = Size.LOGO_LIST + Space.SM
 
 
 class _Items(QStyledItemDelegate):
@@ -65,8 +66,8 @@ class ReferenceSelector(QComboBox):
         self.setModel(self._items)
         self.setItemDelegate(_Items(self))
         self.setAccessibleName(name)
-        self.setIconSize(QSize(Size.LOGO, Size.LOGO))
-        self.setMinimumHeight(Size.LOGO + Space.SM)
+        self.setIconSize(QSize(Size.LOGO_LIST, Size.LOGO_LIST))
+        self.setMinimumHeight(Size.CONTROL)
         self.setMinimumContentsLength(12)
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.setMaxVisibleItems(14)
@@ -83,13 +84,13 @@ class ReferenceSelector(QComboBox):
         own: Sequence[AnalysisConfiguration],
         current: str,
     ) -> None:
-        self._shown = (list(presets), list(own), current)
         """`current` is empty when no reference is used."""
+        self._shown = (list(presets), list(own), current)
         self._items.clear()
-        none = QStandardItem(self._images.framed("minus"), NOT_USED)
+        none = QStandardItem(self._images.framed("minus", Size.LOGO_LIST), NOT_USED)
         none.setData("", _ID)
         none.setToolTip("Compare with rules that you enter yourself. Matches name no provider.")
-        none.setSizeHint(QSize(0, Size.LOGO + Space.SM))
+        none.setSizeHint(QSize(0, _ITEM))
         self._items.appendRow(none)
         self._add_heading("Built-in Presets")
         for config in presets:
@@ -98,10 +99,12 @@ class ReferenceSelector(QComboBox):
         names = reference_names(own)
         for config in own:
             self._add(config, names[config.id])
-        create = QStandardItem(self._images.framed("plus"), "Create Reference Profile…")
+        create = QStandardItem(
+            self._images.framed("plus", Size.LOGO_LIST), "Create Reference Profile…"
+        )
         create.setData(_CREATE, _ID)
         create.setData(True, _LINE)
-        create.setSizeHint(QSize(0, Size.LOGO + Space.SM))
+        create.setSizeHint(QSize(0, _ITEM))
         self._items.appendRow(create)
         self.select(current)
 
@@ -118,17 +121,17 @@ class ReferenceSelector(QComboBox):
         font.setBold(True)
         item.setFont(font)
         item.setForeground(theme().color("text_muted"))
-        item.setSizeHint(QSize(0, 28))
+        item.setSizeHint(QSize(0, _ITEM))
         item.setData(True, _LINE)
         self._items.appendRow(item)
 
     def _add(self, config: AnalysisConfiguration, text: str) -> None:
         provider = config.values.get("provider", "")
-        icon = self._images.icon(provider, config.values.get("logo", ""))
+        icon = self._images.icon(provider, config.values.get("logo", ""), Size.LOGO_LIST)
         item = QStandardItem(icon, text)
         item.setData(config.id, _ID)
         item.setToolTip(tooltip(text))
-        item.setSizeHint(QSize(0, Size.LOGO + Space.SM))
+        item.setSizeHint(QSize(0, _ITEM))
         self._items.appendRow(item)
 
     def _activated(self, row: int) -> None:

@@ -16,7 +16,7 @@ class FormerStorageDialog(Dialog):
     """`path` is the chosen folder after the dialog was accepted."""
 
     def __init__(self, former: Path, target: Path) -> None:
-        both = StorageLayout(target).database.exists()
+        both = StorageLayout(target).has_data()
         super().__init__(
             None,
             "Two data folders were found" if both else f"{FORMER_NAME} is now {APP_NAME}",

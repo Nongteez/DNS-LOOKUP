@@ -12,7 +12,12 @@ from dns_inspector.analysis.dns_comparison import (
     ResolverComparison,
     compare_resolvers,
 )
-from dns_inspector.analysis.providers import find_providers
+from dns_inspector.analysis.provider_statistics import (
+    DomainStatistics,
+    domain_statistics,
+    is_not_used,
+)
+from dns_inspector.analysis.providers import NOT_USED, find_providers
 from dns_inspector.analysis.registry import rule_module
 from dns_inspector.analysis.side_by_side import (
     ComparisonStatus,
@@ -120,7 +125,13 @@ def analysis_report(
     module = rule_module(data.session.module_id)
     table = _analysis_table(module, data)
     lookups = [row.lookup for row in data.rows]
-    counts = AnalysisSession.count_all(row.analysis for row in data.rows)
+    statistics = _statistics(module, data)
+    counts = (
+        statistics.counts
+        if statistics
+        else AnalysisSession.count_all(row.analysis for row in data.rows)
+    )
+    breakdown = [_breakdown_table(statistics)] if statistics else []
     constants = [
         ("Analysis Module", module.name),
         ("Reference Configuration", data.session.title),
@@ -136,8 +147,9 @@ def analysis_report(
             constants[3],
             *_inspection_facts(session, lookups, scope),
             *((f"{s.label} Count", counts.get(s.value, 0)) for s in module.statuses),
+            *([("Provider Breakdown", _breakdown_text(statistics))] if statistics else []),
         ],
-        [table, _rules_table([data])],
+        [table, *breakdown, _rules_table([data])],
         _with_constants(table, constants),
         [module.note],
     )
@@ -195,6 +207,8 @@ def side_by_side_report(
         [
             ("Inspection ID", session.id),
             *_inspection_facts(session, lookups, scope),
+            # The user can compare fewer resolvers than the inspection asked.
+            ("Compared Resolvers", "\n".join(i.target.label for i in resolvers)),
             *((f"{s} Count", counts[s]) for s in ComparisonStatus),
         ],
         [table, servers],
@@ -225,13 +239,18 @@ def combined_report(
         tables.append(_analysis_table(module, data))
         notes.append(f"{module.name}: {module.note}")
         when = local_text(data.session.created_at)
-        counts = "\n".join(f"{s.label}: {data.session.count(s)}" for s in module.statuses)
+        statistics = _statistics(module, data)
+        found = statistics.counts if statistics else data.session.counts
+        counts = "\n".join(f"{s.label}: {found.get(s.value, 0)}" for s in module.statuses)
         facts += [
             (f"{module.name} Configuration", data.session.title),
             (f"{module.name} Analysis Date", when),
             (f"{module.name} Result", counts),
         ]
-        by_position = {row.lookup.position: row.analysis for row in data.rows}
+        if statistics:
+            facts.append((f"{module.name} Provider Breakdown", _breakdown_text(statistics)))
+            tables.append(_breakdown_table(statistics))
+        by_position = {row.lookup.position: row for row in data.rows}
         extra.append((module, data.session, when, by_position))
     if session.dns.is_compare:
         rows = compare_resolvers(results, session.dns.targets)
@@ -249,8 +268,8 @@ def combined_report(
         for result, row in zip(results, flat.rows, strict=True):
             found = by_position.get(result.position)
             row += [
-                found.status.label if found else "",
-                "\n".join(found.matched_rules) if found else "",
+                found.analysis.status.label if found else "",
+                "\n".join(found.analysis.matched_rules) if found else "",
                 analysis.title,
                 when,
             ]
@@ -308,17 +327,34 @@ def _lookup_table(results: Sequence[LookupResult]) -> Table:
     )
 
 
-def _provider_names(module: RuleAnalyzer, session: AnalysisSession, found: AnalysisResult) -> str:
-    return "\n".join(p.name for p in find_providers(module, session, found))
+def _provider_names(module: RuleAnalyzer, session: AnalysisSession, row: AnalysisRow) -> str:
+    if is_not_used(module, session, row):
+        return NOT_USED
+    return "\n".join(p.name for p in find_providers(module, session, row.analysis))
 
 
-def _match_details(session: AnalysisSession, found: AnalysisResult) -> str:
+def _statistics(module: RuleAnalyzer, data: AnalysisData) -> DomainStatistics | None:
+    return domain_statistics(module, data.session, data.rows) if module.by_provider else None
+
+
+def _breakdown_text(statistics: DomainStatistics) -> str:
+    return "\n".join(f"{p.name}: {p.domains} ({p.share})" for p in statistics.providers)
+
+
+def _breakdown_table(statistics: DomainStatistics) -> Table:
+    names = (("Provider", 34), ("Matched Domains", 18), ("Share of Domains", 18))
+    rows: list[list[object]] = [[p.name, p.domains, p.share] for p in statistics.providers]
+    return Table("Provider Breakdown", [Column(*name) for name in names], rows)
+
+
+def _match_details(module: RuleAnalyzer, session: AnalysisSession, found: AnalysisResult) -> str:
     """With several references, every match says which one it belongs to."""
+    marked = module.by_provider or bool(session.more)
     names = {r.id: r.name for r in session.more}
 
     def line(match: RuleMatch) -> str:
         text = f"{match.value} -> {match.text}"
-        if session.more and match.rule is not None:
+        if marked and match.rule is not None:
             text += f" [{names.get(match.reference, session.config_name)}]"
         return text
 
@@ -332,9 +368,7 @@ def _analysis_table(module: RuleAnalyzer, data: AnalysisData) -> Table:
         for name, width, get in (*_IDENTITY, *_SERVER)
     ]
     if module.provider_ids:
-        fields.append(
-            ("Matched Provider", 20, lambda row: _provider_names(module, session, row.analysis))
-        )
+        fields.append(("Matched Provider", 20, lambda row: _provider_names(module, session, row)))
     fields += [
         ("Analysis Status", 20, lambda row: row.analysis.status.label),
         ("DNS Status", 18, lambda row: row.lookup.dns_status.label),
@@ -347,7 +381,7 @@ def _analysis_table(module: RuleAnalyzer, data: AnalysisData) -> Table:
         (
             "Match Details",
             48,
-            lambda row: _match_details(session, row.analysis),
+            lambda row: _match_details(module, session, row.analysis),
         ),
         ("Matched IP Count", 12, lambda row: row.analysis.count_ips(matched=True)),
         ("Unmatched IP Count", 12, lambda row: row.analysis.count_ips(matched=False)),

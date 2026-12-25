@@ -270,11 +270,12 @@ def test_an_analysis_keeps_references_and_logos(context, inspection, runner, tmp
     assert logo not in str(report) + str(flat)
 
 
-def test_only_custom_analysis_combines_references(context, inspection):
+def test_the_internal_waf_does_not_combine_references(context, inspection):
     service = context.analyses
     radware = service.presets("radware_cwaf")[0]
+    own = service.create_configuration("internal_waf", None, "Ours", {"addresses": "192.0.2.1"})
     with pytest.raises(ValidationError, match="one reference"):
-        service.apply(inspection.id, radware, [radware])
+        service.apply(inspection.id, own, [radware])
     done = service.apply(inspection.id, radware)
     assert [r.analysis.status.value for r in service.rows(done)] == [
         "not_matched", "matched", "insufficient_data",

@@ -1,18 +1,18 @@
 # Tasks
 
 Open work only. Finished work is in the [session logs](sessions/). Statuses are defined in
-[AGENTS.md](../../AGENTS.md#statuses). IDs are permanent; next free numbers: TEST-005, UI-009,
-PKG-005, DNS-003, REPO-004, ANA-002.
+[AGENTS.md](../../AGENTS.md#statuses). IDs are permanent; next free numbers: TEST-005, UI-012,
+PKG-006, DNS-003, REPO-004, ANA-004.
 
 | ID | Task | Priority | Status | Depends on |
 |---|---|---|---|---|
 | [NET-001](#net-001) | Test with VPN and internal DNS | High | Blocked: VPN access | |
-| [PKG-001](#pkg-001) | Sign and verify the Windows package | High | Blocked: certificate | |
+| [PKG-001](#pkg-001) | Sign the Windows package and verify it on a clean computer | High | Blocked: certificate | |
+| [PKG-005](#pkg-005) | Run the build workflow on GitHub | High | Not Started | |
 | [MAC-001](#mac-001) | Verify the application on macOS | High | Blocked: no Mac | |
 | [REPO-002](#repo-002) | Move the project out of OneDrive | Medium | Blocked: owner | |
 | [PKG-002](#pkg-002) | Build and verify the macOS package | Medium | Blocked: no Mac | MAC-001 |
 | [LIC-001](#lic-001) | Choose a license | Medium | Blocked: owner | |
-| [PKG-003](#pkg-003) | Compile and test the Windows installer | Low | Blocked: PKG-001 | PKG-001 |
 | [UI-002](#ui-002) | Check screen reader and high-DPI display | Low | Not Started | |
 | [DNS-001](#dns-001) | Recognise localised Windows errors | Low | Blocked: samples | |
 | [PKG-004](#pkg-004) | Replace the deprecated license field | Low | Blocked: LIC-001 | LIC-001 |
@@ -31,12 +31,22 @@ in this repository.
 
 ### PKG-001
 
-**Sign and verify the Windows package.** Building it needs the owner's approval.
+**Sign the Windows package and verify it on a clean computer.** The unsigned package and the installer were built and
+tested on the development computer; see [TEST_REPORT.md](TEST_REPORT.md).
 
-- Files: `packaging/dns_inspector.spec`, `docs/BUILD_GUIDE.md`
+- Files: `scripts/windows/build.ps1`, `docs/BUILD_GUIDE.md`
 - Accept when: the signed `.exe` starts on a computer without Python, runs a lookup, exports, and
   keeps its data after a restart
 - Verify: signature check and the steps under "After building" in the build guide
+
+### PKG-005
+
+**Run the build workflow on GitHub.** It is the only known way to macOS packages without a Mac.
+
+- Files: `.github/workflows/build.yml`, `scripts/macos/`, `packaging/macos/`
+- Start: Actions > Build packages > Run workflow, in the browser. `gh` is not installed on the development computer
+- Accept when: all jobs pass and the artifacts have the expected names
+- Verify: link of the run in `TEST_REPORT.md`; a passed run does not replace MAC-001 and PKG-002
 
 ### MAC-001
 
@@ -61,8 +71,8 @@ in this repository.
 
 ### PKG-002
 
-**Build and verify the macOS package** with `scripts/macos/build_app.command`, then sign and notarise it
-and create a DMG.
+**Build and verify the macOS packages** with `scripts/macos/package.command` or PKG-005, then sign and
+notarise them.
 
 - Files: `packaging/`, `docs/BUILD_GUIDE.md`
 - Accept when: the application starts on a Mac without Python
@@ -77,14 +87,6 @@ and create a DMG.
 - Verify: review by the owner
 
 ## Low priority
-
-### PKG-003
-
-**Compile and test the Windows installer** with Inno Setup 6.
-
-- Files: `packaging/installer.iss`
-- Accept when: installing, starting and uninstalling work, and user data remains
-- Verify: manual check on a clean computer
 
 ### UI-002
 
