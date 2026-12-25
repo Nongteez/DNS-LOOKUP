@@ -14,13 +14,14 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from waf_dns_inspector.core.clock import utc_now
 from waf_dns_inspector.core.dns_resolver import NslookupResolver
-from waf_dns_inspector.core.errors import AppError, ValidationError
+from waf_dns_inspector.core.errors import AppError, ConfirmationRequired, ValidationError
 from waf_dns_inspector.core.rate_limiter import ExecutionControl
 from waf_dns_inspector.core.subnet_matcher import parse_subnets
-from waf_dns_inspector.core.validators import analyze_domains, validate_dns_server
+from waf_dns_inspector.core.validators import analyze_domains, validate_dns_config
 from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus, Summary
 from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, WafStatus
-from waf_dns_inspector.models.profile import DnsMode, Profile
+from waf_dns_inspector.models.profile import Profile
+from waf_dns_inspector.models.resolver import DnsTarget
 from waf_dns_inspector.services.lookup_service import LookupService
 from waf_dns_inspector.storage.repositories import SessionRepository
 
@@ -115,8 +116,11 @@ class InspectionController(QObject):
 
     # -- commands ------------------------------------------------------------
 
-    def start(self, profile: Profile) -> InspectionSession:
-        """Validate the profile, store its snapshot and start all lookups."""
+    def start(self, profile: Profile, *, public_confirmed: bool = False) -> InspectionSession:
+        """Validate the profile, store its snapshot and start all lookups.
+
+        Domain names go to a public DNS server only with `public_confirmed`.
+        """
         self._require_idle()
         entries = analyze_domains(profile.domain_text)
         subnets = parse_subnets(profile.subnet_text)
@@ -128,8 +132,9 @@ class InspectionController(QObject):
             raise ValidationError(f"Fix the subnet on line {first.line}: {first.message}")
         if not subnets.rules:
             raise ValidationError("Add at least one Internal WAF subnet first.")
-        if profile.dns.mode is DnsMode.CUSTOM:
-            validate_dns_server(profile.dns.server)
+        targets = validate_dns_config(profile.dns)
+        if not public_confirmed and any(t.is_public for t in targets):
+            raise ConfirmationRequired
         session = InspectionSession(
             id=uuid.uuid4().hex,
             profile_id=profile.id,
@@ -140,14 +145,28 @@ class InspectionController(QObject):
             dns=profile.dns,
             settings=profile.settings,
         )
+        # All resolvers are asked for a domain before the next domain, so that the
+        # answers that are compared are close together in time.
+        pairs = ((e, t) for e in usable for t in targets)
         results = [
-            LookupResult(position=i, original=e.original, domain=e.domain or "")
-            for i, e in enumerate(usable)
+            LookupResult(
+                position=i,
+                original=e.original,
+                domain=e.domain or "",
+                resolver=t.name,
+                requested_server=t.server,
+            )
+            for i, (e, t) in enumerate(pairs)
         ]
         return self._launch(session, results, range(len(results)))
 
     def retry(
-        self, source: InspectionSession, results: Sequence[LookupResult], positions: Collection[int]
+        self,
+        source: InspectionSession,
+        results: Sequence[LookupResult],
+        positions: Collection[int],
+        *,
+        public_confirmed: bool = False,
     ) -> InspectionSession:
         """Look up some domains again in a new session.
 
@@ -159,6 +178,12 @@ class InspectionController(QObject):
         chosen = set(positions)
         if not chosen:
             raise ValidationError("There are no domains to retry.")
+        if not public_confirmed and any(
+            DnsTarget(r.resolver, r.requested_server).is_public
+            for r in results
+            if r.position in chosen
+        ):
+            raise ConfirmationRequired
         session = replace(
             source,
             id=uuid.uuid4().hex,
@@ -169,7 +194,15 @@ class InspectionController(QObject):
             summary=Summary(),
         )
         fresh = [
-            LookupResult(r.position, r.original, r.domain) if r.position in chosen else r
+            LookupResult(
+                r.position,
+                r.original,
+                r.domain,
+                resolver=r.resolver,
+                requested_server=r.requested_server,
+            )
+            if r.position in chosen
+            else r
             for r in results
         ]
         return self._launch(session, fresh, chosen)

@@ -60,12 +60,22 @@ def show_error(parent: QWidget | None, message: str, title: str = "That did not 
 
 
 def confirm(
-    parent: QWidget | None, title: str, text: str, action: str, *, danger: bool = False
+    parent: QWidget | None,
+    title: str,
+    text: str,
+    action: str,
+    *,
+    danger: bool = False,
+    cancel_first: bool = False,
 ) -> bool:
-    """Ask before doing something. Cancel is the default for destructive actions."""
+    """Ask before doing something.
+
+    Enter chooses Cancel for destructive actions and with `cancel_first`.
+    """
     dialog = Dialog(parent, title, text)
-    dialog.add_button("Cancel", default=danger)
-    dialog.add_button(action, "danger" if danger else "primary", dialog.accept, default=not danger)
+    careful = danger or cancel_first
+    dialog.add_button("Cancel", default=careful)
+    dialog.add_button(action, "danger" if danger else "primary", dialog.accept, default=not careful)
     return dialog.exec() == QDialog.DialogCode.Accepted
 
 

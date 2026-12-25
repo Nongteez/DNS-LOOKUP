@@ -1,6 +1,7 @@
 """Render every page in both themes with synthetic data, for visual review.
 
-Usage: python scripts/screenshots.py OUTPUT_FOLDER
+Usage: python scripts/screenshots.py OUTPUT_FOLDER [light|dark]
+Without a theme both are rendered; two processes with one theme each are faster.
 No DNS query is sent: a fake runner returns fixed answers for example domains.
 """
 
@@ -10,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -22,10 +23,23 @@ from tests.conftest import FakeRunner  # noqa: E402
 from waf_dns_inspector.app import AppContext  # noqa: E402
 from waf_dns_inspector.core.dns_resolver import NslookupResolver  # noqa: E402
 from waf_dns_inspector.models.profile import ExecutionSettings  # noqa: E402
+from waf_dns_inspector.models.resolver import (  # noqa: E402
+    PUBLIC_RESOLVERS,
+    SYSTEM,
+    AddressUse,
+    DnsConfig,
+    DnsMode,
+    ResolverChoice,
+)
 from waf_dns_inspector.services.storage_service import StorageService  # noqa: E402
 from waf_dns_inspector.ui.dialogs.base import NameDialog  # noqa: E402
 from waf_dns_inspector.ui.dialogs.compare_dialog import CompareDialog  # noqa: E402
 from waf_dns_inspector.ui.dialogs.import_dialog import ImportDialog  # noqa: E402
+from waf_dns_inspector.ui.dialogs.resolver_dialog import (  # noqa: E402
+    CustomDnsDialog,
+    ResolverForm,
+    confirm_public_dns,
+)
 from waf_dns_inspector.ui.dialogs.storage_dialog import StorageDialog  # noqa: E402
 from waf_dns_inspector.ui.main_window import HISTORY, PROFILES, SETTINGS, MainWindow  # noqa: E402
 from waf_dns_inspector.ui.themes.theme import theme  # noqa: E402
@@ -53,6 +67,11 @@ def main() -> None:
     def shot(name: str, widget=None) -> None:
         QTest.qWait(120)
         (widget or window).grab().save(str(out / f"{name}.png"))
+
+    def modal_shot(name: str) -> None:
+        dialog = QApplication.activeModalWidget()
+        dialog.grab().save(str(out / f"{name}.png"))
+        dialog.reject()
 
     def finish() -> None:
         while context.inspections.is_running:
@@ -83,10 +102,30 @@ def main() -> None:
     profile.domain_text += "\nPORTAL.example.com\nhttps://bad.example.com/x"
     profile.settings = ExecutionSettings()
     context.profiles.save(profile)
+    lab = context.resolvers.save("Example branch", "192.0.2.53", "192.0.2.54")
+    several = context.profiles.create("Example comparison")
+    several.domain_text = profile.domain_text
+    several.subnet_text = profile.subnet_text
+    several.settings = ExecutionSettings(0, 5, 1, 0, 0)
+    several.dns = DnsConfig(
+        DnsMode.COMPARE,
+        (
+            ResolverChoice(SYSTEM),
+            ResolverChoice(PUBLIC_RESOLVERS[0]),
+            ResolverChoice(lab, AddressUse.BOTH),
+        ),
+    )
+    context.profiles.save(several)
+    for name in ("portal", "medical", "erp", "api"):
+        runner.answers[f"{name}.example.com", "1.1.1.1"] = "Non-existent domain"
+    runner.answers["billing.example.com", "192.0.2.54"] = ["203.0.113.9"]
+    runner.answers["assets.example.com", "1.1.1.1"] = ["203.0.113.20", "203.0.113.21"]
+    compared = context.inspections.start(several, public_confirmed=True)
+    finish()
     sample = Path(folder.name) / "hosts.csv"
     sample.write_text("No,Host,Owner\n1,a.example.com,Jo\n2,bad host,Al\n3,a.example.com,Al\n")
 
-    for mode in ("light", "dark"):
+    for mode in sys.argv[2:3] or ("light", "dark"):
         theme().apply(mode)
         window.resize(1280, 820)
         window.navigate(PROFILES)
@@ -100,10 +139,22 @@ def main() -> None:
         results._open_details()
         shot(f"{mode}-details")
         results.close_details()
+        window.open_profile(several.id)
+        window.workspace.show_tab(0)
+        shot(f"{mode}-resolvers")
+        window.workspace.show_session(compared)
+        shot(f"{mode}-comparison")
+        results.comparison_table.setCurrentIndex(results.comparison_filter.index(1, 3))
+        results._open_details()
+        shot(f"{mode}-comparison-details")
+        results.close_details()
+        results.lookups_button.click()
+        shot(f"{mode}-comparison-lookups")
         window.navigate(HISTORY)
         window.history.table.selectRow(0)
         shot(f"{mode}-history")
         window.navigate(SETTINGS)
+        window.settings.folder.setText("C:/Users/you/Documents/WAF DNS Inspector")
         shot(f"{mode}-settings")
         dialogs = {
             "new": NameDialog(window, "New profile", "Create Profile", context.profiles.create),
@@ -111,6 +162,10 @@ def main() -> None:
             "compare": CompareDialog(window, context.history.compare(first.id, second.id)),
             "storage": StorageDialog(Path("C:/Users/you/OneDrive/Desktop/WAF DNS Inspector")),
         }
+        dialogs["custom-dns"] = CustomDnsDialog(window, context.resolvers)
+        dialogs["custom-form"] = ResolverForm(window, context.resolvers, lab)
+        QTimer.singleShot(0, lambda m=mode: modal_shot(f"{m}-dialog-public"))
+        confirm_public_dns(window, 12, several.dns.public_targets)
         for name, dialog in dialogs.items():
             dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
             dialog.show()
@@ -120,13 +175,21 @@ def main() -> None:
     window.resize(1000, 640)
     window.open_profile(profile.id)
     window.workspace.configuration.advanced_button.click()
-    shot("small-configuration")
+    shot(f"{mode}-small-configuration")
+    window.open_profile(several.id)
+    window.workspace.show_session(compared)
+    shot(f"{mode}-small-comparison")
+    window.workspace.results.lookups_button.click()
+    shot(f"{mode}-small-lookups")
+    window.workspace.show_tab(0)
+    shot(f"{mode}-small-resolvers")
+    window.open_profile(profile.id)
     runner.delay = 0.4
     context.inspections.start(profile)
     window.workspace.show_session(context.inspections.session)
     window.workspace._update_controls()
     QTest.qWait(1500)
-    shot("small-running")
+    shot(f"{mode}-small-running")
     context.inspections.cancel()
     finish()
     window.close()

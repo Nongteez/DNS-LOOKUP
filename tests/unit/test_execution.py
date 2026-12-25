@@ -12,7 +12,8 @@ from waf_dns_inspector.core.rate_limiter import ExecutionControl, RateLimiter
 from waf_dns_inspector.core.subnet_matcher import parse_subnets
 from waf_dns_inspector.models.inspection import InspectionSession
 from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, WafStatus
-from waf_dns_inspector.models.profile import DnsConfig, DnsMode, ExecutionSettings
+from waf_dns_inspector.models.profile import ExecutionSettings
+from waf_dns_inspector.models.resolver import DnsConfig
 from waf_dns_inspector.platform.command_runner import CommandOutput, SubprocessRunner
 from waf_dns_inspector.platform.scoped_dns import parse_scutil, server_for
 from waf_dns_inspector.services.lookup_service import LookupService
@@ -20,11 +21,11 @@ from waf_dns_inspector.services.lookup_service import LookupService
 D = "app.example.com"
 
 
-def make_service(resolver, control=None, dns=None, **settings):
+def make_service(resolver, control=None, **settings):
     values = {"query_delay_ms": 0, "retry_delay_ms": 0, **settings}
     session = InspectionSession(
         "s", "p", "P", "", [], list(parse_subnets("10.0.14.0/24").rules),
-        dns or DnsConfig(), ExecutionSettings(**values),
+        DnsConfig(), ExecutionSettings(**values),
     )  # fmt: skip
     return LookupService(resolver, session, control or ExecutionControl())
 
@@ -167,10 +168,37 @@ def test_partial_answer_is_flagged(runner, resolver):
     assert "may be missing" in r.message
 
 
-def test_custom_server_is_passed(runner, resolver):
-    dns = DnsConfig(DnsMode.CUSTOM, "192.0.2.53")
-    make_service(resolver, dns=dns).inspect(LookupResult(0, D, D))
+def test_requested_server_is_passed_and_kept_apart_from_the_reported_one(runner, resolver):
+    runner.answers[D] = CommandOutput(win_ok(D, "10.0.14.1").replace("\r", ""), "", 0)
+    r = make_service(resolver).inspect(LookupResult(0, D, D, requested_server="192.0.2.53"))
     assert runner.calls[0][-1] == "192.0.2.53"
+    assert (r.requested_server, r.server_ip) == ("192.0.2.53", "10.9.9.9")
+    assert [m.ip for m in r.ips] == ["10.0.14.1"]
+
+
+def test_failed_server_never_falls_back(runner, resolver):
+    runner.answers[D, "192.0.2.53"] = "Server failed"
+    r = make_service(resolver, retries=2).inspect(
+        LookupResult(0, D, D, requested_server="192.0.2.53")
+    )
+    assert r.dns_status is DnsStatus.SERVFAIL
+    assert {c[-1] for c in runner.calls} == {"192.0.2.53"} and len(runner.calls) == 3
+
+
+def test_raw_output_of_every_attempt_is_kept(runner, resolver):
+    ok = CommandOutput(win_ok(D, "10.0.14.1").replace("\r", ""), "", 0)
+    runner.answers[D] = [CommandOutput("", "*** first failure: Server failed", 0), ok]
+    r = make_service(resolver, retries=1).inspect(LookupResult(0, D, D))
+    assert r.waf_status is WafStatus.MATCHED and r.retry_count == 1
+    assert "[Attempt 1: SERVFAIL]" in r.raw_output and "first failure" in r.raw_output
+    assert r.raw_output.index("[Last attempt]") < r.raw_output.index("10.0.14.1")
+
+
+def test_preview_is_what_runs(runner, resolver):
+    shown = resolver.preview(D, "192.0.2.53", 5)
+    assert runner.calls == []
+    r = make_service(resolver).inspect(LookupResult(0, D, D, requested_server="192.0.2.53"))
+    assert shown == [r.command]
 
 
 # -- rate limiter --------------------------------------------------------------

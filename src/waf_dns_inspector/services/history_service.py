@@ -9,6 +9,7 @@ from waf_dns_inspector.core.clock import utc_now
 from waf_dns_inspector.core.errors import StorageError, ValidationError
 from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus, Summary
 from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, WafStatus
+from waf_dns_inspector.models.resolver import DnsTarget
 from waf_dns_inspector.storage.repositories import SessionRepository
 
 
@@ -27,6 +28,7 @@ class DomainChange:
     old: LookupResult | None
     new: LookupResult | None
     changes: tuple[Change, ...]
+    target: DnsTarget | None = None  # set when several resolvers are compared
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,10 +43,9 @@ class Comparison:
     def subnets_differ(self) -> bool:
         return {s.network for s in self.older.subnets} != {s.network for s in self.newer.subnets}
 
-
-# Only a real answer says something about records. A timeout or a cancelled
-# lookup must not be shown as "all addresses were removed".
-_ANSWERED = {DnsStatus.RESOLVED, DnsStatus.NXDOMAIN, DnsStatus.NO_RECORDS}
+    @property
+    def resolvers_differ(self) -> bool:
+        return set(self.older.dns.targets) != set(self.newer.dns.targets)
 
 
 class HistoryService:
@@ -87,16 +88,31 @@ class HistoryService:
         older, newer = sorted((self.get(first_id), self.get(second_id)), key=lambda s: s.started_at)
         if older.id == newer.id or older.profile_id != newer.profile_id:
             raise ValidationError("Choose two different inspections of the same profile")
-        old = {r.domain: r for r in self.results(older.id)}
-        new = {r.domain: r for r in self.results(newer.id)}
+        old_targets, new_targets = older.dns.targets, newer.dns.targets
+        # Two single-resolver inspections are compared even when the resolver was
+        # changed. Otherwise only the resolvers that both have can be compared.
+        several = len(old_targets) > 1 or len(new_targets) > 1
+        shared = [t for t in new_targets if t in old_targets]
+        if several and not shared:
+            raise ValidationError("These inspections have no DNS resolver in common.")
+
+        def index(session: InspectionSession) -> dict[tuple, LookupResult]:
+            found = {}
+            for r in self.results(session.id):
+                target = DnsTarget(r.resolver, r.requested_server) if several else None
+                if target is None or target in shared:
+                    found[r.domain, target] = r
+            return found
+
+        old, new = index(older), index(newer)
         rows: list[DomainChange] = []
         unchanged = not_comparable = 0
-        for domain in dict.fromkeys([*new, *old]):
-            before, after = old.get(domain), new.get(domain)
+        for key in dict.fromkeys([*new, *old]):
+            before, after = old.get(key), new.get(key)
             changes = compare_results(before, after)
             if changes:
-                rows.append(DomainChange(domain, before, after, changes))
-            elif before and before.dns_status not in _ANSWERED:
+                rows.append(DomainChange(key[0], before, after, changes, key[1]))
+            elif before and not before.dns_status.is_answer:
                 not_comparable += 1
             else:
                 unchanged += 1
@@ -111,7 +127,8 @@ def compare_results(old: LookupResult | None, new: LookupResult | None) -> tuple
     changes = []
     if old.waf_status is not new.waf_status:
         changes.append(Change.STATUS)
-    if old.dns_status in _ANSWERED and new.dns_status in _ANSWERED:
+    # A timeout or a cancelled lookup must not be shown as "all addresses were removed".
+    if old.dns_status.is_answer and new.dns_status.is_answer:
         if {m.ip for m in old.ips} != {m.ip for m in new.ips}:
             changes.append(Change.IPS)
         if old.cname_chain != new.cname_chain:

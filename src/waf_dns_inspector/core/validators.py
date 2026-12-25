@@ -8,6 +8,7 @@ import unicodedata
 
 from waf_dns_inspector.core.errors import ValidationError
 from waf_dns_inspector.models.inspection import DomainEntry
+from waf_dns_inspector.models.resolver import MAX_TARGETS, DnsConfig, DnsTarget
 
 MAX_PROFILE_NAME = 80
 _LABEL = re.compile(r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?")
@@ -94,10 +95,38 @@ def validate_dns_server(text: str) -> str:
     return str(address)
 
 
-def validate_profile_name(text: str) -> str:
+def validate_dns_config(dns: DnsConfig) -> list[DnsTarget]:
+    """Return the servers to ask with normalised addresses, or raise ValidationError.
+
+    A resolver without a usable address is refused: an empty address would
+    silently ask the system server instead.
+    """
+    choices = dns.choices if dns.is_compare else dns.choices[:1]
+    targets: list[DnsTarget] = []
+    for choice in choices:
+        for target in choice.targets if dns.is_compare else choice.targets[:1]:
+            if not choice.resolver.is_system:
+                try:
+                    target = DnsTarget(target.name, validate_dns_server(target.server))
+                except ValidationError as exc:
+                    raise ValidationError(f"{target.name}: {exc}") from exc
+            twin = next((t for t in targets if t.server == target.server), None)
+            if twin:
+                raise ValidationError(
+                    f"“{twin.name}” and “{target.name}” use the same server. Remove one of them."
+                )
+            targets.append(target)
+    if dns.is_compare and len(targets) < 2:
+        raise ValidationError("Choose at least two DNS servers to compare.")
+    if len(targets) > MAX_TARGETS:
+        raise ValidationError(f"Compare at most {MAX_TARGETS} DNS servers at a time.")
+    return targets
+
+
+def validate_name(text: str, what: str = "a profile name") -> str:
     name = " ".join(text.split())
     if not name:
-        raise ValidationError("Enter a profile name")
+        raise ValidationError(f"Enter {what}")
     if len(name) > MAX_PROFILE_NAME:
         raise ValidationError(f"Use {MAX_PROFILE_NAME} characters or fewer")
     if any(unicodedata.category(ch) == "Cc" for ch in name):

@@ -6,11 +6,18 @@ import pytest
 from waf_dns_inspector.core.errors import StorageError, ValidationError
 from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus
 from waf_dns_inspector.models.lookup_result import LookupResult, WafStatus
-from waf_dns_inspector.models.profile import DnsConfig, DnsMode, ExecutionSettings
+from waf_dns_inspector.models.profile import ExecutionSettings
+from waf_dns_inspector.models.resolver import (
+    AddressUse,
+    DnsConfig,
+    DnsMode,
+    Resolver,
+    ResolverChoice,
+)
 from waf_dns_inspector.services.history_service import HistoryService
 from waf_dns_inspector.services.profile_service import ProfileService
 from waf_dns_inspector.services.storage_service import StorageService
-from waf_dns_inspector.storage.database import Database, load_migrations
+from waf_dns_inspector.storage.database import Database, load_migrations, needs_upgrade
 from waf_dns_inspector.storage.repositories import ProfileRepository, SessionRepository
 
 
@@ -26,7 +33,15 @@ def test_profile_survives_restart(tmp_path):
     profile = service.create("Example WAF")
     profile.domain_text = "A.example.com\nbad entry\na.example.com"
     profile.subnet_text = "10.0.14.0/24 Main\nbroken"
-    profile.dns = DnsConfig(DnsMode.CUSTOM, "192.0.2.53")
+    profile.dns = DnsConfig(
+        DnsMode.COMPARE,
+        (
+            ResolverChoice(),
+            ResolverChoice(
+                Resolver("custom:1", "Lab", "192.0.2.53", "192.0.2.54"), AddressUse.BOTH
+            ),
+        ),
+    )
     profile.settings = ExecutionSettings(250, 9, 4, 2, 500)
     service.save(profile)
     first.close()
@@ -85,9 +100,9 @@ def test_migration_keeps_data_and_makes_backup(tmp_path):
     first = Database(path, backups)
     ProfileService(ProfileRepository(first), SessionRepository(first)).create("Keep")
     first.close()
-    newer = [*load_migrations(), (2, "ALTER TABLE profiles ADD COLUMN extra TEXT;")]
+    newer = [*load_migrations(), (99, "ALTER TABLE profiles ADD COLUMN extra TEXT;")]
     second = Database(path, backups, newer)
-    assert second.version == 2
+    assert second.version == 99
     assert second.query("SELECT name, extra FROM profiles")[0]["name"] == "Keep"
     second.close()
     assert len(list(backups.glob("*before-migration.db"))) == 1
@@ -95,14 +110,56 @@ def test_migration_keeps_data_and_makes_backup(tmp_path):
         Database(path, backups)
 
 
+def test_version_1_data_is_read_correctly(tmp_path):
+    """A 1.0 database: one optional server per profile and no resolver per result."""
+    path, backups = tmp_path / "i.db", tmp_path / "b"
+    old = Database(path, backups, load_migrations()[:1])
+    custom = '{"mode":"custom","server":"192.0.2.53"}'
+    settings = '{"query_delay_ms":0,"timeout_s":5,"workers":1,"retries":0,"retry_delay_ms":0}'
+    summary = '{"total":1,"matched":1}'
+    with old.transaction() as tx:
+        tx.execute(
+            "INSERT INTO profiles VALUES ('p','P','p','a.example.com','',?,?,1,0,'t','t')",
+            (custom, settings),
+        )
+        for sid, dns in (("s1", custom), ("s2", '{"mode":"system","server":""}')):
+            tx.execute(
+                "INSERT INTO sessions VALUES (?,'p','P',NULL,?,'t','completed','[]','[]',?,?,?)",
+                (sid, sid, dns, settings, summary),
+            )
+            tx.execute(
+                "INSERT INTO results (session_id, position, original, domain, waf_status,"
+                " dns_status) VALUES (?, 0, 'a', 'a.example.com', 'matched', 'resolved')",
+                (sid,),
+            )
+    old.close()
+    assert needs_upgrade(path)
+    db = Database(path, backups)
+    assert not needs_upgrade(path)
+    assert ProfileRepository(db).get("p").dns.describe() == "Custom DNS (192.0.2.53)"
+    sessions = SessionRepository(db)
+    (first,), (second,) = sessions.results("s1"), sessions.results("s2")
+    assert (first.resolver, first.requested_server) == ("Custom DNS", "192.0.2.53")
+    assert (second.resolver, second.requested_server) == ("System default", "")
+    assert [s.domain_count for s in sessions.list()] == [1, 1]
+    db.close()
+    assert len(list(backups.glob("*before-migration.db"))) == 1
+
+
+def test_needs_upgrade_ignores_missing_and_foreign_files(tmp_path):
+    assert not needs_upgrade(tmp_path / "none.db")
+    (tmp_path / "x.db").write_text("no database")
+    assert not needs_upgrade(tmp_path / "x.db")
+
+
 def test_failed_migration_changes_nothing(tmp_path):
     path = tmp_path / "i.db"
     Database(path, tmp_path / "b").close()
-    broken = [*load_migrations(), (2, "CREATE TABLE half (id); THIS IS NOT SQL;")]
+    broken = [*load_migrations(), (99, "CREATE TABLE half (id); THIS IS NOT SQL;")]
     with pytest.raises(StorageError):
         Database(path, tmp_path / "b", broken)
     db = Database(path, tmp_path / "b")
-    assert db.version == 1
+    assert db.version == load_migrations()[-1][0]
     assert db.query("SELECT * FROM sqlite_master WHERE name = 'half'") == []
     db.close()
 
@@ -169,3 +226,15 @@ def test_damaged_settings_fall_back(tmp_path):
     assert storage.settings.values.theme == "system"
     assert storage.settings.values.hidden_columns == []
     storage.close()
+
+
+@pytest.mark.parametrize("dns_json", ["{}", "[]", "null", "{", '{"mode":"compare","choices":[{}]}'])
+def test_damaged_row_gives_a_clear_error(tmp_path, dns_json):
+    db = Database(tmp_path / "i.db", tmp_path / "b")
+    repository = ProfileRepository(db)
+    profile = ProfileService(repository, SessionRepository(db)).create("Example")
+    with db.transaction() as tx:
+        tx.execute("UPDATE profiles SET dns_json = ?", (dns_json,))
+    with pytest.raises(StorageError, match="Restore a backup"):
+        repository.get(profile.id)
+    db.close()

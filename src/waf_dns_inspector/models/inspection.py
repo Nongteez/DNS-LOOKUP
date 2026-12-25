@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from waf_dns_inspector.models.lookup_result import LookupResult, WafStatus
-from waf_dns_inspector.models.profile import DnsConfig, ExecutionSettings
+from waf_dns_inspector.models.profile import ExecutionSettings
+from waf_dns_inspector.models.resolver import DnsConfig
 from waf_dns_inspector.models.subnet import SubnetRule
 
 
@@ -80,3 +81,8 @@ class InspectionSession:
     status: SessionStatus = SessionStatus.RUNNING
     summary: Summary = field(default_factory=Summary)
     parent_id: str | None = None
+
+    @property
+    def domain_count(self) -> int:
+        """Domains looked up; the summary counts one lookup per domain and resolver."""
+        return self.summary.total // len(self.dns.targets)

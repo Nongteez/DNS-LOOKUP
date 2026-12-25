@@ -9,6 +9,13 @@ class ValidationError(AppError):
     """User input cannot be accepted."""
 
 
+class ConfirmationRequired(ValidationError):
+    """Domain names would leave for a public DNS server without the user's consent."""
+
+    def __init__(self) -> None:
+        super().__init__("Confirm first that these domains may be sent to public DNS servers.")
+
+
 class StorageError(AppError):
     """Local data cannot be read or written."""
 

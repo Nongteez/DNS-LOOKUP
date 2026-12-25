@@ -46,6 +46,27 @@ def test_localised_error_is_not_guessed():
     assert r.addresses == []
 
 
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        # Windows translates the sentence but not the reason it prints at the end.
+        # Written from the documented layout, not captured on these systems.
+        (
+            f"*** dns01.example.net wurde {D} nicht gefunden: Non-existent domain",
+            DnsStatus.NXDOMAIN,
+        ),
+        (
+            f"*** dns01.example.net ne parvient pas à trouver {D} : Server failed",
+            DnsStatus.SERVFAIL,
+        ),
+        (f"*** dns01.example.net no encuentra {D}: Query refused", DnsStatus.REFUSED),
+    ],
+)
+def test_translated_sentence_with_a_known_reason(error, expected):
+    r = parse_nslookup(WIN_HEADER, error, D)
+    assert (r.status, r.addresses) == (expected, [])
+
+
 def test_server_with_same_address_as_answer_is_still_reported():
     r = parse_nslookup(win_ok(D, "10.9.9.9"), "", D)
     assert r.addresses == ["10.9.9.9"]

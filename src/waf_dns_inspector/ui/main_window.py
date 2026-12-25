@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QByteArray, Qt
-from PySide6.QtGui import QCloseEvent, QKeySequence, QResizeEvent, QShortcut
+from PySide6.QtGui import QCloseEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -13,16 +13,23 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from waf_dns_inspector import APP_NAME
+from waf_dns_inspector import APP_NAME, __version__
 from waf_dns_inspector.app import AppContext
 from waf_dns_inspector.core.errors import AppError
 from waf_dns_inspector.models.inspection import InspectionSession
+from waf_dns_inspector.ui.commands import (
+    ABOUT_TITLE,
+    IS_MAC,
+    Command,
+    add_shortcuts,
+    build_menu_bar,
+)
 from waf_dns_inspector.ui.components.basic import Button, IconLabel, Toast, label
-from waf_dns_inspector.ui.dialogs.base import confirm, show_error
+from waf_dns_inspector.ui.dialogs.base import Dialog, confirm, show_error
 from waf_dns_inspector.ui.pages.history_page import HistoryPage
 from waf_dns_inspector.ui.pages.profiles_page import ProfilesPage
-from waf_dns_inspector.ui.pages.settings_page import SettingsPage
-from waf_dns_inspector.ui.pages.workspace_page import RESULTS, WorkspacePage
+from waf_dns_inspector.ui.pages.settings_page import ABOUT_TEXT, SettingsPage
+from waf_dns_inspector.ui.pages.workspace_page import CONFIGURATION, RESULTS, WorkspacePage
 from waf_dns_inspector.ui.text import button_text
 from waf_dns_inspector.ui.themes.tokens import Size, Space
 
@@ -66,16 +73,11 @@ class MainWindow(QMainWindow):
         context.inspections.failed.connect(
             lambda message: show_error(self, message, "The inspection stopped")
         )
-        for keys, action in (
-            ("Ctrl+1", lambda: self.navigate(PROFILES)),
-            ("Ctrl+2", lambda: self.navigate(HISTORY)),
-            ("Ctrl+3", lambda: self.navigate(SETTINGS)),
-            ("Ctrl+N", self._new_profile),
-            ("Ctrl+F", self._focus_search),
-            ("F5", self._run),
-            ("Esc", self._escape),
-        ):
-            QShortcut(QKeySequence(keys), self, activated=action)
+        if IS_MAC:
+            self._menu_bar = build_menu_bar(self.commands())  # without a parent it is global
+            add_shortcuts(self, [Command("", "Close details", self._escape, ("Esc",))])
+        else:
+            add_shortcuts(self, self.commands())
         self.navigate(PROFILES)
         self._update_running()
         if context.recovered:
@@ -149,7 +151,34 @@ class MainWindow(QMainWindow):
     def _data_replaced(self) -> None:
         self.workspace.close_profile()
 
-    # -- shortcuts --------------------------------------------------------------------
+    # -- commands ---------------------------------------------------------------------
+
+    def commands(self) -> list[Command]:
+        inspections = self._context.inspections
+        return [
+            Command("File", ABOUT_TITLE, self._about),
+            Command("File", "Settings…", lambda: self.navigate(SETTINGS), ("Ctrl+,", "Ctrl+3")),
+            Command("File", f"Quit {APP_NAME}", self.close, ("Ctrl+Q",)),
+            Command("File", "New Profile", self._new_profile, ("Ctrl+N",)),
+            Command("File", "Import Domains…", self._import, ("Ctrl+O",)),
+            Command("View", "Profiles", lambda: self.navigate(PROFILES), ("Ctrl+1",)),
+            Command("View", "Inspection History", lambda: self.navigate(HISTORY), ("Ctrl+2",)),
+            Command("View", "Find", self._focus_search, ("Ctrl+F",)),
+            Command("View", "Close Details", self._escape, () if IS_MAC else ("Esc",)),
+            Command("Inspection", "Run NSLookup", self._run, ("Ctrl+R", "F5")),
+            Command("Inspection", "Pause or Resume", self.workspace.pause_or_resume),
+            Command("Inspection", "Cancel", inspections.cancel, ("Ctrl+.",)),
+        ]
+
+    def _about(self) -> None:
+        dialog = Dialog(self, APP_NAME, f"Version {__version__}\n\n{ABOUT_TEXT}")
+        dialog.add_button("Close", "primary", default=True)
+        dialog.exec()
+
+    def _import(self) -> None:
+        if self.pages.currentIndex() == WORKSPACE:
+            self.workspace.show_tab(CONFIGURATION)
+            self.workspace.configuration.choose_file()
 
     def _new_profile(self) -> None:
         self.navigate(PROFILES)

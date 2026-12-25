@@ -29,6 +29,11 @@ from waf_dns_inspector.ui.themes.tokens import Space
 _THEMES = (("system", "Same as system"), ("light", "Light"), ("dark", "Dark"))
 
 
+ABOUT_TEXT = (
+    "Uses Qt and PySide6 (LGPL 3), openpyxl (MIT), defusedxml (PSF) and Lucide icons (ISC)."
+)
+
+
 class SettingsPage(QWidget):
     data_replaced = Signal()
     before_data_change = Signal()
@@ -106,8 +111,9 @@ class SettingsPage(QWidget):
         box.addWidget(label("Backup", "section"))
         box.addWidget(
             label(
-                "The database is backed up once a day when the application starts. The last ten "
-                "automatic backups are kept; backups you create are never removed.",
+                "The database is backed up once a day when the application starts, and before a "
+                "restore or an update. The last ten of each kind are kept; backups you create are "
+                "never removed.",
                 "secondary",
                 wrap=True,
             )
@@ -130,14 +136,7 @@ class SettingsPage(QWidget):
             box.addWidget(
                 Banner("danger", "The nslookup command was not found, so lookups cannot run.")
             )
-        box.addWidget(
-            label(
-                "Uses Qt and PySide6 (LGPL 3), openpyxl (MIT), defusedxml (PSF) and Lucide icons "
-                "(ISC).",
-                "caption",
-                wrap=True,
-            )
-        )
+        box.addWidget(label(ABOUT_TEXT, "caption", wrap=True))
         return frame
 
     def refresh(self) -> None:

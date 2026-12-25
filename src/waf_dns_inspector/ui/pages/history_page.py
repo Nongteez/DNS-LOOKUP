@@ -13,6 +13,7 @@ from waf_dns_inspector.core.errors import AppError
 from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus
 from waf_dns_inspector.services.export_service import ExportFormat
 from waf_dns_inspector.ui.actions import Notify, add_format_actions, export_results
+from waf_dns_inspector.ui.commands import CLICK_TO_ADD
 from waf_dns_inspector.ui.components.basic import Button, EmptyState, label
 from waf_dns_inspector.ui.components.table import DataTable
 from waf_dns_inspector.ui.dialogs.base import confirm, show_error
@@ -29,28 +30,42 @@ def _duration(session: InspectionSession) -> str:
     return duration_text((end - start).total_seconds())
 
 
+def _resolvers(session: InspectionSession) -> str:
+    targets = session.dns.targets
+    return f"Compare ({len(targets)})" if session.dns.is_compare else targets[0].label
+
+
+def _domains(session: InspectionSession) -> str:
+    """With several resolvers the result counts are lookups, so show the factor."""
+    count = f"{session.domain_count:,}"
+    if not session.dns.is_compare:
+        return count
+    return f"{count} × {len(session.dns.targets)}"  # noqa: RUF001
+
+
 def _count(name: str, token: str) -> ListColumn[InspectionSession]:
     title = {"not_matched": "Not Matched", "error": "Errors"}.get(name, name.capitalize())
     return ListColumn(
         title,
-        {"not_matched": 98, "unresolved": 92}.get(name, 76),
+        {"not_matched": 92, "unresolved": 84, "mixed": 58, "error": 60}.get(name, 68),
         lambda s: f"{getattr(s.summary, name):,}",
         token=lambda s: token if getattr(s.summary, name) else "text_muted",
     )
 
 
 _COLUMNS: list[ListColumn[InspectionSession]] = [
-    ListColumn("Started", 150, lambda s: local_text(s.started_at)),
-    ListColumn("Profile", 150, lambda s: s.profile_name),
+    ListColumn("Started", 134, lambda s: local_text(s.started_at)),
+    ListColumn("Profile", 130, lambda s: s.profile_name),
     ListColumn(
         "Status",
-        140,
+        132,
         lambda s: s.status.label + (" (retry)" if s.parent_id else ""),
         lambda s: SESSION_STYLE[s.status],
         lambda s: SESSION_STYLE[s.status][1],
     ),
-    ListColumn("Duration", 78, _duration, token=lambda _: "text_secondary"),
-    ListColumn("Domains", 76, lambda s: f"{s.summary.total:,}", token=lambda _: "text_secondary"),
+    ListColumn("Duration", 68, _duration, token=lambda _: "text_secondary"),
+    ListColumn("DNS", 112, _resolvers, token=lambda _: "text_secondary"),
+    ListColumn("Domains", 70, _domains, token=lambda _: "text_secondary"),
     _count("matched", "success"),
     _count("not_matched", "danger"),
     _count("mixed", "warning"),
@@ -84,7 +99,7 @@ class HistoryPage(QWidget):
         self.compare_button = Button(
             "Compare",
             "git-compare-arrows",
-            tooltip="Select two inspections of the same profile (Ctrl+click)",
+            tooltip=f"Select two inspections of the same profile ({CLICK_TO_ADD})",
             on_click=self._compare,
         )
         self.export_button = Button("Export", "download")
@@ -150,7 +165,7 @@ class HistoryPage(QWidget):
         self.delete_button.setEnabled(bool(chosen) and stored)
         hint = ""
         if len(chosen) == 1 and len(self.model.rows) > 1:
-            hint = "Ctrl+click a second inspection to compare"
+            hint = f"{CLICK_TO_ADD} a second inspection to compare"
         elif len(chosen) == 2 and not same_profile:
             hint = "Only inspections of the same profile can be compared"
         elif len(chosen) > 1:

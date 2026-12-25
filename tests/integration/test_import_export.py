@@ -8,7 +8,8 @@ from waf_dns_inspector.core.errors import ExportError, ImportFileError
 from waf_dns_inspector.core.subnet_matcher import parse_subnets
 from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus
 from waf_dns_inspector.models.lookup_result import DnsStatus, IpMatch, LookupResult, WafStatus
-from waf_dns_inspector.models.profile import DnsConfig, ExecutionSettings
+from waf_dns_inspector.models.profile import ExecutionSettings
+from waf_dns_inspector.models.resolver import DnsConfig
 from waf_dns_inspector.services import import_service
 from waf_dns_inspector.services.export_service import COLUMNS, ExportFormat, ExportService, csv_safe
 from waf_dns_inspector.services.import_service import read_table
@@ -109,7 +110,7 @@ def test_xlsx_export(tmp_path, session, results):
     assert book.sheetnames == ["Summary", "DNS Results", "Not Matched & Mixed", "Raw Output"]
     summary = {r[0].value: r[1].value for r in book["Summary"].iter_rows()}
     assert (summary["Total Domains"], summary["Mixed Count"]) == (3, 1)
-    assert summary["DNS Server"] == "10.9.9.9"
+    assert summary["Reported DNS Server"] == "10.9.9.9"
     sheet = book["DNS Results"]
     assert sheet.max_row == 4 and sheet.freeze_panes == "C2" and sheet.auto_filter.ref
     assert book["Not Matched & Mixed"].max_row == 2
@@ -122,7 +123,7 @@ def test_xlsx_large_output_goes_to_companion(tmp_path, session, results):
     results[0].stdout = "x" * 40_000 + "THE END"
     book_path, raw = ExportService().export(tmp_path, ExportFormat.XLSX, session, results)
     assert "THE END" in raw.read_text("utf-8")
-    text = load_workbook(book_path)["Raw Output"]["G2"].value
+    text = load_workbook(book_path)["Raw Output"]["H2"].value
     assert len(text) <= 32_767 and raw.name in text
 
 

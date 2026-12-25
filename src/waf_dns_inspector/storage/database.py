@@ -25,6 +25,18 @@ def load_migrations() -> list[tuple[int, str]]:
     return [(int(f.name.split("_")[0]), f.read_text("utf-8")) for f in files]
 
 
+def needs_upgrade(path: Path) -> bool:
+    """True when opening this database would convert it to a newer format."""
+    if not path.is_file():
+        return False
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+    except (OSError, sqlite3.Error):
+        return False  # opening it reports the problem
+    return 0 < version < load_migrations()[-1][0]
+
+
 class Database:
     """All access goes through one connection guarded by a lock.
 
@@ -140,9 +152,10 @@ class Database:
             self.connection.backup(copy)
 
     def _prune_automatic_backups(self) -> None:
-        """Keep recent automatic backups. Manual ones are never removed."""
-        automatic = sorted(self.backup_dir.glob("inspector_*_auto.db"))
-        for old in automatic[:-KEEP_BACKUPS]:
+        """Keep recent backups of each automatic kind. Manual ones are never removed."""
+        kinds = ("auto", "before-restore", "before-migration")
+        groups = (sorted(self.backup_dir.glob(f"inspector_*_{kind}.db")) for kind in kinds)
+        for old in [path for group in groups for path in group[:-KEEP_BACKUPS]]:
             try:
                 old.unlink()
             except OSError:

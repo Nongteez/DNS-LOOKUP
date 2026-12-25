@@ -34,6 +34,10 @@ class Lookup:
     message: str = ""
 
 
+def _command_text(command: list[str]) -> str:
+    return subprocess.list2cmdline(["nslookup", *command[1:]])
+
+
 class NslookupResolver:
     def __init__(
         self,
@@ -48,6 +52,19 @@ class NslookupResolver:
         self._executable = executable or find_nslookup()
         # Read once per inspection; the resolver is created for each one.
         self._scoped = scoped_reader() if system == "darwin" else []
+
+    @property
+    def _records(self) -> tuple[str | None, ...]:
+        """Windows asks for A and AAAA itself; older macOS versions only ask for A."""
+        return ("A", "AAAA") if self._system == "darwin" else (None,)
+
+    def preview(self, domain: str, server: str | None, timeout_s: int) -> list[str]:
+        """The commands `lookup` would run, as text. Nothing is started."""
+        server = server or server_for(domain, self._scoped)
+        return [
+            _command_text(self.build_command(domain, server, timeout_s, record))
+            for record in self._records
+        ]
 
     def build_command(
         self, domain: str, server: str | None, timeout_s: int, record: str | None = None
@@ -81,9 +98,7 @@ class NslookupResolver:
             result.message = "The nslookup command was not found on this computer."
             return result
         server = server or server_for(domain, self._scoped)
-        # Windows asks for A and AAAA itself; older macOS versions only ask for A.
-        records = ("A", "AAAA") if self._system == "darwin" else (None,)
-        for record in records:
+        for record in self._records:
             if not acquire():
                 if record != "AAAA":
                     result.parsed.status = DnsStatus.CANCELLED
@@ -105,7 +120,7 @@ class NslookupResolver:
     def _merge(
         self, result: Lookup, output: CommandOutput, domain: str, command: list[str], *, first: bool
     ) -> None:
-        result.commands.append(subprocess.list2cmdline(["nslookup", *command[1:]]))
+        result.commands.append(_command_text(command))
         separator = "" if first else "\n"
         result.stdout += separator + output.stdout
         result.stderr += (separator if output.stderr else "") + output.stderr

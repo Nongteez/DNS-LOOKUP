@@ -1,0 +1,83 @@
+"""Differences between the answers of several resolvers for the same domain."""
+
+from __future__ import annotations
+
+import ipaddress
+from collections.abc import Callable, Hashable, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+
+from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult
+from waf_dns_inspector.models.resolver import DnsTarget
+
+
+class Difference(StrEnum):
+    WAF = "WAF status"
+    DNS = "DNS status"
+    IPS = "IPs"
+    SCOPE = "Internal vs public"
+    CNAME = "CNAME"
+    SUBNETS = "Subnet"
+
+
+@dataclass(frozen=True, slots=True)
+class DomainComparison:
+    domain: str
+    results: tuple[LookupResult | None, ...]  # one per target, in the order of the session
+    differences: tuple[Difference, ...]
+    answered: int
+
+    @property
+    def first(self) -> LookupResult:
+        return next(r for r in self.results if r)
+
+    @property
+    def text(self) -> str:
+        """What the comparison found, in words."""
+        if self.differences:
+            return ", ".join(self.differences)
+        done = [r for r in self.results if r and r.waf_status.is_final]
+        if len(done) < len(self.results):
+            return "Waiting" if len(done) < sum(r is not None for r in self.results) else "Partial"
+        return "Same answer" if self.answered == len(self.results) else "Not comparable"
+
+
+def compare_resolvers(
+    results: Sequence[LookupResult], targets: Sequence[DnsTarget]
+) -> list[DomainComparison]:
+    """Group results by domain. Domains are unique within one inspection."""
+    order = {(t.name, t.server): i for i, t in enumerate(targets)}
+    grouped: dict[str, list[LookupResult | None]] = {}
+    for result in results:
+        index = order.get((result.resolver, result.requested_server))
+        if index is not None:
+            grouped.setdefault(result.domain, [None] * len(targets))[index] = result
+    return [_compare(domain, tuple(row)) for domain, row in grouped.items()]
+
+
+def _compare(domain: str, row: tuple[LookupResult | None, ...]) -> DomainComparison:
+    done = [
+        r for r in row if r and r.waf_status.is_final and r.dns_status is not DnsStatus.CANCELLED
+    ]
+    # A timeout says nothing about records, so addresses are compared between answers only.
+    answers = [r for r in done if r.dns_status.is_answer]
+    resolved = [r for r in answers if r.ips]
+
+    def differs(values: Sequence[LookupResult], key: Callable[[LookupResult], Hashable]) -> bool:
+        return len({key(r) for r in values}) > 1
+
+    checks = (
+        (Difference.WAF, done, lambda r: r.waf_status),
+        (Difference.DNS, done, lambda r: r.dns_status),
+        (Difference.IPS, answers, lambda r: frozenset(m.ip for m in r.ips)),
+        (Difference.SCOPE, resolved, _scope),
+        (Difference.CNAME, answers, lambda r: tuple(r.cname_chain)),
+        (Difference.SUBNETS, answers, lambda r: frozenset(r.matched_subnets)),
+    )
+    found = tuple(name for name, values, key in checks if differs(values, key))
+    return DomainComparison(domain, row, found, len(answers))
+
+
+def _scope(result: LookupResult) -> frozenset[bool]:
+    """Which kinds of address were returned: public, not public, or both."""
+    return frozenset(ipaddress.ip_address(m.ip).is_global for m in result.ips)

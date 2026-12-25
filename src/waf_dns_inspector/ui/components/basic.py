@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPainterPath, QPaintEvent
 from PySide6.QtWidgets import (
     QFrame,
@@ -75,6 +75,19 @@ def restyle(widget: QWidget) -> None:
     widget.style().polish(widget)
 
 
+class _WheelGuard(QObject):
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() is QEvent.Type.Wheel:
+            event.ignore()  # the page behind the control scrolls instead
+            return True
+        return False
+
+
+def ignore_wheel(widget: QWidget) -> None:
+    """Stop a value from changing by accident while the user scrolls the page."""
+    widget.installEventFilter(_WheelGuard(widget))
+
+
 def line() -> QFrame:
     frame = QFrame()
     frame.setProperty("surface", "line")
@@ -129,7 +142,8 @@ class Button(QPushButton):
             self.setStyleSheet("padding: 0;")
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # a focus ring only for keyboard users
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.setIconSize(QSize(Size.ICON, Size.ICON))
+        self._gap = 3 if text else 0  # Qt puts the text very close to the icon
+        self.setIconSize(QSize(Size.ICON + self._gap, Size.ICON))
         if on_click:
             self.clicked.connect(lambda: on_click())
         self._update_icon()
@@ -141,7 +155,7 @@ class Button(QPushButton):
 
     def _update_icon(self) -> None:
         if self._icon_name:
-            self.setIcon(theme().icon(self._icon_name, self._icon_token))
+            self.setIcon(theme().icon(self._icon_name, self._icon_token, gap=self._gap))
 
 
 class IconLabel(QLabel):
@@ -247,7 +261,7 @@ class DistributionBar(QWidget):
 
 
 class Toast(QFrame):
-    """Short confirmation at the bottom of the window."""
+    """Short confirmation at the top of the page."""
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
@@ -255,7 +269,7 @@ class Toast(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(Space.MD, Space.SM, Space.SM, Space.SM)
         layout.addWidget(IconLabel("circle-check", "success"))
-        self._text = label()
+        self._text = label(role="secondary")
         layout.addWidget(self._text)
         self._action = Button("", "", "ghost", tooltip="Open")
         self._action.setMaximumWidth(16_777_215)
@@ -270,7 +284,9 @@ class Toast(QFrame):
     def show_message(
         self, text: str, action: str = "", callback: Callable[[], object] | None = None
     ) -> None:
-        self._text.setText(text)
+        shown = self._text.fontMetrics().elidedText(text, Qt.TextElideMode.ElideMiddle, 230)
+        self._text.setText(shown)
+        self._text.setToolTip(as_tooltip(text))
         self._callback = callback
         self._action.setText(action)
         self._action.setAccessibleName(action)
@@ -289,7 +305,18 @@ class Toast(QFrame):
     def reposition(self) -> None:
         self.adjustSize()
         parent = self.parentWidget()
-        self.move((parent.width() - self.width()) // 2, parent.height() - self.height() - Space.XL)
+        # The middle of the title row is the only place without controls on every page.
+        center = Size.SIDEBAR + (parent.width() - Size.SIDEBAR - self.width()) // 2
+        beside_buttons = parent.width() - self.width() - 210
+        self.move(max(center, beside_buttons), Space.SM)
+
+
+def bold_width(button: Button) -> int:
+    """Width of the text when the button is selected and its text becomes bold."""
+    bold = QFont(button.font())
+    bold.setPixelSize(Font.BODY)
+    bold.setWeight(QFont.Weight.DemiBold)
+    return QFontMetrics(bold).horizontalAdvance(button.text())
 
 
 class TabBar(QWidget):
@@ -308,12 +335,7 @@ class TabBar(QWidget):
             button.setCheckable(True)
             button.setAutoExclusive(True)
             button.clicked.connect(lambda _=False, i=index: self.changed.emit(i))
-            # Reserve room for the bold text of the selected tab.
-            bold = QFont(button.font())
-            bold.setPixelSize(Font.BODY)
-            bold.setWeight(QFont.Weight.DemiBold)
-            width = QFontMetrics(bold).horizontalAdvance(name) + 2 * Space.SM
-            button.setMinimumWidth(width + Space.LG)
+            button.setMinimumWidth(bold_width(button) + 2 * Space.SM + Space.LG)
             layout.addWidget(button)
             self.buttons.append(button)
         layout.addStretch()

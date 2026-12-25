@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from waf_dns_inspector.app import AppContext
-from waf_dns_inspector.core.errors import AppError
+from waf_dns_inspector.core.errors import AppError, ConfirmationRequired
 from waf_dns_inspector.models.inspection import InspectionSession
 from waf_dns_inspector.models.profile import Profile
+from waf_dns_inspector.models.resolver import DnsTarget
 from waf_dns_inspector.ui.actions import Notify
+from waf_dns_inspector.ui.commands import RUN_KEYS, keys_text
 from waf_dns_inspector.ui.components.basic import Button, ElidedLabel, TabBar, label, line
 from waf_dns_inspector.ui.dialogs.base import confirm, show_error
+from waf_dns_inspector.ui.dialogs.resolver_dialog import confirm_public_dns
 from waf_dns_inspector.ui.pages.configuration_page import ConfigurationPage
 from waf_dns_inspector.ui.pages.history_page import HistoryPage
 from waf_dns_inspector.ui.pages.results_page import ResultsPage
@@ -51,10 +56,14 @@ class WorkspacePage(QWidget):
         header.addWidget(self.title, 1)
         self.busy_note = label("", "muted")
         header.addWidget(self.busy_note)
-        self.pause_button = Button("Pause", "pause", on_click=self._pause_or_resume)
+        self.pause_button = Button("Pause", "pause", on_click=self.pause_or_resume)
         self.cancel_button = Button("Cancel", "square", on_click=context.inspections.cancel)
         self.run_button = Button(
-            "Run NSLookup", "play", "primary", tooltip="Run NSLookup (F5)", on_click=self.run
+            "Run NSLookup",
+            "play",
+            "primary",
+            tooltip=f"Run NSLookup ({keys_text(RUN_KEYS)})",
+            on_click=self.run,
         )
         for button in (self.pause_button, self.cancel_button, self.run_button):
             header.addWidget(button)
@@ -145,24 +154,49 @@ class WorkspacePage(QWidget):
         ):
             self.show_tab(CONFIGURATION)
             return
-        self._start(lambda: self._context.inspections.start(self.profile))
+        profile = self.profile
+        self._start(
+            lambda confirmed: self._context.inspections.start(profile, public_confirmed=confirmed),
+            usable,
+            profile.dns.public_targets,
+        )
 
     def retry(self, positions: list[int]) -> None:
         source = self.results.session
         if source:
             results = list(self.results.model.results)
-            self._start(lambda: self._context.inspections.retry(source, results, positions))
+            chosen = [r for r in results if r.position in set(positions)]
+            targets = dict.fromkeys(DnsTarget(r.resolver, r.requested_server) for r in chosen)
+            public = [t for t in targets if t.is_public]
+            self._start(
+                lambda confirmed: self._context.inspections.retry(
+                    source, results, positions, public_confirmed=confirmed
+                ),
+                len({r.domain for r in chosen if DnsTarget("", r.requested_server).is_public}),
+                public,
+            )
 
-    def _start(self, action) -> None:
+    def _start(
+        self,
+        action: Callable[[bool], InspectionSession],
+        domains: int,
+        public: Sequence[DnsTarget],
+    ) -> None:
+        """Start an inspection; asks first when names would go to public servers."""
         try:
-            session = action()
+            try:
+                session = action(False)
+            except ConfirmationRequired:
+                if not confirm_public_dns(self, domains, public):
+                    return
+                session = action(True)
         except AppError as exc:
             show_error(self, str(exc), "The inspection cannot start")
             return
         self.show_session(session)
         self._update_controls()
 
-    def _pause_or_resume(self) -> None:
+    def pause_or_resume(self) -> None:
         controller = self._context.inspections
         if controller.state is RunState.PAUSED:
             controller.resume()

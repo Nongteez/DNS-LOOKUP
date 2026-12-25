@@ -3,33 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from enum import StrEnum
-from typing import Any, ClassVar
+from typing import ClassVar
 
-
-class DnsMode(StrEnum):
-    SYSTEM = "system"
-    CUSTOM = "custom"
-
-
-@dataclass(frozen=True, slots=True)
-class DnsConfig:
-    mode: DnsMode = DnsMode.SYSTEM
-    server: str = ""
-
-    @property
-    def explicit_server(self) -> str | None:
-        return self.server if self.mode is DnsMode.CUSTOM and self.server else None
-
-    def describe(self) -> str:
-        return f"Custom: {self.server}" if self.explicit_server else "System default"
-
-    def to_dict(self) -> dict[str, Any]:
-        return {"mode": self.mode.value, "server": self.server}
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> DnsConfig:
-        return cls(DnsMode(data["mode"]), data.get("server", ""))
+from waf_dns_inspector.models.resolver import DnsConfig
 
 
 @dataclass(frozen=True, slots=True)

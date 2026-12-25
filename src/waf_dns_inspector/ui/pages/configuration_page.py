@@ -9,8 +9,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
-    QLineEdit,
-    QRadioButton,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -20,13 +18,25 @@ from waf_dns_inspector.app import AppContext
 from waf_dns_inspector.core.clock import duration_text, plural
 from waf_dns_inspector.core.errors import AppError, ValidationError
 from waf_dns_inspector.core.subnet_matcher import parse_subnets
-from waf_dns_inspector.core.validators import analyze_domains, validate_dns_server
+from waf_dns_inspector.core.validators import analyze_domains, validate_dns_config
 from waf_dns_inspector.models.inspection import DomainEntry
-from waf_dns_inspector.models.profile import DnsConfig, DnsMode, ExecutionSettings, Profile
-from waf_dns_inspector.ui.components.basic import Button, label, panel, restyle, scroll, set_role
+from waf_dns_inspector.models.profile import ExecutionSettings, Profile
+from waf_dns_inspector.ui.commands import keys_text
+from waf_dns_inspector.ui.components.basic import (
+    Banner,
+    Button,
+    ignore_wheel,
+    label,
+    panel,
+    scroll,
+    set_role,
+)
 from waf_dns_inspector.ui.components.editor import LineEditor
+from waf_dns_inspector.ui.components.resolver_selector import ResolverSelector
 from waf_dns_inspector.ui.dialogs.base import Dialog, confirm, show_error
 from waf_dns_inspector.ui.dialogs.import_dialog import ImportDialog
+from waf_dns_inspector.ui.dialogs.resolver_dialog import CustomDnsDialog
+from waf_dns_inspector.ui.text import tooltip
 from waf_dns_inspector.ui.themes.tokens import Space
 
 _SETTINGS = (
@@ -65,7 +75,7 @@ class ConfigurationPage(QWidget):
         column.addWidget(self._dns_panel())
         column.addWidget(self._settings_panel())
         area = scroll(side)
-        area.setMinimumWidth(360)
+        area.setMinimumWidth(340)
         layout.addWidget(area, 2)
 
     # -- construction ----------------------------------------------------------
@@ -123,7 +133,7 @@ class ConfigurationPage(QWidget):
         self.subnets = LineEditor(
             "Internal WAF subnets", "192.0.2.0/24  Primary site\n198.51.100.7\n2001:db8::/48"
         )
-        self.subnets.setMinimumHeight(130)
+        self.subnets.setMinimumHeight(LineEditor.HEIGHT)
         self.subnets.textChanged.connect(self._edited)
         box.addWidget(self.subnets, 1)
         self.subnet_status = label("", "caption", wrap=True)
@@ -132,22 +142,30 @@ class ConfigurationPage(QWidget):
 
     def _dns_panel(self) -> QWidget:
         frame, box = panel()
-        box.addWidget(label("DNS server", "section"))
-        self.dns_system = QRadioButton("System default")
-        self.dns_system.setToolTip("Uses the DNS server of this computer, including the VPN's")
-        self.dns_custom = QRadioButton("Custom server")
-        self.dns_server = QLineEdit()
-        self.dns_server.setPlaceholderText("IPv4 or IPv6 address")
-        self.dns_server.setAccessibleName("Custom DNS server address")
-        row = QHBoxLayout()
-        row.addWidget(self.dns_custom)
-        row.addWidget(self.dns_server, 1)
-        box.addWidget(self.dns_system)
-        box.addLayout(row)
+        top = QHBoxLayout()
+        top.addWidget(label("DNS resolver", "section"))
+        top.addStretch()
+        self.custom_button = Button(
+            "Custom DNS…",
+            "server",
+            "ghost",
+            tooltip="Add, edit or delete your own DNS servers",
+            on_click=self._manage_custom,
+        )
+        top.addWidget(self.custom_button)
+        box.addLayout(top)
+        self.resolvers = ResolverSelector()
+        self.resolvers.changed.connect(self._dns_changed)
+        box.addWidget(self.resolvers)
         self.dns_error = label("", "error", wrap=True)
         box.addWidget(self.dns_error)
-        self.dns_custom.toggled.connect(self._dns_mode_changed)
-        self.dns_server.textChanged.connect(self._edited)
+        self.public_note = Banner("warning")
+        box.addWidget(self.public_note)
+        self.preview_title = label("Command preview", "caption")
+        box.addWidget(self.preview_title)
+        self.preview = label("", "mono", wrap=True, selectable=True)
+        self.preview.setAccessibleName("Command preview")
+        box.addWidget(self.preview)
         return frame
 
     def _settings_panel(self) -> QWidget:
@@ -171,6 +189,7 @@ class ConfigurationPage(QWidget):
             spin.setSingleStep(step)
             spin.setSuffix(suffix)
             spin.setFixedWidth(120)
+            ignore_wheel(spin)
             spin.setAccessibleName(title)
             spin.setAccessibleDescription(hint)
             spin.valueChanged.connect(self._edited)
@@ -200,11 +219,9 @@ class ConfigurationPage(QWidget):
         self._profile = profile
         self.domains.setPlainText(profile.domain_text)
         self.subnets.setPlainText(profile.subnet_text)
-        custom = profile.dns.mode is DnsMode.CUSTOM
-        self.dns_custom.setChecked(custom)
-        self.dns_system.setChecked(not custom)
-        self.dns_server.setText(profile.dns.server)
-        self.dns_server.setEnabled(custom)
+        resolvers = self._context.resolvers.available()
+        profile.dns = profile.dns.with_resolvers(resolvers)
+        self.resolvers.load(profile.dns, resolvers)
         for key, spin in self.spins.items():
             spin.setValue(getattr(profile.settings, key))
         self._loading = False
@@ -215,11 +232,16 @@ class ConfigurationPage(QWidget):
             self._analysis.start()
             self._save.start()
 
-    def _dns_mode_changed(self, custom: bool) -> None:
-        self.dns_server.setEnabled(custom)
-        if custom and not self._loading:
-            self.dns_server.setFocus()
-        self._edited()
+    def _dns_changed(self) -> None:
+        if not self._loading:
+            self._save.start()
+            self._analyze()
+
+    def _manage_custom(self) -> None:
+        CustomDnsDialog(self, self._context.resolvers).exec()
+        resolvers = self._context.resolvers.available()
+        self.resolvers.load(self.resolvers.config().with_resolvers(resolvers), resolvers)
+        self._dns_changed()
 
     def flush(self) -> bool:
         """Save pending edits now. Returns False if they could not be stored."""
@@ -229,10 +251,7 @@ class ConfigurationPage(QWidget):
         profile = self._profile
         profile.domain_text = self.domains.toPlainText()
         profile.subnet_text = self.subnets.toPlainText()
-        profile.dns = DnsConfig(
-            DnsMode.CUSTOM if self.dns_custom.isChecked() else DnsMode.SYSTEM,
-            self.dns_server.text().strip(),
-        )
+        profile.dns = self.resolvers.config()
         profile.settings = ExecutionSettings(**{k: s.value() for k, s in self.spins.items()})
         try:
             self._context.profiles.save(profile)
@@ -271,8 +290,7 @@ class ConfigurationPage(QWidget):
         self.dedupe_button.setEnabled(bool(duplicates))
         self.clear_button.setEnabled(bool(self.entries))
         self._analyze_subnets()
-        self._analyze_dns()
-        self._update_estimate(usable)
+        self._update_estimate(usable * self._analyze_dns())
 
     def _analyze_subnets(self) -> None:
         result = parse_subnets(self.subnets.toPlainText())
@@ -290,24 +308,41 @@ class ConfigurationPage(QWidget):
             text += f"  ·  line {result.duplicates[0].line}: {result.duplicates[0].message}"
         self.subnet_status.setText(text)
 
-    def _analyze_dns(self) -> None:
-        message = ""
-        if self.dns_custom.isChecked():
-            try:
-                validate_dns_server(self.dns_server.text())
-            except ValidationError as exc:
-                message = str(exc)
+    def _analyze_dns(self) -> int:
+        """Check the resolvers and show what will run. Returns the number of servers."""
+        config = self.resolvers.config()
+        message, targets = "", []
+        try:
+            targets = validate_dns_config(config)
+        except ValidationError as exc:
+            message = str(exc)
         self.dns_error.setText(message)
         self.dns_error.setVisible(bool(message))
-        self.dns_server.setProperty("invalid", bool(message))
-        restyle(self.dns_server)
+        public = list(dict.fromkeys(t.name for t in targets if t.is_public))
+        self.public_note.setVisible(bool(public))
+        self.public_note.text.setText(
+            f"Domain names will leave this computer for {', '.join(public)}. You are asked to "
+            "confirm before every run."
+        )
+        example = next((e.domain for e in self.entries if e.domain), "host.example.com")
+        timeout = self.spins["timeout_s"].value()
+        commands = self._context.resolvers.preview(example, targets, timeout) if targets else []
+        shown = commands[:1]
+        if len(commands) > 1:
+            shown.append(f"… and {len(commands) - 1} more for each domain")
+        self.preview.setText("\n".join(shown))
+        self.preview.setToolTip(tooltip("\n".join(commands)))
+        for widget in (self.preview, self.preview_title):
+            widget.setVisible(bool(commands))
+        return len(targets)
 
-    def _update_estimate(self, usable: int) -> None:
+    def _update_estimate(self, lookups: int) -> None:
         delay = self.spins["query_delay_ms"].value() / 1000
-        if usable and delay:
-            text = f"The query delay alone takes about {duration_text((usable - 1) * delay)}."
+        if lookups and delay:
+            wait = duration_text((lookups - 1) * delay)
+            text = f"{plural(lookups, 'lookup')}. The query delay alone takes about {wait}."
         else:
-            text = "No query delay: lookups start as soon as a worker is free." if usable else ""
+            text = "No query delay: lookups start as soon as a worker is free." if lookups else ""
         self.estimate.setText(text)
         self.estimate.setVisible(bool(text))
 
@@ -342,8 +377,8 @@ class ConfigurationPage(QWidget):
         if confirm(
             self,
             "Clear the domain list?",
-            f"All {len(self.entries):,} lines are removed. You can undo this with Ctrl+Z until "
-            "you leave the profile.",
+            f"All {len(self.entries):,} lines are removed. You can undo this with "
+            f"{keys_text('Ctrl+Z')} until you leave the profile.",
             "Clear List",
             danger=True,
         ):

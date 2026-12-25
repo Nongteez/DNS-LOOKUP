@@ -39,6 +39,7 @@ class _Gutter(QWidget):
 
 class LineEditor(QPlainTextEdit):
     file_dropped = Signal(Path)
+    HEIGHT = 130
 
     def __init__(self, name: str, placeholder: str, *, accept_files: bool = False) -> None:
         super().__init__()
@@ -53,6 +54,10 @@ class LineEditor(QPlainTextEdit):
         self.updateRequest.connect(self._scroll_gutter)
         theme().changed.connect(self._apply_marks)
         self._update_margins()
+
+    def sizeHint(self) -> QSize:
+        """Small, so that an editor only grows into height that is left over."""
+        return QSize(super().sizeHint().width(), self.HEIGHT)
 
     # -- line numbers ----------------------------------------------------------
 

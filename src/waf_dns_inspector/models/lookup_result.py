@@ -1,9 +1,11 @@
-"""Result of looking up one domain."""
+"""Result of asking one resolver for one domain."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+
+from waf_dns_inspector.models.resolver import SYSTEM
 
 
 class DnsStatus(StrEnum):
@@ -22,6 +24,11 @@ class DnsStatus(StrEnum):
     @property
     def label(self) -> str:
         return _DNS_LABELS[self]
+
+    @property
+    def is_answer(self) -> bool:
+        """Only these say something about records; an error does not mean "no addresses"."""
+        return self in (DnsStatus.RESOLVED, DnsStatus.NXDOMAIN, DnsStatus.NO_RECORDS)
 
     @property
     def is_transient(self) -> bool:
@@ -93,6 +100,14 @@ class LookupResult:
     timestamp: str = ""
     retry_count: int = 0
     message: str = ""
+    # What was asked. `server_name` and `server_ip` are what nslookup reported.
+    resolver: str = SYSTEM.name
+    requested_server: str = ""
+    earlier_output: str = ""  # raw output of the attempts before the last one
+
+    @property
+    def requested_text(self) -> str:
+        return self.requested_server or SYSTEM.name
 
     @property
     def ipv4(self) -> list[str]:
@@ -107,15 +122,37 @@ class LookupResult:
         return list(dict.fromkeys(m.subnet for m in self.ips if m.subnet))
 
     @property
+    def search_text(self) -> list[str]:
+        """Everything the result search looks at."""
+        return [
+            self.domain,
+            self.original,
+            *self.cname_chain,
+            *self.matched_subnets,
+            *(m.ip for m in self.ips),
+            self.dns_status.label,
+            self.resolver,
+            self.requested_server,
+        ]
+
+    @property
     def cname_text(self) -> str:
         """Alias targets, without the queried name itself."""
         return " → ".join(self.cname_chain[1:])
 
     @property
     def raw_output(self) -> str:
-        parts = [f"> {self.command}"] if self.command else []
-        if self.stdout.strip():
-            parts.append(self.stdout.strip("\n"))
-        if self.stderr.strip():
-            parts.append("[stderr]\n" + self.stderr.strip("\n"))
-        return "\n\n".join(parts)
+        last = attempt_text(self.command, self.stdout, self.stderr)
+        if not self.earlier_output:
+            return last
+        return f"{self.earlier_output}\n\n[Last attempt]\n{last}"
+
+
+def attempt_text(command: str, stdout: str, stderr: str) -> str:
+    """Raw output of one attempt, with the command that produced it."""
+    parts = [f"> {command}"] if command else []
+    if stdout.strip():
+        parts.append(stdout.strip("\n"))
+    if stderr.strip():
+        parts.append("[stderr]\n" + stderr.strip("\n"))
+    return "\n\n".join(parts)

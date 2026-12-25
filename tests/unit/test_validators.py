@@ -6,7 +6,7 @@ from waf_dns_inspector.core.validators import (
     normalize_domain,
     sanitize_filename,
     validate_dns_server,
-    validate_profile_name,
+    validate_name,
 )
 
 
@@ -74,7 +74,7 @@ def test_sanitize_filename(raw, expected):
 
 
 def test_profile_name():
-    assert validate_profile_name("  My   profile ") == "My profile"
+    assert validate_name("  My   profile ") == "My profile"
     for bad in ("", "   ", "x" * 81, "a\x00b"):
         with pytest.raises(ValidationError):
-            validate_profile_name(bad)
+            validate_name(bad)

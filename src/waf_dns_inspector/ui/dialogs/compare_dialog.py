@@ -63,6 +63,11 @@ _COLUMNS: list[ListColumn[DomainChange]] = [
 ]
 
 
+_RESOLVER: ListColumn[DomainChange] = ListColumn(
+    "DNS server", 170, lambda r: r.target.label if r.target else "", token=lambda _: "text"
+)
+
+
 class CompareDialog(Dialog):
     def __init__(self, parent: QWidget | None, comparison: Comparison) -> None:
         older, newer = comparison.older, comparison.newer
@@ -81,6 +86,19 @@ class CompareDialog(Dialog):
                     "warning",
                     "The two inspections used different WAF subnets, so a status can change "
                     "even when DNS did not.",
+                )
+            )
+        if comparison.resolvers_differ:
+            several = older.dns.is_compare or newer.dns.is_compare
+            self.body.addWidget(
+                Banner(
+                    "warning",
+                    "The two inspections used different DNS resolvers. "
+                    + (
+                        "Only the resolvers that both used are compared."
+                        if several
+                        else "A change can come from the resolver instead of the domain."
+                    ),
                 )
             )
         bar = QHBoxLayout()
@@ -105,10 +123,13 @@ class CompareDialog(Dialog):
         self.filter.currentTextChanged.connect(self._apply_filter)
         bar.addWidget(self.filter)
         self.body.addLayout(bar)
-        self.model: ListModel[DomainChange] = ListModel(_COLUMNS)
+        columns = list(_COLUMNS)
+        if any(r.target for r in comparison.rows):
+            columns.insert(1, _RESOLVER)
+        self.model: ListModel[DomainChange] = ListModel(columns)
         self.model.set_rows(self._rows)
         table = DataTable(self.model, "Changes between inspections", multi=False)
-        for index, column in enumerate(_COLUMNS):
+        for index, column in enumerate(columns):
             table.setColumnWidth(index, column.width)
         table.horizontalHeader().setStretchLastSection(True)
         self.body.addWidget(table, 1)

@@ -20,6 +20,7 @@ from waf_dns_inspector.core.clock import local_text
 from waf_dns_inspector.core.errors import AppError
 from waf_dns_inspector.models.profile import Profile
 from waf_dns_inspector.services.profile_service import SORTS, ProfileOverview
+from waf_dns_inspector.ui.commands import keys_text
 from waf_dns_inspector.ui.components.basic import (
     Button,
     DistributionBar,
@@ -128,7 +129,11 @@ class ProfilesPage(QWidget):
         header.addWidget(label("Profiles", "title"))
         header.addStretch()
         self.new_button = Button(
-            "New Profile", "plus", "primary", tooltip="New Profile (Ctrl+N)", on_click=self.create
+            "New Profile",
+            "plus",
+            "primary",
+            tooltip=f"New Profile ({keys_text('Ctrl+N')})",
+            on_click=self.create,
         )
         header.addWidget(self.new_button)
         layout.addLayout(header)

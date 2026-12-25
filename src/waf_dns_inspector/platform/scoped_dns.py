@@ -6,11 +6,10 @@ ignores that table and reads /etc/resolv.conf, so it is consulted here first.
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import subprocess
 from dataclasses import dataclass, field
-
-from waf_dns_inspector.core.validators import is_ip
 
 
 @dataclass(slots=True)
@@ -29,9 +28,11 @@ def parse_scutil(text: str) -> list[ScopedResolver]:
         elif resolvers and (m := re.match(r"\s*domain\s*:\s*(\S+)", line)):
             resolvers[-1].domain = m[1].rstrip(".").lower()
         elif resolvers and (m := re.match(r"\s*nameserver\[\d+\]\s*:\s*(\S+)", line)):
-            server = m[1].split("%")[0]
-            if is_ip(server):
-                resolvers[-1].servers.append(server)
+            try:
+                server = str(ipaddress.ip_address(m[1].split("%")[0]))
+            except ValueError:
+                continue
+            resolvers[-1].servers.append(server)
     return [r for r in resolvers if r.domain and r.servers]
 
 

@@ -15,6 +15,7 @@ class Palette:
     selected: str
     border: str
     border_strong: str
+    border_control: str  # 3:1 against the surface: the edge is all that shows an empty field
     text: str
     text_secondary: str
     text_muted: str
@@ -22,6 +23,7 @@ class Palette:
     primary_hover: str
     on_primary: str
     focus: str
+    on_focus: str
     success: str
     danger: str
     error: str
@@ -44,14 +46,16 @@ LIGHT = Palette(
     selected="#e8ecf6",
     border="#e4e4e9",
     border_strong="#c9c9d1",
+    border_control="#8b8b96",
     text="#18181b",
     text_secondary="#4b4b55",
-    text_muted="#6b6b76",
+    text_muted="#666670",
     primary="#1f2430",
     primary_hover="#343b4b",
     on_primary="#ffffff",
-    focus="#2f6feb",
-    success="#15803d",
+    focus="#2866dd",
+    on_focus="#ffffff",
+    success="#12733a",
     danger="#c42b2b",
     error="#8f1d3f",
     warning="#a85408",
@@ -73,16 +77,18 @@ DARK = Palette(
     selected="#29303f",
     border="#29292f",
     border_strong="#46464f",
+    border_control="#71717c",
     text="#ececef",
     text_secondary="#b4b4be",
-    text_muted="#8f8f9b",
+    text_muted="#9a9aa6",
     primary="#ececef",
     primary_hover="#ffffff",
     on_primary="#18181b",
     focus="#6ea0ff",
+    on_focus="#0d0d0f",
     success="#4cc777",
     danger="#f37272",
-    error="#e0688f",
+    error="#ef83a7",
     warning="#e9ac45",
     neutral="#a0a5b1",
     info="#74a7f8",

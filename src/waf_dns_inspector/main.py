@@ -15,14 +15,16 @@ from PySide6.QtWidgets import QApplication
 
 from waf_dns_inspector import APP_NAME, __version__
 from waf_dns_inspector.app import AppContext
-from waf_dns_inspector.core.errors import StorageError
+from waf_dns_inspector.core.errors import AppError, StorageError
 from waf_dns_inspector.platform.desktop_path import (
     default_storage_dir,
     load_storage_choice,
     save_storage_choice,
 )
 from waf_dns_inspector.services.storage_service import StorageService
-from waf_dns_inspector.ui.dialogs.base import show_error
+from waf_dns_inspector.storage.database import needs_upgrade
+from waf_dns_inspector.storage.layout import StorageLayout
+from waf_dns_inspector.ui.dialogs.base import confirm, show_error
 from waf_dns_inspector.ui.dialogs.storage_dialog import StorageDialog
 from waf_dns_inspector.ui.main_window import MainWindow
 from waf_dns_inspector.ui.themes.theme import theme
@@ -37,8 +39,10 @@ def _handle_crash(
     if QApplication.instance():
         show_error(
             QApplication.activeWindow(),
-            "Something unexpected went wrong. Saved data is not affected. Details are in the log "
-            "folder of your storage location.",
+            str(error)
+            if isinstance(error, AppError)
+            else "Something unexpected went wrong. Saved data is not affected. Details are in the "
+            "log folder of your storage location.",
             "Unexpected error",
         )
 
@@ -54,9 +58,24 @@ def _separate_from_python() -> None:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("WAF.DNSInspector")
 
 
+def _may_open(path: Path) -> bool:
+    """Ask before existing data is converted for this version."""
+    layout = StorageLayout(path)
+    return not needs_upgrade(layout.database) or confirm(
+        None,
+        "Update your saved data?",
+        f"{path}\n\nThis version stores additional DNS details, so the database has to be "
+        "updated once. A backup is saved in the backups folder first, and no profile or "
+        "inspection is removed. An older version of the application cannot open the updated data.",
+        "Update Data",
+    )
+
+
 def open_storage(given: Path | None) -> StorageService | None:
     """Use the given or remembered folder; ask on first launch or on failure."""
     if given:
+        if not _may_open(given.absolute()):
+            return None
         try:
             return StorageService(given.absolute(), remember_location=False)
         except StorageError as exc:
@@ -69,6 +88,8 @@ def open_storage(given: Path | None) -> StorageService | None:
             if not dialog.exec():
                 return None
             path = dialog.path
+        if not _may_open(path):
+            return None
         try:
             storage = StorageService(path)
             save_storage_choice(path)

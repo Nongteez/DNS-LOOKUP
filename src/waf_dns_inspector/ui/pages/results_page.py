@@ -5,9 +5,11 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QModelIndex, QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QGuiApplication
+from PySide6.QtGui import QAction, QActionGroup, QGuiApplication
 from PySide6.QtWidgets import (
+    QComboBox,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QMenu,
     QProgressBar,
@@ -18,9 +20,10 @@ from PySide6.QtWidgets import (
 )
 
 from waf_dns_inspector.app import AppContext
-from waf_dns_inspector.core.clock import duration_text, local_text
+from waf_dns_inspector.core.clock import duration_text, local_text, plural
 from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus, Summary
 from waf_dns_inspector.models.lookup_result import LookupResult, WafStatus
+from waf_dns_inspector.services.resolver_comparison import Difference, compare_resolvers
 from waf_dns_inspector.ui.actions import Notify, add_format_actions, export_results
 from waf_dns_inspector.ui.components.basic import (
     Button,
@@ -28,15 +31,24 @@ from waf_dns_inspector.ui.components.basic import (
     ElidedLabel,
     EmptyState,
     IconLabel,
+    bold_width,
     label,
     panel,
 )
 from waf_dns_inspector.ui.components.result_details import ResultDetails
 from waf_dns_inspector.ui.components.table import DataTable
 from waf_dns_inspector.ui.status_style import WAF_STYLE, summary_parts
+from waf_dns_inspector.ui.table_models.comparison_model import (
+    DIFFERENCES,
+    DOMAIN,
+    FIRST_TARGET,
+    ComparisonFilter,
+    ComparisonModel,
+)
 from waf_dns_inspector.ui.table_models.results_model import (
     COLUMN_INDEX,
     COLUMNS,
+    COMPARE_COLUMNS,
     OPTIONAL_COLUMNS,
     ResultsFilter,
     ResultsModel,
@@ -61,6 +73,7 @@ class ResultsPage(QWidget):
         self._active_since: float | None = None
         self._active_total = 0.0
         self._done_at_start = 0
+        self._comparing = False
 
         self._stack = QStackedLayout(self)
         self._stack.setContentsMargins(0, 0, 0, 0)
@@ -78,7 +91,10 @@ class ResultsPage(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(Space.MD)
         self.context_line = ElidedLabel("", "muted")
-        layout.addWidget(self.context_line)
+        top = QHBoxLayout()
+        top.addWidget(self.context_line, 1)
+        top.addWidget(self._view_switch())
+        layout.addLayout(top)
         layout.addWidget(self._summary_panel())
         layout.addWidget(self._progress_panel())
         layout.addLayout(self._toolbar())
@@ -92,6 +108,8 @@ class ResultsPage(QWidget):
             )
         )
         self._stack.addWidget(content)
+        self.view_switch.hide()
+        self.show_comparison(False)
 
         # Results can arrive faster than a person can read, so totals are batched.
         self._tick = QTimer(self, interval=250)
@@ -103,12 +121,30 @@ class ResultsPage(QWidget):
 
     # -- construction ------------------------------------------------------------
 
+    def _view_switch(self) -> QWidget:
+        self.view_switch = QWidget()
+        switch = QHBoxLayout(self.view_switch)
+        switch.setContentsMargins(0, 0, 0, 0)
+        switch.setSpacing(0)
+        self.lookups_button = Button("Lookups", variant="segment")
+        self.comparison_button = Button("Comparison", variant="segment")
+        views = ((self.lookups_button, "left", False), (self.comparison_button, "right", True))
+        for button, edge, comparing in views:
+            button.setProperty("edge", edge)
+            button.setMinimumWidth(bold_width(button) + 2 * Space.LG)
+            button.setCheckable(True)
+            button.setAutoExclusive(True)
+            button.clicked.connect(lambda _=False, on=comparing: self.show_comparison(on))
+            switch.addWidget(button)
+        return self.view_switch
+
     def _summary_panel(self) -> QWidget:
         frame, box = panel()
         box.setContentsMargins(Space.LG, Space.MD, Space.LG, Space.MD)
         row = QHBoxLayout()
         row.setSpacing(Space.LG)
         self.metrics = {}
+        self._captions: dict[str, QLabel] = {}
         names = ["Total Domains", "Completed", *(n for n, _, _ in summary_parts(Summary()))]
         for name in names:
             cell = QVBoxLayout()
@@ -127,7 +163,9 @@ class ResultsPage(QWidget):
             }.get(name)
             if status:
                 caption.addWidget(IconLabel(*WAF_STYLE[status], size=13))
-            caption.addWidget(label(name, "caption"))
+            title = label(name, "caption")
+            caption.addWidget(title)
+            self._captions[name] = title
             caption.addStretch()
             cell.addLayout(caption)
             row.addLayout(cell, 1)
@@ -162,9 +200,10 @@ class ResultsPage(QWidget):
         self.search.setPlaceholderText("Search domain, IP, CNAME or subnet")
         self.search.setAccessibleName("Search results")
         self.search.setClearButtonEnabled(True)
+        self.search.setMinimumWidth(130)
         self.search.setMaximumWidth(320)
         row.addWidget(self.search, 1)
-        self.status_button = Button("All statuses", "sliders-horizontal")
+        self.status_button = Button("Filter", "sliders-horizontal")
         menu = QMenu(self)
         self.status_actions: dict[WafStatus, QAction] = {}
         for status in WafStatus:
@@ -172,10 +211,20 @@ class ResultsPage(QWidget):
             action.setCheckable(True)
             action.toggled.connect(self._apply_status_filter)
             self.status_actions[status] = action
-        menu.addSeparator()
+        self._target_section = menu.addSection("DNS resolver")
+        self._target_group = QActionGroup(self)
+        self._target_group.triggered.connect(self._target_changed)
+        self._menu_end = menu.addSeparator()
         menu.addAction("Show all").triggered.connect(self.clear_status_filter)
         self.status_button.setMenu(menu)
         row.addWidget(self.status_button)
+        self.difference_box = QComboBox()
+        self.difference_box.setAccessibleName("Filter differences")
+        self.difference_box.addItem("All domains")
+        self.difference_box.addItem("Any difference")
+        self.difference_box.addItems([d.value for d in Difference])
+        self.difference_box.currentIndexChanged.connect(self._difference_changed)
+        row.addWidget(self.difference_box)
         self.shown = label("", "muted")
         row.addWidget(self.shown)
         row.addStretch()
@@ -214,10 +263,23 @@ class ResultsPage(QWidget):
             lambda pos: self._row_menu(self.table.viewport().mapToGlobal(pos))
         )
         self.search.textChanged.connect(self._search_changed)
+        self.comparison = ComparisonModel()
+        self.comparison_filter = ComparisonFilter(self.comparison)
+        self.comparison_table = DataTable(self.comparison_filter, "Resolver comparison")
+        self.comparison_table.setSelectionBehavior(DataTable.SelectionBehavior.SelectRows)
+        self.comparison_table.clicked.connect(self._comparison_clicked)
+        self.comparison_table.activated_row.connect(lambda _: self._open_details())
+        self.comparison_table.selectionModel().currentChanged.connect(self._current_changed)
+        self.comparison_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.comparison_table.customContextMenuRequested.connect(
+            lambda pos: self._row_menu(self.comparison_table.viewport().mapToGlobal(pos))
+        )
 
         hidden = set(self._context.settings.values.hidden_columns)
+        self._column_actions: dict[str, QAction] = {}
         for column in OPTIONAL_COLUMNS:
             action = self.columns_menu.addAction(column.title)
+            self._column_actions[column.key] = action
             action.setCheckable(True)
             action.setChecked(column.key not in hidden)
             action.toggled.connect(lambda on, key=column.key: self.set_column_visible(key, on))
@@ -226,6 +288,7 @@ class ResultsPage(QWidget):
         self.details = ResultDetails()
         self.details.closed.connect(self.close_details)
         self.details.copied.connect(self._notify)
+        self.details.target_chosen.connect(self._show_sibling)
         self.details.hide()
         left = QWidget()
         self._table_stack = QStackedLayout(left)
@@ -238,6 +301,7 @@ class ResultsPage(QWidget):
                 Button("Clear filters", on_click=self.clear_filters),
             )
         )
+        self._table_stack.addWidget(self.comparison_table)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.setHandleWidth(Space.SM)
         self.splitter.setChildrenCollapsible(False)
@@ -270,6 +334,7 @@ class ResultsPage(QWidget):
         self.session = session
         self.close_details()
         self.model.set_results(results)
+        self._prepare_view(session)
         self._stack.setCurrentIndex(1)
         if self._live:
             self._start_live()
@@ -342,6 +407,8 @@ class ResultsPage(QWidget):
     def _refresh_totals(self) -> None:
         summary = Summary.of(self.model.results)
         self.metrics["Total Domains"].setText(f"{summary.total:,}")
+        if self._comparing:
+            self._refresh_comparison()
         self.metrics["Completed"].setText(f"{summary.completed:,}")
         for name, count, _ in summary_parts(summary):
             self.metrics[name].setText(f"{count:,}")
@@ -358,9 +425,14 @@ class ResultsPage(QWidget):
         parts = [f"Started {local_text(session.started_at)}"]
         if session.status is not SessionStatus.RUNNING:
             parts.append(session.status.label)
-        servers = list(dict.fromkeys(r.server_ip for r in self.model.results if r.server_ip))
-        shown = ", ".join(servers[:3]) or "not reported yet"
-        parts.append(f"DNS server {shown}")
+        targets = session.dns.targets
+        if session.dns.is_compare:
+            domains = len(self.model.results) // max(1, len(targets))
+            parts.append(f"{plural(domains, 'domain')}, {len(targets)} DNS servers each")
+        else:
+            parts.append(f"DNS: {targets[0].label}")
+            servers = list(dict.fromkeys(r.server_ip for r in self.model.results if r.server_ip))
+            parts.append(f"Reported server {', '.join(servers[:3]) or 'not known yet'}")
         parts.append(f"{len(session.subnets)} WAF subnet{'s' if len(session.subnets) != 1 else ''}")
         skipped = sum(d.domain is None for d in session.domains)
         if skipped:
@@ -373,37 +445,139 @@ class ResultsPage(QWidget):
 
     def _search_changed(self, text: str) -> None:
         self.filter.set_search(text)
+        self.comparison_filter.set_search(text)
         self._update_shown()
 
     def _apply_status_filter(self) -> None:
         chosen = [s for s, action in self.status_actions.items() if action.isChecked()]
         self.filter.set_statuses(chosen)
-        text = "All statuses"
+        text = "Filter"
         if chosen:
             text = chosen[0].label if len(chosen) == 1 else f"{len(chosen)} statuses"
+        if self.filter.target:
+            text = f"{text}, 1 resolver" if chosen else "1 resolver"
         self.status_button.setText(text)
         self._update_shown()
 
     def clear_status_filter(self) -> None:
         for action in self.status_actions.values():
             action.setChecked(False)
+        for action in self._target_group.actions():
+            action.setChecked(action.data() is None)
+        self.filter.set_target(None)
+        self._apply_status_filter()
 
     def clear_filters(self) -> None:
         self.search.clear()
         self.clear_status_filter()
+        self.difference_box.setCurrentIndex(0)
 
     def _update_shown(self) -> None:
-        total, visible = self.model.rowCount(), self.filter.rowCount()
-        self.shown.setText(f"{visible:,} of {total:,}" if self.filter.is_active else "")
-        self._table_stack.setCurrentIndex(1 if total and not visible else 0)
+        rows = self.current_filter
+        total, visible = rows.sourceModel().rowCount(), rows.rowCount()
+        self.shown.setText(f"{visible:,} of {total:,}" if rows.is_active else "")
+        table = 2 if self._comparing else 0
+        self._table_stack.setCurrentIndex(1 if total and not visible else table)
 
     def set_column_visible(self, key: str, visible: bool) -> None:
-        self.table.setColumnHidden(COLUMN_INDEX[key], not visible)
+        self.table.setColumnHidden(COLUMN_INDEX[key], not visible or not self._applies(key))
         hidden = set(self._context.settings.values.hidden_columns) - {key}
         if not visible:
             hidden.add(key)
         self._context.settings.values.hidden_columns = sorted(hidden)
         self._context.settings.save()
+
+    # -- resolver comparison ---------------------------------------------------------------
+
+    @property
+    def current_filter(self) -> ResultsFilter | ComparisonFilter:
+        return self.comparison_filter if self._comparing else self.filter
+
+    @property
+    def current_table(self) -> DataTable:
+        return self.comparison_table if self._comparing else self.table
+
+    def _applies(self, key: str) -> bool:
+        compares = bool(self.session and self.session.dns.is_compare)
+        return compares or key not in COMPARE_COLUMNS
+
+    def _prepare_view(self, session: InspectionSession) -> None:
+        """Adapt the page to an inspection with one or with several resolvers."""
+        compares = session.dns.is_compare
+        targets = session.dns.targets
+        self.view_switch.setVisible(compares)
+        self._captions["Total Domains"].setText("Total Lookups" if compares else "Total Domains")
+        hidden = self._context.settings.values.hidden_columns
+        for key in COMPARE_COLUMNS:
+            self._column_actions[key].setVisible(compares)
+            self.table.setColumnHidden(COLUMN_INDEX[key], not compares or key in hidden)
+        self.details.set_targets(targets if compares else [])
+        for action in self._target_group.actions():
+            self._target_group.removeAction(action)
+            action.deleteLater()
+        self._target_section.setVisible(compares)
+        for target in [None, *targets] if compares else []:
+            action = QAction(target.label if target else "All resolvers", self._target_group)
+            action.setCheckable(True)
+            action.setChecked(target is None)
+            action.setData(target)
+            self.status_button.menu().insertAction(self._menu_end, action)
+        self.clear_status_filter()
+        self.difference_box.setCurrentIndex(0)
+        self.show_comparison(compares)
+
+    def show_comparison(self, on: bool) -> None:
+        """Switch between one row per lookup and one row per domain."""
+        self._comparing = on
+        (self.comparison_button if on else self.lookups_button).setChecked(True)
+        self.status_button.setVisible(not on)
+        self.difference_box.setVisible(on)
+        self.columns_button.setVisible(not on)
+        if on:
+            self._refresh_comparison()
+        self._update_shown()
+
+    def _refresh_comparison(self) -> None:
+        if not self.session:
+            return
+        targets = self.session.dns.targets
+        fresh = targets != self.comparison.targets
+        self.comparison.set_rows(compare_resolvers(self.model.results, targets), targets)
+        if fresh:
+            for index in range(self.comparison.columnCount()):
+                width = {DOMAIN: 210, DIFFERENCES: 250}.get(index, 190)
+                self.comparison_table.setColumnWidth(index, width)
+
+    def _target_changed(self, action: QAction) -> None:
+        self.filter.set_target(action.data())
+        self._apply_status_filter()
+
+    def _difference_changed(self, index: int) -> None:
+        kind = Difference(self.difference_box.currentText()) if index > 1 else None
+        self.comparison_filter.set_difference(index > 0, kind)
+        self._update_shown()
+
+    def _comparison_clicked(self) -> None:
+        if QGuiApplication.keyboardModifiers() == Qt.KeyboardModifier.NoModifier:
+            self._open_details()
+
+    def _show_sibling(self, target: int) -> None:
+        """Show what another resolver said about the same domain."""
+        shown = self.details.result
+        if shown and self.session:
+            first = shown.position - shown.position % len(self.session.dns.targets)
+            self.details.show_result(self.model.results[first + target])
+
+    def _result_for(self, index: QModelIndex) -> LookupResult | None:
+        """The result behind a cell of the visible table."""
+        if not index.isValid():
+            return None
+        if not self._comparing:
+            return self.filter.result_at(index.row())
+        row = self.comparison_filter.row_at(index.row())
+        if index.column() >= FIRST_TARGET:
+            return row.results[index.column() - FIRST_TARGET]
+        return row.first
 
     # -- details -------------------------------------------------------------------------
 
@@ -415,25 +589,27 @@ class ResultsPage(QWidget):
             self._open_details()
 
     def _current_changed(self, current: QModelIndex, _previous: QModelIndex) -> None:
-        if self.details.isVisible() and current.isValid():
-            self.details.show_result(self.filter.result_at(current.row()))
+        if self.details.isVisible() and (result := self._result_for(current)):
+            self.details.show_result(result)
 
     def _open_details(self) -> None:
-        index = self.table.currentIndex()
-        if index.isValid():
-            self.details.show_result(self.filter.result_at(index.row()))
+        if result := self._result_for(self.current_table.currentIndex()):
+            self.details.show_result(result)
             self.details.show()
 
     def close_details(self) -> None:
         had_focus = self.details.isAncestorOf(QGuiApplication.focusObject() or self)
         self.details.hide()
         if had_focus:
-            self.table.setFocus()
+            self.current_table.setFocus()
 
     # -- row actions -----------------------------------------------------------------------
 
     def selected_results(self) -> list[LookupResult]:
-        return [self.filter.result_at(row) for row in self.table.selected_rows()]
+        rows = self.current_table.selected_rows()
+        if self._comparing:
+            return [r for row in rows for r in self.comparison_filter.row_at(row).results if r]
+        return [self.filter.result_at(row) for row in rows]
 
     def failed_positions(self) -> list[int]:
         return [r.position for r in self.model.results if r.waf_status in _RETRYABLE]
@@ -452,30 +628,31 @@ class ResultsPage(QWidget):
         self._copy("\n".join(ips), f"{len(ips)} IP address{'es' if len(ips) != 1 else ''} copied")
 
     def copy_domains(self) -> None:
-        names = [r.domain for r in self.selected_results()]
+        names = list(dict.fromkeys(r.domain for r in self.selected_results()))
         self._copy("\n".join(names), f"{len(names)} domain{'s' if len(names) != 1 else ''} copied")
 
     def copy_cell(self) -> None:
-        self._copy(str(self.table.currentIndex().data() or ""), "Cell copied")
+        self._copy(str(self.current_table.currentIndex().data() or ""), "Cell copied")
 
     def _row_menu(self, position: QPoint) -> None:
         selected = self.selected_results()
         if not selected:
             return
-        several = len(selected) > 1
+        lookups, domains = len(selected), len({r.domain for r in selected})
+        several = len(self.current_table.selected_rows()) > 1
         idle = not self._context.inspections.is_running
         menu = QMenu(self)
         for item in (
             ("panel-right", "View details", self._open_details, not several),
             None,
-            ("copy", "Copy cell", self.copy_cell, bool(self.table.currentIndex().data())),
+            ("copy", "Copy cell", self.copy_cell, bool(self.current_table.currentIndex().data())),
             ("copy", "Copy rows" if several else "Copy row", self.copy_rows, True),
             ("network", "Copy IP addresses", self.copy_ips, any(r.ips for r in selected)),
-            ("globe", "Copy domains" if several else "Copy domain", self.copy_domains, True),
+            ("globe", "Copy domains" if domains > 1 else "Copy domain", self.copy_domains, True),
             None,
             (
                 "rotate-ccw",
-                f"Retry {len(selected)} domains" if several else "Retry this domain",
+                f"Retry {lookups} lookups" if lookups > 1 else "Retry this lookup",
                 lambda: self.retry_requested.emit([r.position for r in selected]),
                 idle,
             ),
@@ -496,15 +673,16 @@ class ResultsPage(QWidget):
         self.export_menu.clear()
         self.export_menu.addSection("All results")
         add_format_actions(self.export_menu, lambda f: self.export(f, filtered=False))
-        if self.filter.is_active and self.filter.rowCount():
-            self.export_menu.addSection(f"Filtered results ({self.filter.rowCount():,})")
+        rows = self.current_filter
+        if rows.is_active and rows.rowCount():
+            self.export_menu.addSection(f"Filtered results ({len(rows.visible_results()):,})")
             add_format_actions(self.export_menu, lambda f: self.export(f, filtered=True))
 
     def export(self, fmt, *, filtered: bool) -> None:
         if not self.session:
             return
         total = len(self.model.results)
-        rows = self.filter.visible_results() if filtered else list(self.model.results)
+        rows = self.current_filter.visible_results() if filtered else list(self.model.results)
         scope = f"Filtered results ({len(rows)} of {total})" if filtered else "All results"
         if self._live:
             scope += ", exported while the inspection was running"

@@ -1,5 +1,6 @@
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
 
 from waf_dns_inspector.app import AppContext
 from waf_dns_inspector.models.profile import ExecutionSettings
@@ -36,3 +37,22 @@ def profile(context):
     p.settings = ExecutionSettings(0, 5, 1, 0, 0)
     context.profiles.save(p)
     return p
+
+
+class FakeClipboard:
+    def __init__(self):
+        self._text = ""
+
+    def setText(self, text):
+        self._text = text
+
+    def text(self):
+        return self._text
+
+
+@pytest.fixture(autouse=True)
+def clipboard(monkeypatch):
+    """The real clipboard belongs to the user and is shared by parallel test runs."""
+    fake = FakeClipboard()
+    monkeypatch.setattr(QGuiApplication, "clipboard", lambda: fake)
+    return fake

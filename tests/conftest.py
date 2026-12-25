@@ -7,9 +7,15 @@ import pytest
 
 from tests.fixtures import WIN_HEADER, WIN_NOTE, win_error, win_ok
 from waf_dns_inspector.core.dns_resolver import NslookupResolver
+from waf_dns_inspector.platform import desktop_path
 from waf_dns_inspector.platform.command_runner import CommandOutput
 from waf_dns_inspector.storage.database import Database
 from waf_dns_inspector.storage.repositories import ProfileRepository, SessionRepository
+
+
+def _asked(text, server):
+    """nslookup reports the server it was told to use."""
+    return text.replace("10.9.9.9", server) if server else text
 
 
 class FakeRunner:
@@ -28,24 +34,34 @@ class FakeRunner:
             self.calls.append(list(argv))
             self.starts.append(time.monotonic())
         domain = next(a for a in argv[1:] if a.endswith("."))[:-1]
+        server = "" if argv[-1].endswith(".") else argv[-1]
         if self.gate:
             while not self.gate.wait(0.01):
                 if cancel.is_set():
                     return CommandOutput(cancelled=True)
         if cancel.wait(self.delay):
             return CommandOutput(cancelled=True)
-        answer = self.answers.get(domain, ["10.0.14.10"])
+        # An answer can be set per server as (domain, server), or per domain.
+        answer = self.answers.get((domain, server), self.answers.get(domain, ["10.0.14.10"]))
         if isinstance(answer, list) and answer and isinstance(answer[0], CommandOutput):
             answer = answer.pop(0) if len(answer) > 1 else answer[0]
         if isinstance(answer, CommandOutput):
             return answer
         if isinstance(answer, str):
-            return CommandOutput(WIN_HEADER, win_error(domain, answer), 0)
-        return CommandOutput(win_ok(domain, *answer), WIN_NOTE, 0)
+            return CommandOutput(_asked(WIN_HEADER, server), win_error(domain, answer), 0)
+        return CommandOutput(_asked(win_ok(domain, *answer), server), WIN_NOTE, 0)
 
     @property
     def domains(self) -> list[str]:
         return [next(a for a in c[1:] if a.endswith("."))[:-1] for c in self.calls]
+
+
+@pytest.fixture(autouse=True)
+def pointer_file(tmp_path, monkeypatch):
+    """The real file remembers where the user's own data is; tests must not touch it."""
+    path = tmp_path / "config" / "location.json"
+    monkeypatch.setattr(desktop_path, "_pointer_file", lambda: path)
+    return path
 
 
 @pytest.fixture

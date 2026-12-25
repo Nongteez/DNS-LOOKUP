@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
+    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -15,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from waf_dns_inspector.core.clock import local_text
 from waf_dns_inspector.models.lookup_result import LookupResult, WafStatus
+from waf_dns_inspector.models.resolver import DnsTarget
 from waf_dns_inspector.ui.components.basic import Button, IconLabel, label, line, scroll
 from waf_dns_inspector.ui.status_style import WAF_STYLE
 from waf_dns_inspector.ui.themes.tokens import Space
@@ -23,12 +27,14 @@ from waf_dns_inspector.ui.themes.tokens import Space
 class ResultDetails(QFrame):
     closed = Signal()
     copied = Signal(str)
+    target_chosen = Signal(int)  # index of the resolver in the inspection
 
     def __init__(self) -> None:
         super().__init__()
         self.setProperty("surface", "details")
         self.setMinimumWidth(320)
         self.result: LookupResult | None = None
+        self._targets: list[DnsTarget] = []
         outer = QVBoxLayout(self)
         outer.setContentsMargins(Space.LG, Space.MD, Space.SM, Space.LG)
         outer.setSpacing(Space.SM)
@@ -46,6 +52,11 @@ class ResultDetails(QFrame):
         outer.addLayout(top)
         self._domain = label("", "section", wrap=True, selectable=True)
         outer.addWidget(self._domain)
+        self.target = QComboBox()
+        self.target.setAccessibleName("DNS resolver of this result")
+        self.target.activated.connect(self.target_chosen)
+        self.target.hide()
+        outer.addWidget(self.target)
         self._body = QWidget()
         self._content = QVBoxLayout(self._body)
         self._content.setContentsMargins(0, 0, Space.SM, 0)
@@ -68,6 +79,13 @@ class ResultDetails(QFrame):
         self._content.addWidget(self.raw, 1)
         outer.addWidget(scroll(self._body), 1)
 
+    def set_targets(self, targets: Sequence[DnsTarget]) -> None:
+        """Offer a choice of resolvers when an inspection compared several."""
+        self._targets = list(targets)
+        self.target.clear()
+        self.target.addItems([t.label for t in targets])
+        self.target.setVisible(len(targets) > 1)
+
     def show_result(self, result: LookupResult) -> None:
         if result == self.result:
             return
@@ -75,6 +93,9 @@ class ResultDetails(QFrame):
         self._icon.set_icon(*WAF_STYLE[result.waf_status])
         self._status.setText(result.waf_status.label)
         self._domain.setText(result.domain)
+        target = DnsTarget(result.resolver, result.requested_server)
+        if target in self._targets:
+            self.target.setCurrentIndex(self._targets.index(target))
         self._replace_facts(result)
         raw = result.raw_output
         if self.raw.toPlainText() != raw:
@@ -112,7 +133,9 @@ class ResultDetails(QFrame):
             fact("CNAME chain", "\n→ ".join(result.cname_chain), "mono")
         fact("DNS status", result.dns_status.label)
         server = "  ".join(x for x in (result.server_ip, result.server_name) if x)
-        fact("DNS server", server or "Not reported")
+        fact("DNS provider", result.resolver)
+        fact("Requested server", result.requested_text)
+        fact("Reported server", server or "Not reported")
         if result.original != result.domain:
             fact("Original input", result.original)
         if result.timestamp:

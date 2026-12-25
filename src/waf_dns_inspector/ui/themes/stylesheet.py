@@ -65,6 +65,14 @@ QPushButton[variant="link"] {{ border: none; background: transparent; padding: 0
     color: {p.text_secondary}; min-height: 24px; }}
 QPushButton[variant="link"]:hover {{ color: {p.text}; text-decoration: underline; }}
 QPushButton[variant="link"]:focus {{ color: {p.focus}; text-decoration: underline; }}
+QPushButton[variant="segment"] {{ color: {p.text_secondary}; border-radius: 0; }}
+QPushButton[variant="segment"][edge="left"] {{ border-top-left-radius: {Radius.MD}px;
+    border-bottom-left-radius: {Radius.MD}px; border-right-width: 0; }}
+QPushButton[variant="segment"][edge="right"] {{ border-top-right-radius: {Radius.MD}px;
+    border-bottom-right-radius: {Radius.MD}px; }}
+QPushButton[variant="segment"]:checked {{ background: {p.selected}; color: {p.text};
+    font-weight: 600; }}
+QPushButton[variant="segment"]:focus {{ border: 1px solid {p.focus}; }}
 QPushButton[variant="tab"] {{ border: none; border-bottom: 2px solid transparent;
     border-radius: 0; background: transparent; color: {p.text_muted};
     padding: 0 {Space.XS}px; margin-right: {Space.LG}px; min-height: 34px; }}
@@ -75,10 +83,10 @@ QPushButton[variant="tab"]:focus {{ color: {p.focus}; border-bottom-color: {p.fo
 
 /* Inputs */
 QLineEdit, QComboBox, QSpinBox {{ min-height: {inner}px; border-radius: {Radius.MD}px;
-    border: 1px solid {p.border_strong}; background: {p.surface}; padding: 0 {Space.SM}px;
-    selection-background-color: {p.focus}; selection-color: #ffffff; }}
-QPlainTextEdit {{ border-radius: {Radius.MD}px; border: 1px solid {p.border_strong};
-    background: {p.surface}; selection-background-color: {p.focus}; selection-color: #ffffff;
+    border: 1px solid {p.border_control}; background: {p.surface}; padding: 0 {Space.SM}px;
+    selection-background-color: {p.focus}; selection-color: {p.on_focus}; }}
+QPlainTextEdit {{ border-radius: {Radius.MD}px; border: 1px solid {p.border_control};
+    background: {p.surface}; selection-background-color: {p.focus}; selection-color: {p.on_focus};
     font-family: {Font.MONO}; }}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QPlainTextEdit:focus {{
     border-color: {p.focus}; }}
@@ -95,7 +103,7 @@ QSpinBox::up-arrow {{ image: url("{images["up"]}"); width: 11px; height: 11px; }
 QSpinBox::down-arrow {{ image: url("{images["down"]}"); width: 11px; height: 11px; }}
 QCheckBox, QRadioButton {{ spacing: {Space.SM}px; min-height: 24px; background: transparent; }}
 QCheckBox::indicator, QRadioButton::indicator {{ width: 14px; height: 14px;
-    border: 1px solid {p.border_strong}; background: {p.surface}; }}
+    border: 1px solid {p.border_control}; background: {p.surface}; }}
 QCheckBox::indicator {{ border-radius: {Radius.SM}px; }}
 QRadioButton::indicator {{ border-radius: 8px; }}
 QCheckBox::indicator:checked {{ background: {p.primary}; border-color: {p.primary};

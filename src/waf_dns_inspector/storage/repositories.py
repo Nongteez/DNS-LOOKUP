@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict
+from functools import wraps
 
 from waf_dns_inspector.core.clock import utc_now
-from waf_dns_inspector.core.errors import ValidationError
+from waf_dns_inspector.core.errors import StorageError, ValidationError
 from waf_dns_inspector.models.inspection import (
     DomainEntry,
     InspectionSession,
@@ -16,13 +17,30 @@ from waf_dns_inspector.models.inspection import (
     Summary,
 )
 from waf_dns_inspector.models.lookup_result import DnsStatus, IpMatch, LookupResult, WafStatus
-from waf_dns_inspector.models.profile import DnsConfig, ExecutionSettings, Profile
+from waf_dns_inspector.models.profile import ExecutionSettings, Profile
+from waf_dns_inspector.models.resolver import DnsConfig, Resolver
 from waf_dns_inspector.models.subnet import SubnetRule
 from waf_dns_inspector.storage.database import Database
 
 
 def _dump(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _checked[T](read: Callable[..., T]) -> Callable[..., T]:
+    """Report a row that cannot be understood instead of failing with a technical error."""
+
+    @wraps(read)
+    def wrapper(*args: object) -> T:
+        try:
+            return read(*args)
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            raise StorageError(
+                "Some saved data is damaged and cannot be read. Restore a backup in Settings, or "
+                "from the backups folder."
+            ) from exc
+
+    return wrapper
 
 
 class ProfileRepository:
@@ -74,6 +92,7 @@ class ProfileRepository:
             tx.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
 
     @staticmethod
+    @_checked
     def _from_row(row: sqlite3.Row) -> Profile:
         return Profile(
             id=row["id"],
@@ -89,10 +108,47 @@ class ProfileRepository:
         )
 
 
+class PresetRepository:
+    """Custom DNS resolvers. The key is the primary key of the row."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def list(self) -> list[Resolver]:
+        rows = self._db.query("SELECT * FROM dns_presets ORDER BY name_key")
+        return [
+            Resolver(r["id"], r["name"], r["primary_server"], r["secondary_server"]) for r in rows
+        ]
+
+    def save(self, resolver: Resolver) -> None:
+        try:
+            with self._db.transaction() as tx:
+                tx.execute(
+                    """INSERT INTO dns_presets (id, name, name_key, primary_server,
+                           secondary_server) VALUES (?, ?, ?, ?, ?)
+                       ON CONFLICT(id) DO UPDATE SET name = excluded.name,
+                           name_key = excluded.name_key, primary_server = excluded.primary_server,
+                           secondary_server = excluded.secondary_server""",
+                    (
+                        resolver.key,
+                        resolver.name,
+                        resolver.name.casefold(),
+                        resolver.primary,
+                        resolver.secondary,
+                    ),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise ValidationError(f"A resolver named “{resolver.name}” already exists") from exc
+
+    def delete(self, key: str) -> None:
+        with self._db.transaction() as tx:
+            tx.execute("DELETE FROM dns_presets WHERE id = ?", (key,))
+
+
 _RESULT_COLUMNS = (
     "position", "original", "domain", "waf_status", "dns_status", "server_name", "server_ip",
     "ips_json", "cname_json", "command", "stdout", "stderr", "exit_code", "duration_ms",
-    "timestamp", "retry_count", "message",
+    "timestamp", "retry_count", "message", "resolver", "requested_server", "earlier_output",
 )  # fmt: skip
 _SAVE_RESULT = (
     f"INSERT OR REPLACE INTO results (session_id, {', '.join(_RESULT_COLUMNS)}) "  # noqa: S608
@@ -178,7 +234,13 @@ class SessionRepository:
         rows = self._db.query(
             "SELECT * FROM results WHERE session_id = ? ORDER BY position", (session_id,)
         )
-        return [self._result_from_row(r) for r in rows]
+        results = [self._result_from_row(r) for r in rows]
+        if any(not r.resolver for r in results):  # written by version 1.0
+            stored = self._db.query("SELECT dns_json FROM sessions WHERE id = ?", (session_id,))
+            target = DnsConfig.from_dict(json.loads(stored[0]["dns_json"])).targets[0]
+            for result in results:
+                result.resolver, result.requested_server = target.name, target.server
+        return results
 
     def delete(self, session_id: str) -> None:
         with self._db.transaction() as tx:
@@ -209,9 +271,13 @@ class SessionRepository:
             r.timestamp,
             r.retry_count,
             r.message,
+            r.resolver,
+            r.requested_server,
+            r.earlier_output,
         )
 
     @staticmethod
+    @_checked
     def _result_from_row(row: sqlite3.Row) -> LookupResult:
         values = {name: row[name] for name in _RESULT_COLUMNS}
         values["ips"] = [IpMatch(**m) for m in json.loads(values.pop("ips_json"))]
@@ -221,6 +287,7 @@ class SessionRepository:
         return LookupResult(**values)
 
     @staticmethod
+    @_checked
     def _from_row(row: sqlite3.Row) -> InspectionSession:
         return InspectionSession(
             id=row["id"],

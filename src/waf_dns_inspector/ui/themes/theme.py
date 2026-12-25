@@ -32,7 +32,7 @@ class Theme(QObject):
     def __init__(self) -> None:
         super().__init__()
         self.palette: Palette = LIGHT
-        self._icons: dict[tuple[str, str, int], QIcon] = {}
+        self._icons: dict[tuple[str, str, int, int], QIcon] = {}
         # Qt stylesheets can only load arrow and check images from files.
         self._images = tempfile.TemporaryDirectory(prefix="wafdns-", ignore_cleanup_errors=True)
         QGuiApplication.styleHints().colorSchemeChanged.connect(self._refresh)
@@ -89,21 +89,25 @@ class Theme(QObject):
     def color(self, token: str) -> QColor:
         return QColor(getattr(self.palette, token))
 
-    def icon(self, name: str, token: str = "text_secondary", size: int = Size.ICON) -> QIcon:
-        """A Lucide icon drawn in the colour of a token."""
+    def icon(
+        self, name: str, token: str = "text_secondary", size: int = Size.ICON, gap: int = 0
+    ) -> QIcon:
+        """A Lucide icon drawn in the colour of a token, with `gap` empty pixels after it."""
         color = getattr(self.palette, token)
-        key = (name, color, size)
+        key = (name, color, size, gap)
         if key not in self._icons:
             icon = QIcon()
-            icon.addPixmap(self._pixmap(name, color, size, 1.0))
-            icon.addPixmap(self._pixmap(name, color, size, 0.4), QIcon.Mode.Disabled)
+            pixmap = self._pixmap(name, color, size, gap, 1.0)
+            icon.addPixmap(pixmap)
+            icon.addPixmap(pixmap, QIcon.Mode.Selected)  # else Qt fades it on a selected row
+            icon.addPixmap(self._pixmap(name, color, size, gap, 0.4), QIcon.Mode.Disabled)
             self._icons[key] = icon
         return self._icons[key]
 
     @staticmethod
-    def _pixmap(name: str, color: str, size: int, opacity: float) -> QPixmap:
+    def _pixmap(name: str, color: str, size: int, gap: int, opacity: float) -> QPixmap:
         scale = 3  # sharp up to 300 % display scaling
-        pixmap = QPixmap(size * scale, size * scale)
+        pixmap = QPixmap((size + gap) * scale, size * scale)
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         painter.setOpacity(opacity)

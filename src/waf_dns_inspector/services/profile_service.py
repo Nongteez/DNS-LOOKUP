@@ -10,7 +10,7 @@ from waf_dns_inspector.core.subnet_matcher import parse_subnets
 from waf_dns_inspector.core.validators import (
     MAX_PROFILE_NAME,
     analyze_domains,
-    validate_profile_name,
+    validate_name,
 )
 from waf_dns_inspector.models.inspection import SessionStatus, Summary
 from waf_dns_inspector.models.profile import Profile
@@ -58,13 +58,13 @@ class ProfileService:
         return profile
 
     def create(self, name: str) -> Profile:
-        profile = Profile(id=uuid.uuid4().hex, name=validate_profile_name(name))
+        profile = Profile(id=uuid.uuid4().hex, name=validate_name(name))
         self._profiles.save(profile)
         return profile
 
     def rename(self, profile_id: str, name: str) -> Profile:
         profile = self.get(profile_id)
-        profile.name = validate_profile_name(name)
+        profile.name = validate_name(name)
         self._profiles.save(profile)
         return profile
 

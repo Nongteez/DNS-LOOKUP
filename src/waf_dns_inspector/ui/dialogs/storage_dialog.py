@@ -38,6 +38,7 @@ class StorageDialog(Dialog):
         self._cloud = Banner("warning")
         self.body.addWidget(self._cloud)
         self.body.addWidget(label("You can change this later in Settings.", "caption"))
+        self.body.addStretch()
         self.add_button("Choose another folder…", on_click=self._choose)
         self.add_button("Use this folder", "primary", self.accept, default=True)
         self._show()
@@ -50,6 +51,9 @@ class StorageDialog(Dialog):
             f"This folder appears to be synchronised by {service}. Copies of your DNS data would "
             "be uploaded to that account. Choose another folder if policy does not allow this."
         )
+        # Wrapped labels report too much height before their width is known.
+        self.layout().activate()
+        self.resize(self.minimumWidth(), self.layout().totalHeightForWidth(self.minimumWidth()))
 
     def _choose(self) -> None:
         if chosen := pick_storage_folder(self, self.path.parent):
