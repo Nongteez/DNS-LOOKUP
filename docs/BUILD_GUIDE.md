@@ -93,6 +93,10 @@ Homebrew. The build is for the processor of the Python that runs it. These steps
 ./scripts/macos/package.command
 ```
 
+`test_package.command` then checks the DMG and the ZIP: layout, processor type, bundled libraries, minimum macOS version,
+signature seal, icon, start, storage, log and reports. It uses a temporary data folder and installs nothing. With
+`--lookup example.com` it also sends one DNS query. It does not replace a test by a person on a Mac.
+
 `build_app.command` builds only `build/macos/DNS Inspector.app`. Both check that the application starts. The
 bundle identifier is `local.dns-inspector`; do not change it after the first release, because macOS ties
 permissions to it.
@@ -116,8 +120,9 @@ result has only a local signature and is a test build.
 ## GitHub Actions
 
 `.github/workflows/build.yml` tests and builds all packages. Start it by hand (**Actions > Build packages >
-Run workflow**) or push a tag such as `v1.2.0`, which must equal the version. It publishes nothing. It exists
-on GitHub only after it has been committed and pushed.
+Run workflow**, where you can choose one system) or push a tag such as `v1.2.0`, which must equal the version.
+It publishes nothing. The macOS packages are built on macOS 15 and also get `test_package.command`; its log,
+a screenshot and the signature are kept as `evidence-macos-ARCH`.
 
 Optional repository secrets for signing. Without them the run makes test builds.
 

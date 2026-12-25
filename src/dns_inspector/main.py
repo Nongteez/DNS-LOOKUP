@@ -203,11 +203,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--storage-dir", type=Path, help="use this storage folder for this session")
     parser.add_argument(
         "--self-check",
-        action="store_true",
-        help="open the window, check the bundled parts and close; needs --storage-dir",
+        nargs="?",
+        const="",
+        metavar="DOMAIN",
+        help="open the window, check the bundled parts and close; needs --storage-dir. "
+        "With a domain it also sends one lookup to the system DNS server",
     )
     options, qt_arguments = parser.parse_known_args(sys.argv[1:] if argv is None else argv)
-    if options.self_check and not options.storage_dir:
+    if options.self_check is not None and not options.storage_dir:
         parser.error("--self-check needs --storage-dir, so that it never opens your own data")
 
     _separate_from_python()
@@ -217,12 +220,12 @@ def main(argv: list[str] | None = None) -> int:
     app.setStyle("Fusion")
     theme().apply("system")
     app.setWindowIcon(app_icon())
-    sys.excepthook = _exit_on_crash if options.self_check else _handle_crash
+    sys.excepthook = _handle_crash if options.self_check is None else _exit_on_crash
     threading.excepthook = _handle_thread_crash
     try:
         return _run(app, options)
     except Exception as exc:
-        _startup_failed(exc, quiet=options.self_check)
+        _startup_failed(exc, quiet=options.self_check is not None)
         return 1
 
 
@@ -243,8 +246,8 @@ def _run(app: QApplication, options: argparse.Namespace) -> int:
     try:
         window = MainWindow(context)
         window.show()
-        if options.self_check:
-            problems = run_self_check(window, context)
+        if options.self_check is not None:
+            problems = run_self_check(window, context, options.self_check)
             for problem in problems:
                 log.error("Self-check: %s", problem)
             log.info("Self-check %s", "failed" if problems else "passed")

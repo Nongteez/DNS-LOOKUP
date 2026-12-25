@@ -90,7 +90,14 @@ def test_shortcut_script(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "name", ["setup.command", "launch.command", "build_app.command", "package.command"]
+    "name",
+    [
+        "setup.command",
+        "launch.command",
+        "build_app.command",
+        "package.command",
+        "test_package.command",
+    ],
 )
 def test_macos_scripts_have_unix_line_endings(name):
     data = (ROOT / "scripts" / "macos" / name).read_bytes()

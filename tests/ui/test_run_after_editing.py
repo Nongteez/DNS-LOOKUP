@@ -5,6 +5,7 @@ from PySide6.QtCore import QMimeData, Qt
 from PySide6.QtTest import QTest
 
 from dns_inspector.models.inspection import SessionStatus
+from dns_inspector.ui.commands import IS_MAC
 from dns_inspector.ui.dialogs.base import NameDialog
 from dns_inspector.ui.dialogs.compare_dialog import transition
 from dns_inspector.ui.pages.workspace_page import RESULTS
@@ -51,9 +52,13 @@ def test_new_profile_runs_at_any_moment_after_pasting(qtbot, window, context, wa
 def test_run_key_works_right_after_pasting(qtbot, window, context):
     create_profile(window)
     paste(window.workspace.configuration.domains, TWO)
-    window.activateWindow()
-    assert QTest.qWaitForWindowActive(window)
-    qtbot.keyClick(window, Qt.Key.Key_F5)
+    if IS_MAC:  # the native menu bar receives the keys there, not the window
+        actions = [a for m in window._menu_bar.actions() for a in m.menu().actions()]
+        next(a for a in actions if a.text() == "Run NSLookup").trigger()
+    else:
+        window.activateWindow()
+        assert QTest.qWaitForWindowActive(window)
+        qtbot.keyClick(window, Qt.Key.Key_F5)
     assert context.inspections.is_running
 
 
