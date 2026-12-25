@@ -27,4 +27,4 @@ mode that no longer exists), `scripts/screenshots.py`, two test files, documents
 
 - Not checked: macOS, VPN and internal DNS, a real scaled display, a screen reader (UI-002).
 - DNS Comparison and Resolver Comparison judge a CNAME from one server only differently (ADR-028).
-- Next: the owner reviews the tab. It is not accepted yet.
+- The owner accepted the tab on 2026-12-25, after commit `72d61f5`.
