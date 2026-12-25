@@ -2,7 +2,7 @@
 
 ## Purpose
 
-WAF DNS Inspector looks up many domains at once with the operating system's `nslookup`, stores the
+DNS Inspector looks up many domains at once with the operating system's `nslookup`, stores the
 answers, and analyses them as often as needed without another lookup. It began with one question, does DNS
 point to our Internal WAF, and now has separate modules for Internal WAF, Radware Cloud WAF, custom
 rules and the comparison of DNS servers.

@@ -2,12 +2,12 @@ import threading
 
 import pytest
 
-from waf_dns_inspector.core.errors import ValidationError
-from waf_dns_inspector.models.inspection import SessionStatus
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupState
-from waf_dns_inspector.models.profile import ExecutionSettings
-from waf_dns_inspector.services.history_service import Change, HistoryService
-from waf_dns_inspector.workers.worker_manager import InspectionController, RunState
+from dns_inspector.core.errors import ValidationError
+from dns_inspector.models.inspection import SessionStatus
+from dns_inspector.models.lookup_result import DnsStatus, LookupState
+from dns_inspector.models.profile import ExecutionSettings
+from dns_inspector.services.history_service import Change, HistoryService
+from dns_inspector.workers.worker_manager import InspectionController, RunState
 
 
 @pytest.fixture
@@ -128,7 +128,7 @@ def test_only_one_run_at_a_time(qtbot, controller, runner, profile):
 
 
 def test_storage_failure_ends_the_run(qtbot, controller, sessions, profile, monkeypatch):
-    from waf_dns_inspector.core.errors import StorageError
+    from dns_inspector.core.errors import StorageError
 
     def fail(*_):
         raise StorageError("disk full")

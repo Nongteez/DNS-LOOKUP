@@ -12,7 +12,7 @@ from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 ICONS = Path(__file__).resolve().parent / "icon"
-ASSETS = ICONS.parents[1] / "src" / "waf_dns_inspector" / "assets"
+ASSETS = ICONS.parents[1] / "src" / "dns_inspector" / "assets"
 ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 # ICNS entry types that hold PNG data, with their size in pixels
 ICNS_TYPES = {

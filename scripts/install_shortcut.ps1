@@ -1,15 +1,19 @@
 <#
 .SYNOPSIS
-Creates the "WAF DNS Inspector" shortcut on the Windows Desktop.
+Creates the "DNS Inspector" shortcut on the Windows Desktop.
 
 .DESCRIPTION
 The shortcut starts the application from source with pythonw.exe, so no console window appears. It
 needs no administrator rights and does not touch application data. Run the script again after the
 project folder or the virtual environment has moved.
 
+A "WAF DNS Inspector" shortcut that this script made before the rename is removed. A shortcut with that
+name that starts something else is kept.
+
 .PARAMETER Python
 pythonw.exe of the virtual environment. By default the script looks in
-~\.venvs\waf-dns-inspector and then in .venv in the project folder.
+~\.venvs\dns-inspector, then in ~\.venvs\waf-dns-inspector (made before the rename), and then in .venv
+in the project folder.
 
 .PARAMETER Destination
 Folder for the shortcut. By default the real Desktop, also when it is redirected to OneDrive.
@@ -27,13 +31,14 @@ param(
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
-$name = 'WAF DNS Inspector'
-$arguments = '-m waf_dns_inspector'
+$name = 'DNS Inspector'
+$arguments = '-m dns_inspector'
 $project = Split-Path -Parent $PSScriptRoot
-$icon = Join-Path $project 'src\waf_dns_inspector\assets\app.ico'
+$icon = Join-Path $project 'src\dns_inspector\assets\app.ico'
 
 if (-not $Python) {
     $Python = @(
+        (Join-Path $HOME '.venvs\dns-inspector\Scripts\pythonw.exe'),
         (Join-Path $HOME '.venvs\waf-dns-inspector\Scripts\pythonw.exe'),
         (Join-Path $project '.venv\Scripts\pythonw.exe')
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -48,7 +53,7 @@ if (-not $Destination -or -not (Test-Path -LiteralPath $Destination)) {
 # pythonw.exe cannot show an error, so find problems now with python.exe.
 $console = Join-Path (Split-Path -Parent $Python) 'python.exe'
 Push-Location $env:TEMP
-try { & $console -c 'import PySide6.QtWidgets, waf_dns_inspector' } finally { Pop-Location }
+try { & $console -c 'import PySide6.QtWidgets, dns_inspector' } finally { Pop-Location }
 if ($LASTEXITCODE -ne 0) {
     throw "The application is not installed in this environment. Run: & '$console' -m pip install -e '$project'"
 }
@@ -65,7 +70,7 @@ $link.TargetPath = $Python
 $link.Arguments = $arguments
 $link.WorkingDirectory = $project
 $link.IconLocation = "$icon,0"
-$link.Description = 'Check which domains resolve to the Internal WAF'
+$link.Description = 'DNS Lookup & Network Analysis'
 $link.Save()
 
 $saved = $shell.CreateShortcut($path)
@@ -73,3 +78,12 @@ if ($saved.TargetPath -ne $Python -or $saved.WorkingDirectory -ne $project) {
     throw "The shortcut could not be saved correctly: $path"
 }
 Write-Output "Created $path"
+
+$formerPath = Join-Path $Destination 'WAF DNS Inspector.lnk'
+if (Test-Path -LiteralPath $formerPath) {
+    $former = $shell.CreateShortcut($formerPath)
+    if ($former.Arguments -eq '-m waf_dns_inspector' -and $former.TargetPath -like '*\pythonw.exe') {
+        Remove-Item -LiteralPath $formerPath
+        Write-Output "Removed the shortcut with the former name: $formerPath"
+    }
+}

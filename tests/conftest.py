@@ -5,17 +5,17 @@ import time
 
 import pytest
 
-from tests.fixtures import WIN_HEADER, WIN_NOTE, win_error, win_ok
-from waf_dns_inspector.core.dns_resolver import NslookupResolver
-from waf_dns_inspector.platform import desktop_path
-from waf_dns_inspector.platform.command_runner import CommandOutput
-from waf_dns_inspector.services.profile_service import ProfileService
-from waf_dns_inspector.storage.database import Database
-from waf_dns_inspector.storage.repositories import (
+from dns_inspector.core.dns_resolver import NslookupResolver
+from dns_inspector.platform import desktop_path
+from dns_inspector.platform.command_runner import CommandOutput
+from dns_inspector.services.profile_service import ProfileService
+from dns_inspector.storage.database import Database
+from dns_inspector.storage.repositories import (
     AnalysisRepository,
     ProfileRepository,
     SessionRepository,
 )
+from tests.fixtures import WIN_HEADER, WIN_NOTE, win_error, win_ok
 
 
 def _asked(text, server):
@@ -64,9 +64,9 @@ class FakeRunner:
 @pytest.fixture(autouse=True)
 def pointer_file(tmp_path, monkeypatch):
     """The real file remembers where the user's own data is; tests must not touch it."""
-    path = tmp_path / "config" / "location.json"
-    monkeypatch.setattr(desktop_path, "_pointer_file", lambda: path)
-    return path
+    monkeypatch.setattr(desktop_path, "_config_dir", lambda: tmp_path / "config")
+    monkeypatch.setattr(desktop_path, "_desktop", lambda: tmp_path / "Desktop")
+    return tmp_path / "config" / "DNS Inspector" / "location.json"
 
 
 @pytest.fixture

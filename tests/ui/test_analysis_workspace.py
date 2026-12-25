@@ -4,17 +4,17 @@ import pytest
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QLabel
 
+from dns_inspector.analysis.registry import MODULES, RULE_MODULES
+from dns_inspector.models.analysis_result import AnalysisStatus
+from dns_inspector.models.lookup_result import DnsStatus, LookupResult
+from dns_inspector.services.export_service import ExportFormat
+from dns_inspector.ui.dialogs.base import NameDialog
+from dns_inspector.ui.dialogs.compare_dialog import AnalysisCompareDialog
+from dns_inspector.ui.dialogs.import_dialog import ImportDialog
+from dns_inspector.ui.main_window import HISTORY, PROFILES
+from dns_inspector.ui.pages.workspace_page import RESULTS
+from dns_inspector.ui.themes.theme import theme
 from tests.ui.test_app import answer_dialog, press, run_all
-from waf_dns_inspector.analysis.registry import MODULES, RULE_MODULES
-from waf_dns_inspector.models.analysis_result import AnalysisStatus
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult
-from waf_dns_inspector.services.export_service import ExportFormat
-from waf_dns_inspector.ui.dialogs.base import NameDialog
-from waf_dns_inspector.ui.dialogs.compare_dialog import AnalysisCompareDialog
-from waf_dns_inspector.ui.dialogs.import_dialog import ImportDialog
-from waf_dns_inspector.ui.main_window import HISTORY, PROFILES
-from waf_dns_inspector.ui.pages.workspace_page import RESULTS
-from waf_dns_inspector.ui.themes.theme import theme
 
 
 def enter(view, text, field="addresses"):
@@ -322,8 +322,8 @@ def test_rules_are_shown_as_plain_text(qtbot, results):
 def test_large_analysis_stays_responsive(qtbot, window, context, results):
     import time
 
-    from waf_dns_inspector.analysis.registry import rule_module
-    from waf_dns_inspector.models.analysis_result import AnalysisRow
+    from dns_inspector.analysis.registry import rule_module
+    from dns_inspector.models.analysis_result import AnalysisRow
 
     lookups = [
         LookupResult(i, f"h{i}", f"h{i}.example.com", DnsStatus.RESOLVED, ips=[f"10.0.{i % 250}.1"])

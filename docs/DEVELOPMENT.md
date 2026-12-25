@@ -10,7 +10,7 @@ python -m ruff check .
 python -m pytest
 ```
 
-Use a throwaway data folder while developing: `python -m waf_dns_inspector --storage-dir ./tmp-data`.
+Use a throwaway data folder while developing: `python -m dns_inspector --storage-dir ./tmp-data`.
 
 ## Practical notes
 

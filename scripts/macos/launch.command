@@ -5,4 +5,4 @@ require_macos
 require_environment
 
 cd "$PROJECT"
-exec "$VENV/bin/python" -m waf_dns_inspector "$@"
+exec "$VENV/bin/python" -m dns_inspector "$@"

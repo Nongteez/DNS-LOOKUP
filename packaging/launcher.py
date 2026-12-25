@@ -2,6 +2,6 @@
 
 import sys
 
-from waf_dns_inspector.main import main
+from dns_inspector.main import main
 
 sys.exit(main())

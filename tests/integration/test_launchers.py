@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-ICO = ROOT / "src" / "waf_dns_inspector" / "assets" / "app.ico"
+ICO = ROOT / "src" / "dns_inspector" / "assets" / "app.ico"
 
 
 def test_ico_has_every_size_with_intact_corners():
@@ -55,7 +55,7 @@ def test_shortcut_script(tmp_path):
         f"& '{ROOT / 'scripts' / 'install_shortcut.ps1'}' "
         f"-Python '{pythonw}' -Destination '{tmp_path}'"
     )
-    link = tmp_path / "WAF DNS Inspector.lnk"
+    link = tmp_path / "DNS Inspector.lnk"
     read = (
         f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{link}'); "
         "$s | Select-Object TargetPath,Arguments,WorkingDirectory,IconLocation | ConvertTo-Json"
@@ -64,9 +64,20 @@ def test_shortcut_script(tmp_path):
     assert done.returncode == 0, done.stderr
     saved = json.loads(done.stdout[done.stdout.index("{") :])
     assert Path(saved["TargetPath"]) == pythonw
-    assert saved["Arguments"] == "-m waf_dns_inspector"
+    assert saved["Arguments"] == "-m dns_inspector"
     assert Path(saved["WorkingDirectory"]) == ROOT
     assert Path(saved["IconLocation"].removesuffix(",0")) == ICO
+
+    # The shortcut with the former name is replaced, unless it starts something else
+    former = tmp_path / "WAF DNS Inspector.lnk"
+    make = (
+        f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{former}'); "
+        f"$s.TargetPath = '{pythonw}'; $s.Arguments = '%s'; $s.Save(); "
+    )
+    assert powershell(make % "-m something_else" + install).returncode == 0
+    assert former.exists()
+    assert powershell(make % "-m waf_dns_inspector" + install).returncode == 0
+    assert not former.exists() and link.exists()
 
     # A shortcut of the same name that starts something else is kept
     other = (
@@ -86,7 +97,7 @@ def test_macos_scripts_have_unix_line_endings(name):
 
 
 def test_application_icon_loads(qapp):
-    from waf_dns_inspector.main import app_icon
+    from dns_inspector.main import app_icon
 
     sizes = {size.width() for size in app_icon().availableSizes()}
     assert {16, 32, 256} <= sizes

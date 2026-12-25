@@ -2,11 +2,11 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 
-from waf_dns_inspector.app import AppContext
-from waf_dns_inspector.models.profile import ExecutionSettings
-from waf_dns_inspector.services.storage_service import StorageService
-from waf_dns_inspector.ui.main_window import MainWindow
-from waf_dns_inspector.ui.themes.theme import theme
+from dns_inspector.app import AppContext
+from dns_inspector.models.profile import ExecutionSettings
+from dns_inspector.services.storage_service import StorageService
+from dns_inspector.ui.main_window import MainWindow
+from dns_inspector.ui.themes.theme import theme
 
 
 @pytest.fixture

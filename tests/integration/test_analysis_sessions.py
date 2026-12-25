@@ -5,20 +5,20 @@ import csv
 import pytest
 from openpyxl import load_workbook
 
-from waf_dns_inspector.analysis.registry import rule_module
-from waf_dns_inspector.core.errors import StorageError, ValidationError
-from waf_dns_inspector.models.analysis_profile import AnalysisConfiguration
-from waf_dns_inspector.models.inspection import SessionStatus
-from waf_dns_inspector.models.profile import ExecutionSettings
-from waf_dns_inspector.services.analysis_service import AnalysisService
-from waf_dns_inspector.services.export_service import ExportFormat, ExportService
-from waf_dns_inspector.services.reports import (
+from dns_inspector.analysis.registry import rule_module
+from dns_inspector.core.errors import StorageError, ValidationError
+from dns_inspector.models.analysis_profile import AnalysisConfiguration
+from dns_inspector.models.inspection import SessionStatus
+from dns_inspector.models.profile import ExecutionSettings
+from dns_inspector.services.analysis_service import AnalysisService
+from dns_inspector.services.export_service import ExportFormat, ExportService
+from dns_inspector.services.reports import (
     AnalysisData,
     analysis_report,
     combined_report,
     dns_report,
 )
-from waf_dns_inspector.workers.worker_manager import InspectionController
+from dns_inspector.workers.worker_manager import InspectionController
 
 
 @pytest.fixture
@@ -115,7 +115,7 @@ def test_invalid_configuration_saves_no_analysis(engine, profile, inspection):
 
 
 def test_module_with_network_access_needs_consent(engine, profile, inspection, monkeypatch):
-    from waf_dns_inspector.analysis.internal_waf import InternalWafAnalyzer
+    from dns_inspector.analysis.internal_waf import InternalWafAnalyzer
 
     monkeypatch.setattr(InternalWafAnalyzer, "requires_network", True)
     config = rules(engine, profile, "10.0.14.0/24")

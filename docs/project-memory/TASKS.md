@@ -44,7 +44,7 @@ in this repository.
 
 **Sign and verify the Windows package.** Building it needs the owner's approval after TEST-003.
 
-- Files: `packaging/waf_dns_inspector.spec`, `docs/BUILD_GUIDE.md`
+- Files: `packaging/dns_inspector.spec`, `docs/BUILD_GUIDE.md`
 - Accept when: the signed `.exe` starts on a computer without Python, runs a lookup, exports, and
   keeps its data after a restart
 - Verify: signature check and the steps under "After building" in the build guide

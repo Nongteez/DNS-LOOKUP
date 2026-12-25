@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-import waf_dns_inspector
-from waf_dns_inspector.ui.themes.tokens import DARK, LIGHT
+import dns_inspector
+from dns_inspector.ui.themes.tokens import DARK, LIGHT
 
-PACKAGE = Path(waf_dns_inspector.__file__).parent
+PACKAGE = Path(dns_inspector.__file__).parent
 SURFACES = ("background", "sidebar", "surface", "raised", "hover", "selected")
 TEXT = ("text", "text_secondary", "text_muted", "success", "danger", "error", "warning",
         "neutral", "info")  # fmt: skip

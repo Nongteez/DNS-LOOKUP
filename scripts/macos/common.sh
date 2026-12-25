@@ -2,7 +2,11 @@
 set -euo pipefail
 
 PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-VENV="${WAF_DNS_VENV:-$HOME/.venvs/waf-dns-inspector}"
+VENV="${DNS_INSPECTOR_VENV:-$HOME/.venvs/dns-inspector}"
+# An environment made before the application was renamed still works.
+if [ -z "${DNS_INSPECTOR_VENV:-}" ] && [ ! -d "$VENV" ] && [ -d "$HOME/.venvs/waf-dns-inspector" ]; then
+    VENV="$HOME/.venvs/waf-dns-inspector"
+fi
 
 fail() {
     echo "Error: $1" >&2

@@ -19,7 +19,7 @@ you rely on it. If they disagree, trust the code and correct the document.
 
 ## Project
 
-WAF DNS Inspector is a desktop application for security and network engineers. It looks up many
+DNS Inspector is a desktop application for security and network engineers. It looks up many
 domains with the computer's own `nslookup`, stores the answers, and analyses the stored answers with
 separate modules: Internal WAF, Radware Cloud WAF, custom rules and resolver comparison. Python 3.12+, PySide6 (Qt 6), SQLite, openpyxl, pytest, Ruff, PyInstaller. Targets are
 Windows and macOS.

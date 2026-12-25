@@ -7,17 +7,17 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton
 
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, LookupState
-from waf_dns_inspector.services.export_service import ExportFormat
-from waf_dns_inspector.ui.dialogs.base import NameDialog
-from waf_dns_inspector.ui.dialogs.compare_dialog import CompareDialog
-from waf_dns_inspector.ui.dialogs.import_dialog import DOMAIN_IMPORT, ImportDialog
-from waf_dns_inspector.ui.dialogs.storage_dialog import StorageDialog
-from waf_dns_inspector.ui.main_window import HISTORY, PROFILES, SETTINGS, WORKSPACE
-from waf_dns_inspector.ui.pages.workspace_page import CONFIGURATION, RESULTS
-from waf_dns_inspector.ui.table_models.results_model import COLUMN_INDEX
-from waf_dns_inspector.ui.themes.theme import theme
-from waf_dns_inspector.ui.themes.tokens import DARK, LIGHT
+from dns_inspector.models.lookup_result import DnsStatus, LookupResult, LookupState
+from dns_inspector.services.export_service import ExportFormat
+from dns_inspector.ui.dialogs.base import NameDialog
+from dns_inspector.ui.dialogs.compare_dialog import CompareDialog
+from dns_inspector.ui.dialogs.import_dialog import DOMAIN_IMPORT, ImportDialog
+from dns_inspector.ui.dialogs.storage_dialog import StorageDialog
+from dns_inspector.ui.main_window import HISTORY, PROFILES, SETTINGS, WORKSPACE
+from dns_inspector.ui.pages.workspace_page import CONFIGURATION, RESULTS
+from dns_inspector.ui.table_models.results_model import COLUMN_INDEX
+from dns_inspector.ui.themes.theme import theme
+from dns_inspector.ui.themes.tokens import DARK, LIGHT
 
 
 def answer_dialog(action):
@@ -329,7 +329,7 @@ def test_close_during_run_asks_first(qtbot, window, context, runner, profile):
 
 
 def test_storage_dialog_warns_about_cloud_folders(qtbot, qapp, tmp_path):
-    dialog = StorageDialog(tmp_path / "OneDrive" / "Desktop" / "WAF DNS Inspector")
+    dialog = StorageDialog(tmp_path / "OneDrive" / "Desktop" / "DNS Inspector")
     qtbot.addWidget(dialog)
     assert not dialog._cloud.isHidden() and "OneDrive" in dialog._cloud.text.text()
 

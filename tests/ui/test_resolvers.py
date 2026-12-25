@@ -5,13 +5,13 @@ from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QGuiApplication, QWheelEvent
 from PySide6.QtWidgets import QApplication
 
+from dns_inspector.analysis.dns_comparison import Difference
+from dns_inspector.models.lookup_result import LookupState
+from dns_inspector.models.resolver import AddressUse, DnsMode
+from dns_inspector.ui.dialogs.resolver_dialog import CustomDnsDialog, ResolverForm
+from dns_inspector.ui.pages.workspace_page import CONFIGURATION, RESULTS
+from dns_inspector.ui.table_models.comparison_model import FIRST_TARGET
 from tests.ui.test_app import answer_dialog, press, run_all
-from waf_dns_inspector.analysis.dns_comparison import Difference
-from waf_dns_inspector.models.lookup_result import LookupState
-from waf_dns_inspector.models.resolver import AddressUse, DnsMode
-from waf_dns_inspector.ui.dialogs.resolver_dialog import CustomDnsDialog, ResolverForm
-from waf_dns_inspector.ui.pages.workspace_page import CONFIGURATION, RESULTS
-from waf_dns_inspector.ui.table_models.comparison_model import FIRST_TARGET
 
 
 @pytest.fixture

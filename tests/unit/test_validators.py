@@ -1,7 +1,7 @@
 import pytest
 
-from waf_dns_inspector.core.errors import ValidationError
-from waf_dns_inspector.core.validators import (
+from dns_inspector.core.errors import ValidationError
+from dns_inspector.core.validators import (
     analyze_domains,
     normalize_domain,
     sanitize_filename,

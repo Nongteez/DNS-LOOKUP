@@ -13,6 +13,7 @@ build/
 dist/
 
 # Application data: customer domains, addresses and DNS output
+DNS Inspector/
 WAF DNS Inspector/
 tmp-data/
 exports/

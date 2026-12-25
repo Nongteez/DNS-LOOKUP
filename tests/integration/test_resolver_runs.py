@@ -7,21 +7,21 @@ from itertools import pairwise
 import pytest
 from openpyxl import load_workbook
 
-from waf_dns_inspector.analysis.dns_comparison import compare_resolvers
-from waf_dns_inspector.core.errors import ConfirmationRequired, ValidationError
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupState
-from waf_dns_inspector.models.profile import ExecutionSettings
-from waf_dns_inspector.models.resolver import (
+from dns_inspector.analysis.dns_comparison import compare_resolvers
+from dns_inspector.core.errors import ConfirmationRequired, ValidationError
+from dns_inspector.models.lookup_result import DnsStatus, LookupState
+from dns_inspector.models.profile import ExecutionSettings
+from dns_inspector.models.resolver import (
     PUBLIC_RESOLVERS,
     DnsConfig,
     DnsMode,
     Resolver,
     ResolverChoice,
 )
-from waf_dns_inspector.services.export_service import ExportFormat, ExportService
-from waf_dns_inspector.services.history_service import Change, HistoryService
-from waf_dns_inspector.services.reports import comparison_report, dns_report
-from waf_dns_inspector.workers.worker_manager import InspectionController
+from dns_inspector.services.export_service import ExportFormat, ExportService
+from dns_inspector.services.history_service import Change, HistoryService
+from dns_inspector.services.reports import comparison_report, dns_report
+from dns_inspector.workers.worker_manager import InspectionController
 
 LAB = Resolver("custom:1", "Lab", "192.0.2.53")
 BRANCH = Resolver("custom:2", "Branch", "192.0.2.54")

@@ -4,15 +4,15 @@ import zipfile
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from waf_dns_inspector.core.errors import ExportError, ImportFileError
-from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult
-from waf_dns_inspector.models.profile import ExecutionSettings
-from waf_dns_inspector.models.resolver import DnsConfig
-from waf_dns_inspector.services import import_service
-from waf_dns_inspector.services.export_service import ExportFormat, ExportService, csv_safe
-from waf_dns_inspector.services.import_service import is_domain, read_table
-from waf_dns_inspector.services.reports import LOOKUP_FIELDS, dns_report
+from dns_inspector.core.errors import ExportError, ImportFileError
+from dns_inspector.models.inspection import InspectionSession, SessionStatus
+from dns_inspector.models.lookup_result import DnsStatus, LookupResult
+from dns_inspector.models.profile import ExecutionSettings
+from dns_inspector.models.resolver import DnsConfig
+from dns_inspector.services import import_service
+from dns_inspector.services.export_service import ExportFormat, ExportService, csv_safe
+from dns_inspector.services.import_service import is_domain, read_table
+from dns_inspector.services.reports import LOOKUP_FIELDS, dns_report
 
 
 def test_txt(tmp_path):

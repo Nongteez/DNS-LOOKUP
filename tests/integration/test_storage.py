@@ -3,23 +3,23 @@ from contextlib import closing
 
 import pytest
 
-from waf_dns_inspector.analysis.registry import rule_module
-from waf_dns_inspector.core.errors import StorageError, ValidationError
-from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult
-from waf_dns_inspector.models.profile import ExecutionSettings
-from waf_dns_inspector.models.resolver import (
+from dns_inspector.analysis.registry import rule_module
+from dns_inspector.core.errors import StorageError, ValidationError
+from dns_inspector.models.inspection import InspectionSession, SessionStatus
+from dns_inspector.models.lookup_result import DnsStatus, LookupResult
+from dns_inspector.models.profile import ExecutionSettings
+from dns_inspector.models.resolver import (
     AddressUse,
     DnsConfig,
     DnsMode,
     Resolver,
     ResolverChoice,
 )
-from waf_dns_inspector.services.history_service import HistoryService
-from waf_dns_inspector.services.profile_service import ProfileService
-from waf_dns_inspector.services.storage_service import StorageService
-from waf_dns_inspector.storage.database import Database, load_migrations, needs_upgrade
-from waf_dns_inspector.storage.repositories import (
+from dns_inspector.services.history_service import HistoryService
+from dns_inspector.services.profile_service import ProfileService
+from dns_inspector.services.storage_service import StorageService
+from dns_inspector.storage.database import Database, load_migrations, needs_upgrade
+from dns_inspector.storage.repositories import (
     AnalysisRepository,
     ProfileRepository,
     SessionRepository,
@@ -268,7 +268,7 @@ def test_restore_rejects_foreign_files(db, service, tmp_path):
 
 
 def test_storage_folder_layout_lock_and_move(tmp_path):
-    root = tmp_path / "WAF DNS Inspector"
+    root = tmp_path / "DNS Inspector"
     storage = StorageService(root, remember_location=False)
     assert {p.name for p in root.iterdir()} >= {"data", "exports", "logs", "backups"}
     with pytest.raises(StorageError, match="already open"):

@@ -2,7 +2,7 @@
 
 ## First start
 
-The application asks where to store its data. The default is a `WAF DNS Inspector` folder on your
+The application asks where to store its data. The default is a `DNS Inspector` folder on your
 Desktop, also when the Desktop is redirected. If the folder looks like it is synchronised by
 OneDrive, iCloud, Dropbox or Google Drive, you see a warning, because copies of your DNS data would
 then be uploaded to that account.

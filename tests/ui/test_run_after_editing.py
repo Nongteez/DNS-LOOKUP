@@ -5,12 +5,12 @@ from PySide6.QtCore import QMimeData, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLabel
 
+from dns_inspector.models.inspection import SessionStatus
+from dns_inspector.ui.dialogs.base import NameDialog
+from dns_inspector.ui.dialogs.compare_dialog import transition
+from dns_inspector.ui.pages.workspace_page import RESULTS
+from dns_inspector.ui.table_models.results_model import COLUMN_INDEX, COLUMNS
 from tests.ui.test_app import answer_dialog, press
-from waf_dns_inspector.models.inspection import SessionStatus
-from waf_dns_inspector.ui.dialogs.base import NameDialog
-from waf_dns_inspector.ui.dialogs.compare_dialog import transition
-from waf_dns_inspector.ui.pages.workspace_page import RESULTS
-from waf_dns_inspector.ui.table_models.results_model import COLUMN_INDEX, COLUMNS
 
 TWO = "a.example.com\r\nb.example.com"
 
@@ -70,7 +70,7 @@ def test_autosave_stores_edits_by_itself(qtbot, window, context, profile):
 
 
 def test_edits_survive_a_failed_save(window, context, profile, monkeypatch):
-    from waf_dns_inspector.core.errors import StorageError
+    from dns_inspector.core.errors import StorageError
 
     window.open_profile(profile.id)
     page = window.workspace.configuration
@@ -88,7 +88,7 @@ def test_edits_survive_a_failed_save(window, context, profile, monkeypatch):
 
 
 def test_closing_asks_when_the_last_save_fails(window, context, profile, monkeypatch):
-    from waf_dns_inspector.core.errors import StorageError
+    from dns_inspector.core.errors import StorageError
 
     window.open_profile(profile.id)
     window.workspace.configuration.domains.setPlainText("typed.example.com")

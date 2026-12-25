@@ -27,11 +27,11 @@ Windows PowerShell, in the project folder. The environment already exists on the
 otherwise see [README.md](../../README.md).
 
 ```powershell
-$py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"
+$py = "$HOME\.venvs\dns-inspector\Scripts\python.exe"
 & $py -m pytest
 & $py -m ruff check .
 & $py -m ruff format --check .
-& $py -m waf_dns_inspector --storage-dir "$env:TEMP\waf-dev"
+& $py -m dns_inspector --storage-dir "$env:TEMP\dns-inspector-dev"
 ```
 
 ## Good to know

@@ -124,7 +124,7 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 
 | ID | Requirement |
 |---|---|
-| STO-01 | Store everything locally, by default in `WAF DNS Inspector` on the real Desktop folder |
+| STO-01 | Store everything locally, by default in `DNS Inspector` on the real Desktop folder |
 | STO-02 | Migrations, transactions, backup, restore and a storage location that can be changed |
 | STO-03 | Warn about folders synchronised by OneDrive or iCloud and offer another folder |
 | SEC-01 | No telemetry, accounts, cloud services or uploads |

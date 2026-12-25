@@ -1,7 +1,7 @@
 # Database schema
 
 SQLite, `data/inspector.db`. `application_id` is `0x57414644`; `user_version` is the schema version.
-The source is `src/waf_dns_inspector/storage/migrations/`.
+The source is `src/dns_inspector/storage/migrations/`.
 
 | Table | Content |
 |---|---|

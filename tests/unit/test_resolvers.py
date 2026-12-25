@@ -1,10 +1,10 @@
 import pytest
 
-from waf_dns_inspector.analysis.dns_comparison import Difference, compare_resolvers
-from waf_dns_inspector.core.errors import ValidationError
-from waf_dns_inspector.core.validators import validate_dns_config
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult
-from waf_dns_inspector.models.resolver import (
+from dns_inspector.analysis.dns_comparison import Difference, compare_resolvers
+from dns_inspector.core.errors import ValidationError
+from dns_inspector.core.validators import validate_dns_config
+from dns_inspector.models.lookup_result import DnsStatus, LookupResult
+from dns_inspector.models.resolver import (
     PUBLIC_RESOLVERS,
     SYSTEM,
     AddressUse,
@@ -14,8 +14,8 @@ from waf_dns_inspector.models.resolver import (
     Resolver,
     ResolverChoice,
 )
-from waf_dns_inspector.services.resolver_service import ResolverService
-from waf_dns_inspector.storage.repositories import PresetRepository
+from dns_inspector.services.resolver_service import ResolverService
+from dns_inspector.storage.repositories import PresetRepository
 
 CLOUDFLARE = PUBLIC_RESOLVERS[0]
 LAB = Resolver("custom:1", "Lab", "192.0.2.53")

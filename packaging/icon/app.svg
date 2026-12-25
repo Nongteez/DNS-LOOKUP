@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- Lookup (lens), security (shield), and a DNS name that resolves to addresses (nodes). -->
+  <!-- Inspection (lens) of a DNS name that resolves to several addresses (network nodes). -->
   <rect width="1024" height="1024" rx="228" fill="#16233b"/>
-  <path d="M668 668 814 814" stroke="#f4f7fb" stroke-width="104" stroke-linecap="round" fill="none"/>
-  <circle cx="462" cy="462" r="270" fill="#223456" stroke="#f4f7fb" stroke-width="66"/>
-  <path d="M462 290 602 338V468C602 560 540 612 462 646 384 612 322 560 322 468V338Z" fill="#35cfa3" stroke="#35cfa3" stroke-width="28" stroke-linejoin="round"/>
-  <path d="M396 518 462 404 528 518" stroke="#16233b" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <circle cx="462" cy="398" r="35" fill="#16233b"/>
-  <circle cx="394" cy="520" r="35" fill="#16233b"/>
-  <circle cx="530" cy="520" r="35" fill="#16233b"/>
+  <path d="M676 676 820 820" stroke="#f4f7fb" stroke-width="104" stroke-linecap="round" fill="none"/>
+  <circle cx="462" cy="462" r="284" fill="#223456" stroke="#f4f7fb" stroke-width="62"/>
+  <path d="M338 462H574M338 462C440 462 432 340 566 340M338 462C440 462 432 584 566 584" stroke="#7fa6d6" stroke-width="28" stroke-linecap="round" fill="none"/>
+  <circle cx="330" cy="462" r="62" fill="#35cfa3"/>
+  <circle cx="572" cy="336" r="42" fill="#f4f7fb"/>
+  <circle cx="596" cy="462" r="42" fill="#f4f7fb"/>
+  <circle cx="572" cy="588" r="42" fill="#f4f7fb"/>
 </svg>

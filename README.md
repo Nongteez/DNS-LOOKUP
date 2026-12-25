@@ -1,4 +1,4 @@
-# WAF DNS Inspector
+# DNS Inspector
 
 A desktop application for security and network engineers. It looks up many domains with the
 computer's own `nslookup` and stores the answers.
@@ -20,12 +20,12 @@ Needs Python 3.12 or newer. Keep the virtual environment outside OneDrive or iCl
 In PowerShell, in the project folder:
 
 ```powershell
-py -3.13 -m venv "$HOME\.venvs\waf-dns-inspector"
-& "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe" -m pip install -e ".[dev]"
+py -3.13 -m venv "$HOME\.venvs\dns-inspector"
+& "$HOME\.venvs\dns-inspector\Scripts\python.exe" -m pip install -e ".[dev]"
 .\scripts\install_shortcut.ps1
 ```
 
-Then double-click **WAF DNS Inspector** on the Desktop. Run the last command again if you move the
+Then double-click **DNS Inspector** on the Desktop. Run the last command again if you move the
 project folder or the environment.
 
 ### macOS (not yet tested on a Mac)

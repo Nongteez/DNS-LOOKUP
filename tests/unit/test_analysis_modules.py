@@ -2,12 +2,12 @@
 
 import pytest
 
-from waf_dns_inspector.analysis.base_analyzer import RuleAnalyzer
-from waf_dns_inspector.analysis.cname_rules import MAX_RULES, CnameMatcher, parse_cname_rules
-from waf_dns_inspector.analysis.registry import MODULES, RULE_MODULES, rule_module
-from waf_dns_inspector.core.errors import ValidationError
-from waf_dns_inspector.models.analysis_result import AnalysisStatus, EvidenceKind
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult
+from dns_inspector.analysis.base_analyzer import RuleAnalyzer
+from dns_inspector.analysis.cname_rules import MAX_RULES, CnameMatcher, parse_cname_rules
+from dns_inspector.analysis.registry import MODULES, RULE_MODULES, rule_module
+from dns_inspector.core.errors import ValidationError
+from dns_inspector.models.analysis_result import AnalysisStatus, EvidenceKind
+from dns_inspector.models.lookup_result import DnsStatus, LookupResult
 
 MATCHED, NOT_MATCHED, MIXED, NOT_EVALUATED, INSUFFICIENT = AnalysisStatus
 CHAIN = {"cnames": "*.example.net > *.example.org"}

@@ -1,8 +1,8 @@
 import pytest
 
+from dns_inspector.core.dns_parser import parse_nslookup
+from dns_inspector.models.lookup_result import DnsStatus
 from tests.fixtures import MAC_HEADER, WIN_HEADER, WIN_NOTE, mac_ok, win_error, win_ok
-from waf_dns_inspector.core.dns_parser import parse_nslookup
-from waf_dns_inspector.models.lookup_result import DnsStatus
 
 D = "app.example.com"
 

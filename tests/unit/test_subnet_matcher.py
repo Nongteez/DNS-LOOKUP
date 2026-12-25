@@ -1,9 +1,9 @@
 import pytest
 
-from waf_dns_inspector.analysis.registry import rule_module
-from waf_dns_inspector.core.subnet_matcher import SubnetMatcher, parse_subnets
-from waf_dns_inspector.models.analysis_result import AnalysisStatus
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult
+from dns_inspector.analysis.registry import rule_module
+from dns_inspector.core.subnet_matcher import SubnetMatcher, parse_subnets
+from dns_inspector.models.analysis_result import AnalysisStatus
+from dns_inspector.models.lookup_result import DnsStatus, LookupResult
 
 RULES = "10.0.14.0/24 Primary\n10.0.18.0/24\n192.0.2.7\n2001:db8:14::/48, v6\n2001:db8::7"
 

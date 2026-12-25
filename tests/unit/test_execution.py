@@ -5,17 +5,17 @@ from itertools import pairwise
 
 import pytest
 
+from dns_inspector.core.dns_resolver import NslookupResolver
+from dns_inspector.core.errors import ValidationError
+from dns_inspector.core.rate_limiter import ExecutionControl, RateLimiter
+from dns_inspector.models.inspection import InspectionSession
+from dns_inspector.models.lookup_result import DnsStatus, LookupResult, LookupState
+from dns_inspector.models.profile import ExecutionSettings
+from dns_inspector.models.resolver import DnsConfig
+from dns_inspector.platform.command_runner import CommandOutput, SubprocessRunner
+from dns_inspector.platform.scoped_dns import parse_scutil, server_for
+from dns_inspector.services.lookup_service import LookupService
 from tests.fixtures import MAC_HEADER, mac_ok, win_ok
-from waf_dns_inspector.core.dns_resolver import NslookupResolver
-from waf_dns_inspector.core.errors import ValidationError
-from waf_dns_inspector.core.rate_limiter import ExecutionControl, RateLimiter
-from waf_dns_inspector.models.inspection import InspectionSession
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, LookupState
-from waf_dns_inspector.models.profile import ExecutionSettings
-from waf_dns_inspector.models.resolver import DnsConfig
-from waf_dns_inspector.platform.command_runner import CommandOutput, SubprocessRunner
-from waf_dns_inspector.platform.scoped_dns import parse_scutil, server_for
-from waf_dns_inspector.services.lookup_service import LookupService
 
 D = "app.example.com"
 
@@ -51,7 +51,7 @@ def test_command_rejects_injection(resolver, domain, server):
 
 
 def test_missing_nslookup(runner, monkeypatch):
-    monkeypatch.setattr("waf_dns_inspector.core.dns_resolver.find_nslookup", lambda: None)
+    monkeypatch.setattr("dns_inspector.core.dns_resolver.find_nslookup", lambda: None)
     result = make_service(NslookupResolver(runner, system="win32")).inspect(LookupResult(0, D, D))
     assert (result.state, result.dns_status) == (LookupState.ERROR, DnsStatus.TOOL_MISSING)
     assert runner.calls == []

@@ -9,10 +9,10 @@ need Python.
 ## Windows
 
 ```powershell
-& "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe" -m PyInstaller packaging/waf_dns_inspector.spec --noconfirm --workpath "$env:TEMP\waf-build" --distpath dist
+& "$HOME\.venvs\dns-inspector\Scripts\python.exe" -m PyInstaller packaging/dns_inspector.spec --noconfirm --workpath "$env:TEMP\dns-inspector-build" --distpath dist
 ```
 
-The result is `dist\WAF DNS Inspector\`. Distribute the whole folder. For an installer, compile
+The result is `dist\DNS Inspector\`. Distribute the whole folder. For an installer, compile
 `packaging\installer.iss` with Inno Setup 6.
 
 ### Signing is required in practice
@@ -22,7 +22,7 @@ computer (Code Integrity events 3033 and 3077). Sign the `.exe` and the installe
 organisation's code-signing certificate:
 
 ```powershell
-signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a "dist\WAF DNS Inspector\WAF DNS Inspector.exe"
+signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a "dist\DNS Inspector\DNS Inspector.exe"
 ```
 
 Do not switch off Smart App Control for this. Until the package is signed, start from source.
@@ -41,7 +41,7 @@ python.org or Homebrew; the scripts stop if Python is an Intel build. Build on a
 ./scripts/macos/build_app.command
 ```
 
-The result is `dist/WAF DNS Inspector.app`. Drag it to Applications. PyInstaller adds a local (ad hoc)
+The result is `dist/DNS Inspector.app`. Drag it to Applications. PyInstaller adds a local (ad hoc)
 signature, which is enough to start it on the Mac that built it.
 
 ### Distribute it to other Macs
@@ -49,17 +49,17 @@ signature, which is enough to start it on the Mac that built it.
 Gatekeeper blocks applications that are not signed and notarised. This needs an Apple Developer ID:
 
 ```sh
-codesign --deep --force --options runtime --sign "Developer ID Application: NAME" "dist/WAF DNS Inspector.app"
-hdiutil create -volname "WAF DNS Inspector" -srcfolder "dist/WAF DNS Inspector.app" -format UDZO dist/WAF-DNS-Inspector.dmg
-xcrun notarytool submit dist/WAF-DNS-Inspector.dmg --keychain-profile PROFILE --wait
-xcrun stapler staple dist/WAF-DNS-Inspector.dmg
+codesign --deep --force --options runtime --sign "Developer ID Application: NAME" "dist/DNS Inspector.app"
+hdiutil create -volname "DNS Inspector" -srcfolder "dist/DNS Inspector.app" -format UDZO dist/DNS-Inspector.dmg
+xcrun notarytool submit dist/DNS-Inspector.dmg --keychain-profile PROFILE --wait
+xcrun stapler staple dist/DNS-Inspector.dmg
 ```
 
 ## Icon
 
 The drawings are `packaging/icon/app.svg` and `app-small.svg` (32 pixels and less). After a change, run
 `python packaging/make_icon.py`. It writes `app.png` and `app.icns` next to them, and
-`src/waf_dns_inspector/assets/app.ico`, which the window, the shortcut and the Windows package use.
+`src/dns_inspector/assets/app.ico`, which the window, the shortcut and the Windows package use.
 
 ## After building
 

@@ -7,24 +7,22 @@ from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QAction, QDropEvent
 from PySide6.QtWidgets import QApplication, QFileDialog
 
+from dns_inspector import main as app_main
+from dns_inspector.core.errors import StorageError
+from dns_inspector.platform import desktop_path
+from dns_inspector.services.storage_service import StorageService
+from dns_inspector.storage.database import Database, load_migrations
+from dns_inspector.ui import commands
+from dns_inspector.ui.dialogs.import_dialog import ImportDialog
+from dns_inspector.ui.dialogs.storage_dialog import StorageDialog
+from dns_inspector.ui.main_window import HISTORY, SETTINGS
+from dns_inspector.ui.themes.tokens import Size
 from tests.ui.test_app import answer_dialog, press, run_all
-from waf_dns_inspector import main as app_main
-from waf_dns_inspector.core.errors import StorageError
-from waf_dns_inspector.platform import desktop_path
-from waf_dns_inspector.services.storage_service import StorageService
-from waf_dns_inspector.storage.database import Database, load_migrations
-from waf_dns_inspector.ui import commands
-from waf_dns_inspector.ui.dialogs.import_dialog import ImportDialog
-from waf_dns_inspector.ui.dialogs.storage_dialog import StorageDialog
-from waf_dns_inspector.ui.main_window import HISTORY, SETTINGS
-from waf_dns_inspector.ui.themes.tokens import Size
 
 
 @pytest.fixture
-def desktop(tmp_path, monkeypatch):
-    path = tmp_path / "Desktop" / "WAF DNS Inspector"
-    monkeypatch.setattr(app_main, "default_storage_dir", lambda: path)
-    return path
+def desktop(tmp_path):
+    return tmp_path / "Desktop" / "DNS Inspector"
 
 
 def test_first_launch_asks_and_remembers(qapp, desktop, pointer_file):
@@ -52,12 +50,12 @@ def test_first_launch_with_another_folder(qapp, desktop, tmp_path, monkeypatch):
 
     def act(dialog):
         press("Choose another folder…")(dialog)
-        assert dialog.path == other / "WAF DNS Inspector"
+        assert dialog.path == other / "DNS Inspector"
         press("Use this folder")(dialog)
 
     answer_dialog(act)
     storage = app_main.open_storage(None)
-    assert storage.layout.root == other / "WAF DNS Inspector"
+    assert storage.layout.root == other / "DNS Inspector"
     storage.close()
     assert not desktop.exists()
 
@@ -210,13 +208,13 @@ def test_menu_bar_for_macos(window, profile):
     assert [m.text() for m in bar.actions()] == ["File", "View", "Inspection"]
     roles = {text: a.menuRole() for text, a in actions.items()}
     assert roles["Settings…"] is QAction.MenuRole.PreferencesRole
-    assert roles["Quit WAF DNS Inspector"] is QAction.MenuRole.QuitRole
-    assert roles["About WAF DNS Inspector"] is QAction.MenuRole.AboutRole
+    assert roles["Quit DNS Inspector"] is QAction.MenuRole.QuitRole
+    assert roles["About DNS Inspector"] is QAction.MenuRole.AboutRole
     assert roles["New Profile"] is QAction.MenuRole.NoRole
     actions["Inspection History"].trigger()
     assert window.pages.currentIndex() == HISTORY
     said = answer_dialog(press("Close"))
-    actions["About WAF DNS Inspector"].trigger()
+    actions["About DNS Inspector"].trigger()
     assert any("Version" in text for text in said)
 
 
