@@ -71,6 +71,10 @@ of record that the rules need gives Insufficient Data.
 
 ## Details that are easy to break
 
+- `validators.domain_from_input` is the only place that reads host names from web addresses. The editor, import,
+  profiles and runs reach it through `analyze_domains`. `normalize_domain` stays strict and always has the last word.
+- `validators.without_details` shortens the original input before an inspection is stored. Use it for any new place
+  that keeps the input outside the profile.
 - `services/storage_migration.py` copies data from before the rename: lock, copy to a temporary name, compare
   every file and row count, then rename. `main.open_storage` asks first.
 - `src/waf_dns_inspector` only forwards `python -m waf_dns_inspector` to `dns_inspector` for older shortcuts.

@@ -8,9 +8,10 @@ history belongs in the [session logs](sessions/).
 Version 1.2.0 works from source on Windows 11 and the owner has accepted its functions and all its workspaces. It is not
 released, and there is no package of this version. No code is half finished.
 
-- **Last completed task:** UI-005, DNS Comparison tab (ADR-028). No database change. The owner accepted it on
-  2026-12-25.
-- **Before that:** UI-004, clearer configuration workspace, duplicate option and resolver check boxes (ADR-027);
+- **Last completed task:** UI-006, automatic domain normalization (ADR-029). No database change. **The owner has not
+  accepted it yet.**
+- **Before that:** UI-005, DNS Comparison tab (ADR-028);
+  UI-004, clearer configuration workspace, duplicate option and resolver check boxes (ADR-027);
   UI-003, clearer results workspace (ADR-026); REPO-003, renamed to DNS Inspector (ADR-025); ANA-001, modular analysis workspace (ADR-020 to ADR-024); TEST-004, independent review, autosave fixed (ISS-016); DNS-002 with multi-resolver comparison, TEST-001 and UI-001.
 - **Earlier:** SETUP-001 (Git, icon, shortcut), DOC-001 (documentation), BUILD-001 (application).
 
@@ -20,7 +21,7 @@ released, and there is no package of this version. No code is half finished.
 
 ## Next task
 
-The owner decides about packaging (PKG-001), which needs approval and
+The owner reviews the automatic domain normalization (UI-006), then decides about packaging (PKG-001), which needs approval and
 a certificate. UI-002 is open; everything else is blocked.
 
 ## Commands
@@ -55,6 +56,8 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"  # this computer; new 
   only in `AnalysisResult`.
 - To add an analysis module, follow [ARCHITECTURE.md](../ARCHITECTURE.md#analysis-modules).
 - Two modules compare DNS servers: `side_by_side` is DNS Comparison, `dns_comparison` is Resolver Comparison.
+- A UI test with invalid lines must answer the "Run Anyway" question itself. Otherwise the dialog opens on the real
+  screen and waits.
 - A domain can occur more than once in an inspection. Group by `domain_label`, not by `domain`.
 - Every results tab uses the shared parts in [DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md#results-tabs). Values in
   details are `ValueText`, not `QLabel`; tests read them with `texts_in` from `tests/ui/test_app.py`.

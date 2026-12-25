@@ -24,6 +24,7 @@ from tests.fixtures import WIN_HEADER  # noqa: E402
 
 from dns_inspector.app import AppContext  # noqa: E402
 from dns_inspector.core.dns_resolver import NslookupResolver  # noqa: E402
+from dns_inspector.core.validators import analyze_domains  # noqa: E402
 from dns_inspector.models.profile import ExecutionSettings  # noqa: E402
 from dns_inspector.models.resolver import (  # noqa: E402
     PUBLIC_RESOLVERS,
@@ -41,12 +42,13 @@ from dns_inspector.ui.dialogs.compare_dialog import (  # noqa: E402
     AnalysisCompareDialog,
     CompareDialog,
 )
-from dns_inspector.ui.dialogs.import_dialog import DOMAIN_IMPORT, ImportDialog  # noqa: E402
+from dns_inspector.ui.dialogs.import_dialog import ImportDialog, domain_import  # noqa: E402
 from dns_inspector.ui.dialogs.resolver_dialog import (  # noqa: E402
     CustomDnsDialog,
     ResolverForm,
     confirm_public_dns,
 )
+from dns_inspector.ui.dialogs.review_dialog import ReviewDialog  # noqa: E402
 from dns_inspector.ui.dialogs.storage_dialog import StorageDialog  # noqa: E402
 from dns_inspector.ui.main_window import HISTORY, PROFILES, SETTINGS, MainWindow  # noqa: E402
 from dns_inspector.ui.themes.theme import theme  # noqa: E402
@@ -281,7 +283,7 @@ def main() -> None:
         shot(f"{mode}-settings")
         dialogs = {
             "new": NameDialog(window, "New profile", "Create Profile", context.profiles.create),
-            "import": ImportDialog(window, sample, DOMAIN_IMPORT, has_existing=True),
+            "import": ImportDialog(window, sample, domain_import(), has_existing=True),
             "compare": CompareDialog(window, context.history.compare(first.id, second.id)),
             "compare-analyses": AnalysisCompareDialog(
                 window, context.analyses.compare(old_analysis, analysis)
@@ -289,6 +291,11 @@ def main() -> None:
             "storage": StorageDialog(Path("C:/Users/you/OneDrive/Desktop/DNS Inspector")),
         }
         dialogs["custom-dns"] = CustomDnsDialog(window, context.resolvers)
+        dialogs["review"] = ReviewDialog(
+            window,
+            analyze_domains("https://portal.example.com:8443/login\nportal.example.com\nbad one"),
+            remove_duplicates=True,
+        )
         dialogs["custom-form"] = ResolverForm(window, context.resolvers, lab)
         QTimer.singleShot(0, lambda m=mode: modal_shot(f"{m}-dialog-public"))
         confirm_public_dns(window, 12, several.dns.public_targets)

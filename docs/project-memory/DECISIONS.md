@@ -315,6 +315,21 @@ Superseded by ADR-020: a lookup has no WAF status any more.
   `lookup_result.py` and must not change. The ID `dns_comparison` belongs to Resolver Comparison, because it was
   first. Results tabs lose their icons when the window is too narrow for six of them.
 
+## ADR-029: Host names from web addresses
+
+- **Context:** the owner asked to accept full URLs, on by default, without a database change and without exposing
+  credentials or tokens in exports.
+- **Alternatives:** rewrite the list; regular expressions only; store the full address and hide it on display.
+- **Decision:** `urllib.parse.urlsplit` takes the address apart and the existing `normalize_domain` checks the host.
+  Anything unclear is refused, not guessed: user names, backslashes, other schemes, empty or wrong ports, numeric
+  hosts. `normalize_urls` is part of the stored settings, and a missing value means on. An inspection stores the
+  original input only up to host and port.
+- **Reasoning:** programs disagree about `example.com@other.example`, so no host is certainly right. A path can hold a
+  token as well as a query, a leaked export cannot be taken back, and the profile still has the text.
+- **Consequences:** results do not show which path a line had. Earlier inspections are not changed. `urllib.parse` is
+  the one module of `urllib` that the network test allows, because it only handles text. The count "Normalized"
+  includes upper case and a final dot, as the owner defined it, also when the option is off.
+
 ## Accepted deviations from the specification
 
 | Specification | Implementation | Reason |

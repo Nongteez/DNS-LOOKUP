@@ -48,14 +48,21 @@ class ImportKind:
     has_labels: bool = False
 
 
-def _count_domains(values: list[str]) -> tuple[int, int, int]:
-    entries = analyze_domains("\n".join(values))
-    invalid = sum(e.domain is None for e in entries)
-    duplicates = sum(e.is_duplicate for e in entries)
-    return len(entries) - invalid - duplicates, duplicates, invalid
+def domain_import(*, normalize_urls: bool = True) -> ImportKind:
+    """Import domains. They are checked exactly like typed domains."""
 
+    def count(values: list[str]) -> tuple[int, int, int]:
+        entries = analyze_domains("\n".join(values), normalize_urls=normalize_urls)
+        invalid = sum(e.domain is None for e in entries)
+        duplicates = sum(e.is_duplicate for e in entries)
+        return len(entries) - invalid - duplicates, duplicates, invalid
 
-DOMAIN_IMPORT = ImportKind("Import domains", "domain", is_domain, _count_domains)
+    return ImportKind(
+        "Import domains",
+        "domain",
+        lambda text: is_domain(text, normalize_urls=normalize_urls),
+        count,
+    )
 
 
 def rule_import(field: ConfigField) -> ImportKind:

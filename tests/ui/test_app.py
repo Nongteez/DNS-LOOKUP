@@ -12,7 +12,7 @@ from dns_inspector.services.export_service import ExportFormat
 from dns_inspector.ui.components.facts import ValueText
 from dns_inspector.ui.dialogs.base import NameDialog
 from dns_inspector.ui.dialogs.compare_dialog import CompareDialog
-from dns_inspector.ui.dialogs.import_dialog import DOMAIN_IMPORT, ImportDialog
+from dns_inspector.ui.dialogs.import_dialog import ImportDialog, domain_import
 from dns_inspector.ui.dialogs.storage_dialog import StorageDialog
 from dns_inspector.ui.main_window import HISTORY, PROFILES, SETTINGS, WORKSPACE
 from dns_inspector.ui.pages.workspace_page import CONFIGURATION, RESULTS
@@ -121,7 +121,7 @@ def test_configuration_is_saved_and_reloaded(qtbot, window, context, profile):
     page = window.workspace.configuration
     page.domains.setPlainText("A.example.com\na.example.com\nbad entry")
     page.spins["workers"].setValue(4)
-    assert page.domain_stats.text() == "1 Domain, 1 Duplicate, 1 Invalid"  # at once
+    assert page.domain_stats.text() == "1 Domain, 1 Duplicate, 1 Invalid, 1 Normalized"
     window.navigate(PROFILES)
     stored = context.profiles.get(profile.id)
     assert stored.domain_text.endswith("bad entry") and stored.settings.workers == 4
@@ -269,7 +269,7 @@ def test_export_from_results(qtbot, window, context, profile):
 def test_import_dialog(qtbot, window, tmp_path):
     path = tmp_path / "d.csv"
     path.write_text("No,Host\n1,a.example.com\n2,a.example.com\n3,bad host\n")
-    dialog = ImportDialog(window, path, DOMAIN_IMPORT, has_existing=True)
+    dialog = ImportDialog(window, path, domain_import(), has_existing=True)
     qtbot.addWidget(dialog)
     qtbot.waitUntil(dialog.import_button.isEnabled)
     assert dialog.column.currentIndex() == 1 and dialog.header.isChecked()
@@ -277,7 +277,7 @@ def test_import_dialog(qtbot, window, tmp_path):
     assert dialog.values == ["a.example.com", "a.example.com", "bad host"]
     broken = tmp_path / "x.xlsx"
     broken.write_bytes(b"nope")
-    dialog = ImportDialog(window, broken, DOMAIN_IMPORT, has_existing=False)
+    dialog = ImportDialog(window, broken, domain_import(), has_existing=False)
     qtbot.addWidget(dialog)
     qtbot.waitUntil(lambda: "damaged" in dialog.status.text())
     assert not dialog.import_button.isEnabled()
@@ -367,7 +367,7 @@ def test_user_text_is_never_markup(qtbot, window, context, tmp_path):
     tips = [w.toolTip() for w in window.profiles.rows[0].findChildren(QLabel)]
     path = tmp_path / "x.csv"
     path.write_text(f"{hostile}\na.example.com\n")
-    dialog = ImportDialog(window, path, DOMAIN_IMPORT, has_existing=False)
+    dialog = ImportDialog(window, path, domain_import(), has_existing=False)
     qtbot.addWidget(dialog)
     qtbot.waitUntil(dialog.import_button.isEnabled)
     dialog.header.setChecked(False)

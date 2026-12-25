@@ -12,7 +12,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 from dns_inspector.core.errors import ImportFileError, ValidationError
-from dns_inspector.core.validators import normalize_domain
+from dns_inspector.core.validators import domain_from_input
 
 EXTENSIONS = (".xlsx", ".csv", ".txt")
 MAX_FILE_BYTES = 20 * 1024 * 1024
@@ -60,9 +60,9 @@ class ImportTable:
         ]
 
 
-def is_domain(text: str) -> bool:
+def is_domain(text: str, *, normalize_urls: bool = True) -> bool:
     try:
-        normalize_domain(text)
+        domain_from_input(text, normalize_urls=normalize_urls)
     except ValidationError:
         return False
     return True

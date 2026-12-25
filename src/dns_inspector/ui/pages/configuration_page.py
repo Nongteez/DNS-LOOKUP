@@ -39,9 +39,10 @@ from dns_inspector.ui.components.count_chips import Chip, CountChips
 from dns_inspector.ui.components.editor import LineEditor
 from dns_inspector.ui.components.file_drop import FileDropArea
 from dns_inspector.ui.components.resolver_selector import ResolverSelector
-from dns_inspector.ui.dialogs.base import Dialog, confirm, show_error
-from dns_inspector.ui.dialogs.import_dialog import DOMAIN_IMPORT, ImportDialog
+from dns_inspector.ui.dialogs.base import confirm, show_error
+from dns_inspector.ui.dialogs.import_dialog import ImportDialog, domain_import
 from dns_inspector.ui.dialogs.resolver_dialog import CustomDnsDialog
+from dns_inspector.ui.dialogs.review_dialog import ReviewDialog
 from dns_inspector.ui.text import tooltip
 from dns_inspector.ui.themes.tokens import Space
 
@@ -52,7 +53,6 @@ _SETTINGS = (
     ("retries", "Retry attempts", "", 1, "Only for timeouts, SERVFAIL and network errors"),
     ("retry_delay_ms", "Retry delay", " ms", 100, "Extra wait before a retry"),
 )
-_MAX_ISSUES = 200
 _INSTANT_LINES = 2000
 _CHIPS = (
     Chip("domains", "Domain", "Domains", "globe", hint="Different valid domains"),
@@ -65,6 +65,14 @@ _CHIPS = (
         "Valid lines that repeat an earlier domain",
     ),
     Chip("invalid", "Invalid", "Invalid", "circle-alert", "danger", "Lines that are not a domain"),
+    Chip(
+        "normalized",
+        "Normalized",
+        "Normalized",
+        "link",
+        "info",
+        "Valid lines where the host name that is looked up differs from the text",
+    ),
 )
 
 
@@ -129,6 +137,19 @@ class ConfigurationPage(QWidget):
         self.domain_stats = CountChips(_CHIPS)
         box.addWidget(self.domain_stats)
         box.addWidget(line())
+        self.normalize = QCheckBox("Automatically normalize URLs")
+        self.normalize.setToolTip(
+            tooltip(
+                "On: https://example.com:8443/login is looked up as example.com.\n"
+                "Off: web addresses, ports and paths are invalid.\n"
+                "The list itself is never changed, and no address is opened."
+            )
+        )
+        self.normalize.toggled.connect(self._option_changed)
+        # Close together, so that the list keeps its height in a small window.
+        options = QVBoxLayout()
+        options.setSpacing(0)
+        options.addWidget(self.normalize)
         bottom = QHBoxLayout()
         self.dedupe = QCheckBox("Remove duplicates")
         self.dedupe.setToolTip(
@@ -138,16 +159,17 @@ class ConfigurationPage(QWidget):
                 "The list itself is never changed."
             )
         )
-        self.dedupe.toggled.connect(self._dedupe_changed)
+        self.dedupe.toggled.connect(self._option_changed)
         bottom.addWidget(self.dedupe)
         bottom.addStretch()
         self.review_button = Button("Review issues", variant="ghost", on_click=self._review)
         self.clear_button = Button("Clear", "eraser", "ghost", on_click=self._clear)
         for button in (self.review_button, self.clear_button):
             bottom.addWidget(button)
-        box.addLayout(bottom)
+        options.addLayout(bottom)
         self.ready = label("", "secondary")
-        box.addWidget(self.ready)
+        options.addWidget(self.ready)
+        box.addLayout(options)
         return frame
 
     def _dns_panel(self) -> QWidget:
@@ -155,7 +177,7 @@ class ConfigurationPage(QWidget):
         box.addWidget(label("DNS resolver", "section"))
         box.addWidget(label("Select one or more DNS resolvers.", "muted", wrap=True))
         self.resolvers = ResolverSelector()
-        self.resolvers.changed.connect(self._dns_changed)
+        self.resolvers.changed.connect(self._option_changed)
         box.addWidget(self.resolvers)
         self.custom_button = Button(
             "Custom DNS…",
@@ -256,6 +278,7 @@ class ConfigurationPage(QWidget):
         for key, spin in self.spins.items():
             spin.setValue(getattr(profile.settings, key))
         self.dedupe.setChecked(profile.settings.remove_duplicates)
+        self.normalize.setChecked(profile.settings.normalize_urls)
         self._loading = False
         self._analyze()
 
@@ -268,13 +291,7 @@ class ConfigurationPage(QWidget):
             else:
                 self._analysis.start()  # a long list waits for a pause in typing
 
-    def _dedupe_changed(self) -> None:
-        if not self._loading:
-            self._dirty = True
-            self._save.start()
-            self._analyze()
-
-    def _dns_changed(self) -> None:
+    def _option_changed(self) -> None:
         if not self._loading:
             self._dirty = True
             self._save.start()
@@ -284,7 +301,7 @@ class ConfigurationPage(QWidget):
         CustomDnsDialog(self, self._context.resolvers).exec()
         resolvers = self._context.resolvers.available()
         self.resolvers.load(self.resolvers.config().with_resolvers(resolvers), resolvers)
-        self._dns_changed()
+        self._option_changed()
 
     def flush(self) -> bool:
         """Save pending edits now. Returns False if they could not be stored.
@@ -301,6 +318,7 @@ class ConfigurationPage(QWidget):
         profile.settings = ExecutionSettings(
             **{k: s.value() for k, s in self.spins.items()},
             remove_duplicates=self.dedupe.isChecked(),
+            normalize_urls=self.normalize.isChecked(),
         )
         try:
             self._context.profiles.save(profile)
@@ -327,14 +345,18 @@ class ConfigurationPage(QWidget):
 
     def _analyze(self) -> None:
         self._analysis.stop()
-        self.entries = analyze_domains(self.domains.toPlainText())
+        self.entries = analyze_domains(
+            self.domains.toPlainText(), normalize_urls=self.normalize.isChecked()
+        )
         invalid = [e for e in self.entries if e.domain is None]
         duplicates = [e for e in self.entries if e.is_duplicate]
+        normalized = sum(e.is_normalized for e in self.entries)
         self.domain_stats.set_counts(
             {
                 "domains": len(self.entries) - len(invalid) - len(duplicates),
                 "duplicates": len(duplicates),
                 "invalid": len(invalid),
+                "normalized": normalized,
             }
         )
         self.domains.set_marks(
@@ -344,7 +366,7 @@ class ConfigurationPage(QWidget):
         first = f"Line {invalid[0].line}: {invalid[0].error}" if invalid else ""
         self.domain_issue.setText(first)
         self.domain_issue.setVisible(bool(first))
-        self.review_button.setVisible(bool(invalid or duplicates))
+        self.review_button.setVisible(bool(invalid or duplicates or normalized))
         self.clear_button.setEnabled(bool(self.entries))
         domains = len(self.lookups)
         text = f"{plural(domains, 'domain')} ready to inspect" if domains else "No valid domain yet"
@@ -430,7 +452,12 @@ class ConfigurationPage(QWidget):
 
     def import_file(self, path: Path) -> None:
         current = self.domains.toPlainText().rstrip("\n")
-        dialog = ImportDialog(self, path, DOMAIN_IMPORT, has_existing=bool(current.strip()))
+        dialog = ImportDialog(
+            self,
+            path,
+            domain_import(normalize_urls=self.normalize.isChecked()),
+            has_existing=bool(current.strip()),
+        )
         if dialog.exec():
             text = "\n".join(dialog.values)
             if current.strip() and dialog.append.isChecked():
@@ -451,25 +478,4 @@ class ConfigurationPage(QWidget):
             self._analyze()
 
     def _review(self) -> None:
-        issues = [e for e in self.entries if not e.is_usable]
-        repeats = "are looked up once" if self.dedupe.isChecked() else "are looked up every time"
-        dialog = Dialog(
-            self,
-            "Domain list issues",
-            f"These lines stay in the list. Invalid lines are skipped; duplicates {repeats}.",
-            width=560,
-        )
-        lines = [
-            f"Line {e.line}:  {e.original.strip()[:120]}\n"
-            f"    {e.error or f'Duplicate of {e.domain}'}"
-            for e in issues[:_MAX_ISSUES]
-        ]
-        if len(issues) > _MAX_ISSUES:
-            lines.append(f"… and {len(issues) - _MAX_ISSUES:,} more")
-        view = LineEditor("Domain list issues", "")
-        view.setPlainText("\n".join(lines))
-        view.setReadOnly(True)
-        view.setMinimumHeight(280)
-        dialog.body.addWidget(view)
-        dialog.add_button("Close", "primary", default=True)
-        dialog.exec()
+        ReviewDialog(self, self.entries, remove_duplicates=self.dedupe.isChecked()).exec()

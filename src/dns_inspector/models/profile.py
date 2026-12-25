@@ -18,6 +18,8 @@ class ExecutionSettings:
     # Stored with the settings, so profiles and inspections written before it existed read as
     # True, which is what they did.
     remove_duplicates: bool = True
+    # The same for reading host names from web addresses. Profiles without it start with it on.
+    normalize_urls: bool = True
 
     LIMITS: ClassVar[dict[str, tuple[int, int]]] = {
         "query_delay_ms": (0, 10_000),

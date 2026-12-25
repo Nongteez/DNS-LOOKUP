@@ -6,6 +6,8 @@ import ipaddress
 import re
 import unicodedata
 from collections.abc import Iterable
+from dataclasses import replace
+from urllib.parse import urlsplit
 
 from dns_inspector.core.errors import ValidationError
 from dns_inspector.models.inspection import DomainEntry
@@ -69,7 +71,65 @@ def normalize_domain(raw: str) -> str:
     return text
 
 
-def analyze_domains(text: str) -> list[DomainEntry]:
+# A name without these is no URL and goes straight to `normalize_domain`.
+_URL_CHARACTERS = frozenset(":/?#@\\[]")
+_NUMBER = re.compile(r"\d+|0x[0-9a-f]*", re.IGNORECASE)
+
+
+def domain_from_input(raw: str, *, normalize_urls: bool = True) -> str:
+    """The host name of a domain or web address, or ValidationError.
+
+    Only the text is read; nothing is resolved or opened. Whatever the address holds, the
+    result passed `normalize_domain`, so no path, query or credential can reach nslookup.
+    """
+    text = raw.strip()
+    if not normalize_urls or not _URL_CHARACTERS.intersection(text):
+        return normalize_domain(text)
+    if is_ip(text):
+        raise ValidationError("Is an IP address, not a domain")
+    if any(ch.isspace() or not ch.isprintable() for ch in text):
+        # urlsplit() would drop some of these without a word.
+        raise ValidationError("Contains spaces; use one address per line")
+    scheme, separator, rest = text.partition("://")
+    if not separator or re.search(r"[/?#]", scheme):
+        rest = text  # "://" is missing, or only part of a path or query
+    elif scheme.lower() not in ("http", "https"):
+        raise ValidationError("Only http:// and https:// addresses are supported")
+    if rest.startswith("/"):
+        raise ValidationError("Has no host name")
+    try:
+        parts = urlsplit(f"//{rest}")
+        host, port = parts.hostname or "", parts.port  # reading the port checks it
+    except ValueError as exc:
+        raise ValidationError("Is not a valid web address; check the host name and port") from exc
+    if "@" in parts.netloc or "\\" in parts.netloc:
+        # Programs disagree about which part of these is the host.
+        raise ValidationError("Has “@” or “\\” before the host name; remove it")
+    if port is None and parts.netloc.endswith(":"):
+        raise ValidationError("Has a colon without a port number")
+    if _NUMBER.fullmatch(host.removesuffix(".").rpartition(".")[2]):
+        raise ValidationError("Is an IP address or number, not a domain")
+    return normalize_domain(host)
+
+
+def without_details(entry: DomainEntry) -> DomainEntry:
+    """The entry as it is stored with an inspection and shown in results and exports.
+
+    Paths and queries can hold tokens, and invalid addresses passwords. They stay in the
+    profile, where the user typed them, and are replaced by "…" everywhere else.
+    """
+    text = entry.original.strip()
+    if not _URL_CHARACTERS.intersection(text):
+        return entry
+    start = re.match(r"(?:https?://)?", text, re.IGNORECASE).end()
+    if entry.domain is None:
+        return replace(entry, original=f"{text[:start]}…")
+    end = re.search(r"[/?#]|$", text[start:]).start() + start
+    tail = text[end : end + 1]
+    return replace(entry, original=text[:end] + tail + ("…" if len(text) > end + 1 else ""))
+
+
+def analyze_domains(text: str, *, normalize_urls: bool = True) -> list[DomainEntry]:
     """Classify every non-empty line. Nothing is dropped."""
     entries: list[DomainEntry] = []
     seen: set[str] = set()
@@ -77,7 +137,7 @@ def analyze_domains(text: str) -> list[DomainEntry]:
         if not line.strip():
             continue
         try:
-            domain = normalize_domain(line)
+            domain = domain_from_input(line, normalize_urls=normalize_urls)
         except ValidationError as exc:
             entries.append(DomainEntry(number, line, None, str(exc)))
             continue

@@ -35,6 +35,10 @@ Numbered 1.2.0 in the source. No version has been released.
   cut off
 - Clearer configuration: drop a file or choose Import above the list, see counts of domains, duplicates and
   invalid lines, and the number of planned lookups before a run
+- Web addresses can be pasted or imported: `https://example.com/login` is looked up as `example.com`. The option
+  **Automatically normalize URLs** is on for every profile, also existing ones. Nothing is opened, and the list keeps
+  your text
+- **Review issues** is now a table that also shows normalized lines, and a fourth count shows how many there are
 - **Remove duplicates** is now an option of the profile instead of a button that edited the list. It is on by
   default. When it is off, repeated domains are looked up each time and stay separate in results and exports
 - Select DNS resolvers with check boxes. Several resolvers are compared automatically

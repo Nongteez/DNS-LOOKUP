@@ -64,7 +64,7 @@ def test_dropped_file_is_imported(qtbot, page, tmp_path, monkeypatch, name):  # 
     drop(page.drop_area, mime)
     assert not page.drop_area.property("active")
     assert page.domains.toPlainText().split() == ["a.example.com", "b.example.com"]
-    assert page.domain_stats.text() == "2 Domains, 0 Duplicates, 0 Invalid"
+    assert page.domain_stats.text() == "2 Domains, 0 Duplicates, 0 Invalid, 0 Normalized"
 
 
 def test_other_drags_are_refused(page, tmp_path):  # noqa: F811
@@ -128,7 +128,7 @@ def test_layout(qtbot, window, page, size, mode):  # noqa: F811
     assert area.width() > button.width() and editor.height() >= 200
     for chip in chips:
         assert span(chip)[1] <= span(editor)[1]
-    for widget in (page.dedupe, page.review_button, page.clear_button):
+    for widget in (page.normalize, page.dedupe, page.review_button, page.clear_button):
         assert widget.width() >= widget.sizeHint().width()
     for item in page.resolvers.rows.values():
         assert item.height() == 44 and "…" not in item.check.text()
@@ -141,12 +141,12 @@ def test_layout(qtbot, window, page, size, mode):  # noqa: F811
 def test_counts_and_marks_follow_the_input(page):  # noqa: F811
     text = "example.com\nportal.example.com\nEXAMPLE.com\nbad entry"
     page.domains.setPlainText(text)
-    assert page.domain_stats.text() == "2 Domains, 1 Duplicate, 1 Invalid"
+    assert page.domain_stats.text() == "2 Domains, 1 Duplicate, 1 Invalid, 1 Normalized"
     assert page.domains._marks == [(4, "danger_soft"), (3, "warning_soft")]
     assert page.ready.text() == "2 domains ready to inspect"
     page.dedupe.setChecked(False)
     assert page.ready.text() == "3 domains ready to inspect, including 1 duplicate"
-    assert page.domain_stats.text() == "2 Domains, 1 Duplicate, 1 Invalid"
+    assert page.domain_stats.text() == "2 Domains, 1 Duplicate, 1 Invalid, 1 Normalized"
     assert page.domains._marks == [(4, "danger_soft"), (3, "warning_soft")]
     assert page.domains.toPlainText() == text
     page.domains.setPlainText("")

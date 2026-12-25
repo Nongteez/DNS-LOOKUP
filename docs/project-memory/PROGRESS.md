@@ -6,7 +6,7 @@
 | Version in source | 1.2.0, not released |
 | Phase | 6, quality assurance; packaging waits for approval |
 | Current task | None in progress |
-| Next action | The owner decides about packaging ([PKG-001](TASKS.md#pkg-001)) |
+| Next action | The owner reviews the automatic domain normalization, then decides about packaging ([PKG-001](TASKS.md#pkg-001)) |
 
 Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 [TEST_REPORT.md](TEST_REPORT.md).
@@ -32,6 +32,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Profile management | PROF-01 to 04 | Verified | `test_app.py`, `test_run_after_editing.py`, `test_storage.py` |
 | Domain input and import | IMP-01 to 05, UI-07 | Verified | `test_import_export.py`, `test_validators.py`, `test_startup.py`, `test_configuration_design.py`; drops were simulated events |
 | Duplicate handling | IMP-06, 07 | Verified | `test_duplicates.py`, `test_configuration_design.py`, real run in a Windows window |
+| Automatic domain normalization | IMP-08 to 11 | Verified | `test_url_input.py` (unit, integration and UI), real run in a Windows window; not yet accepted by the owner |
 | Command preview and overview | UI-09, 10 | Verified | `test_configuration_design.py`; the macOS form with simulated settings only |
 | Lookup without analysis | ANA-01 | Verified | `test_run_after_editing.py`, real run in a Windows window |
 | Internal WAF | SUB-01 to 05 | Verified | `test_subnet_matcher.py`, `test_analysis_workspace.py` |
@@ -67,7 +68,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Windows package | PKG-01 | Blocked | 1.0.0 built, later versions not; an unsigned `.exe` is blocked here (PKG-001) |
 | Windows installer | PKG-01 | Implemented | Script written, never compiled |
 | macOS package | PKG-02 | Implemented | Build script and configuration written, never run |
-| Automated tests | QA-01 | Verified | 500 passed; one speed test is unreliable (ISS-021) |
+| Automated tests | QA-01 | Verified | 607 passed; one speed test is unreliable (ISS-021) |
 
 ## Missing features
 

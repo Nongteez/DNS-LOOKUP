@@ -28,6 +28,10 @@ under [Proposed](#proposed-not-approved).
 | IMP-05 | Keep the original text; never drop invalid entries silently |
 | IMP-06 | "Remove duplicates" per profile, on by default. On: one lookup per different domain and server. Off: one per valid line and server, in the original order. The text is never changed |
 | IMP-07 | Repeated lookups of a domain stay separate in results, comparison, retry, history and exports |
+| IMP-08 | "Automatically normalize URLs" per profile, on by default: the host name of an HTTP or HTTPS address, with or without port, path, query and fragment, is looked up. Off: such lines are invalid. The text is never changed and no address is opened |
+| IMP-09 | Unclear addresses are refused: other schemes, user names, malformed hosts or ports, IP addresses |
+| IMP-10 | Count and review lines whose looked-up name differs from the text |
+| IMP-11 | Paths, queries, fragments and credentials never reach nslookup, results, exports or logs |
 
 ### WAF subnets
 
@@ -169,3 +173,4 @@ None.
 | PROP-04 | Clearer results workspace | Approved by the owner on 2026-12-25; now UI-04 to UI-06 |
 | PROP-05 | Clearer configuration workspace | Approved by the owner on 2026-12-25; now IMP-06, IMP-07 and UI-07 to UI-10 |
 | PROP-06 | DNS Comparison tab | Requested by the owner on 2026-12-25; now CMP-07 to CMP-10 |
+| PROP-07 | Automatic domain normalization | Requested by the owner on 2026-12-25; now IMP-08 to IMP-11 |

@@ -37,6 +37,11 @@ class DomainEntry:
     def is_usable(self) -> bool:
         return self.domain is not None and not self.is_duplicate
 
+    @property
+    def is_normalized(self) -> bool:
+        """Whether the name that is looked up differs from what was entered."""
+        return self.domain is not None and self.domain != self.original.strip()
+
 
 @dataclass(frozen=True, slots=True)
 class Summary:

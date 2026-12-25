@@ -67,13 +67,15 @@ column.
 
 - Left: heading, import row, editor, counts, line, options and actions, number ready to inspect. The editor takes
   all free height. Right: resolvers, command preview, execution settings with the overview; this column scrolls.
-- **Counts:** a total is neutral, a problem uses `warning` or `danger`, a zero is muted. They follow every change
+- **Counts:** a total is neutral, a problem uses `warning` or `danger`, a change that is no
+  problem `info`, a zero is muted. They follow every change
   at once; lists over 2,000 lines wait for a pause in typing.
 - **Selected rows:** `selected` background, stronger border and the check mark, so never only a colour.
 - **Terminal:** dark in both themes, with the `terminal_*` tokens. Use them only there. Names of servers are
   comments (`REM`, `#`), prompts are muted, and neither is copied. No imitated window buttons.
 - **Derived values** such as the mode and planned lookups are text, not controls.
-- An option that changes what a run does, such as Remove duplicates, never edits what the user typed.
+- **Review issues** opens `ReviewDialog`, a table of line, original input, normalized domain and status.
+- An option that changes what a run does, such as Remove duplicates or Automatically normalize URLs, never edits what the user typed.
 
 ## Results tabs
 

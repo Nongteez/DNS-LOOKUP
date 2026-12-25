@@ -100,5 +100,8 @@ class ProfileService:
 
     def save(self, profile: Profile) -> None:
         """Save the configuration; text is kept exactly as entered."""
-        profile.domain_count = sum(e.is_usable for e in analyze_domains(profile.domain_text))
+        entries = analyze_domains(
+            profile.domain_text, normalize_urls=profile.settings.normalize_urls
+        )
+        profile.domain_count = sum(e.is_usable for e in entries)
         self._profiles.save(profile)

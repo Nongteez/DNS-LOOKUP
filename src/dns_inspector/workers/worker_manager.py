@@ -16,7 +16,12 @@ from dns_inspector.core.clock import utc_now
 from dns_inspector.core.dns_resolver import NslookupResolver
 from dns_inspector.core.errors import AppError, ConfirmationRequired, ValidationError
 from dns_inspector.core.rate_limiter import ExecutionControl
-from dns_inspector.core.validators import analyze_domains, lookup_entries, validate_dns_config
+from dns_inspector.core.validators import (
+    analyze_domains,
+    lookup_entries,
+    validate_dns_config,
+    without_details,
+)
 from dns_inspector.models.inspection import InspectionSession, SessionStatus, Summary
 from dns_inspector.models.lookup_result import DnsStatus, LookupResult, number_occurrences
 from dns_inspector.models.profile import Profile
@@ -121,8 +126,12 @@ class InspectionController(QObject):
         Domain names go to a public DNS server only with `public_confirmed`.
         """
         self._require_idle()
-        entries = analyze_domains(profile.domain_text)
-        usable = lookup_entries(entries, remove_duplicates=profile.settings.remove_duplicates)
+        settings = profile.settings
+        entries = [
+            without_details(e)
+            for e in analyze_domains(profile.domain_text, normalize_urls=settings.normalize_urls)
+        ]
+        usable = lookup_entries(entries, remove_duplicates=settings.remove_duplicates)
         if not usable:
             raise ValidationError("Add at least one valid domain first.")
         targets = validate_dns_config(profile.dns)
@@ -135,7 +144,7 @@ class InspectionController(QObject):
             started_at=utc_now(),
             domains=entries,
             dns=profile.dns,
-            settings=profile.settings,
+            settings=settings,
         )
         # All resolvers are asked for a domain before the next domain, so that the
         # answers that are compared are close together in time.

@@ -92,7 +92,9 @@ def test_nothing_uses_a_shell_or_the_network():
         assert not re.search(r"shell\s*=\s*True|os\.system|os\.popen|\beval\(|\bexec\(\"", text), (
             path
         )
-        used = {m for m in _imports(path) if m in forbidden or m.split(".")[0] in forbidden}
+        # Taking a web address apart is allowed; opening one (urllib.request) is not.
+        modules = set(_imports(path)) - {"urllib.parse"}
+        used = {m for m in modules if m in forbidden or m.split(".")[0] in forbidden}
         assert not used, (path, used)
 
 

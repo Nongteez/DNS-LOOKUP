@@ -48,7 +48,15 @@ Cancel, the application closes and changes nothing.
   off to look up every valid line, also repeated ones. Results then show the second lookup of a domain as
   `example.com (2)` where domains are compared, and the "No." column keeps them apart in tables and exports.
 - Invalid lines are never looked up.
-- Only fully qualified names are accepted. URLs, ports and IP addresses are reported as invalid.
+- **Automatically normalize URLs** is on by default: `https://api.example.com:8443/v1/users` is looked up as
+  `api.example.com`. The address is never opened. This happens before duplicates are counted. Switch it off to
+  report web addresses, ports and paths as invalid.
+- **Normalized** counts valid lines whose looked-up name differs from your text, also because of upper case or a
+  final dot. **Review issues** lists these lines with invalid and repeated ones.
+- Only fully qualified names are accepted. IP addresses, other schemes such as `ftp://`, and addresses with a user
+  name or password are invalid.
+- Results and exports show an address only up to the host and port, for example `https://example.com/…`, because
+  the rest can hold tokens. Your list in the profile keeps the whole text.
 
 ### DNS resolver
 

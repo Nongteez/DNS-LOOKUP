@@ -1,7 +1,7 @@
 # Test report
 
-The latest verification, for UI-005. The smoke test, copy, update, theme speed and configuration checks are from
-REPO-003, ANA-001, UI-003 and UI-004 on the same day. Earlier results are in the [session logs](sessions/).
+The latest verification, for UI-006. The smoke test, copy, update, theme speed and results checks are from
+REPO-003, ANA-001 and UI-003 to UI-005 on the same day. Earlier results are in the [session logs](sessions/).
 
 | | |
 |---|---|
@@ -15,13 +15,12 @@ REPO-003, ANA-001, UI-003 and UI-004 on the same day. Earlier results are in the
 
 | Group | Passed | Failed | Skipped |
 |---|---|---|---|
-| `tests/unit` and `tests/integration` | 331 | 0 | 0 |
-| `tests/ui` | 169 | 0 | 0 |
-| **Total** | **500** | **0** | **0** |
+| `tests/unit` and `tests/integration` | 423 | 0 | 0 |
+| `tests/ui` | 184 | 0 | 0 |
+| **Total** | **607** | **0** | **0** |
 
-`test_large_list_stays_responsive` failed in the final parallel run (limit of one second) and passed in four runs
-without that load. It is unreliable on this computer, also with the previous commit (ISS-021). The other 499 tests
-passed in the parallel run.
+`test_large_list_stays_responsive` is unreliable on this computer (ISS-021). It failed in two parallel runs during
+this work and passed each time it ran alone.
 
 `ruff check` found no problems. `ruff format --check` found no differences.
 
@@ -53,6 +52,21 @@ dialog.
 | The same, off, system server and Cloudflare | 6 | 6 | 6 |
 
 The preview, changes of settings, all results tabs, history and six exports started no process.
+
+### Web addresses (UI-006)
+
+Real Windows window, temporary data, no retries. Seven lines: four web addresses or names with a port, a plain name,
+one address with a password and one `ftp://` address. The last two are invalid.
+
+| Scenario | Planned | Processes | Stored |
+|---|---|---|---|
+| System server, Remove duplicates on | 3 | 3 | 3 |
+| System server and Cloudflare, off | 10 | 10 | 10 |
+| System server and Cloudflare, on | 6 | 6 | 6 |
+| Normalization off | 1 | 1 | 1 |
+
+Every command and preview held only host names. Typing, the preview, all results tabs, DNS Comparison, history and
+nine exports started no process. The test secrets were in no export and no log.
 
 ### DNS Comparison (UI-005)
 
