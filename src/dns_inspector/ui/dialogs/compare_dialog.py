@@ -161,8 +161,8 @@ class AnalysisCompareDialog(Dialog):
         super().__init__(
             parent,
             f"Compare analyses: {module_name(newer.module_id)}",
-            f"{older.config_name}, {local_text(older.created_at)} → "
-            f"{newer.config_name}, {local_text(newer.created_at)}",
+            f"{older.title}, {local_text(older.created_at)} → "
+            f"{newer.title}, {local_text(newer.created_at)}",
             width=980,
         )
         self.resize(1100, 620)

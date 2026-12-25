@@ -6,12 +6,13 @@ import uuid
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 
+from dns_inspector.analysis.providers import PRESETS, analyze_references
 from dns_inspector.analysis.registry import rule_module
 from dns_inspector.core.clock import utc_now
 from dns_inspector.core.errors import StorageError, ValidationError
 from dns_inspector.core.validators import MAX_PROFILE_NAME, validate_name
-from dns_inspector.models.analysis_profile import AnalysisConfiguration
-from dns_inspector.models.analysis_result import AnalysisRow, AnalysisSession
+from dns_inspector.models.analysis_profile import PRESET_PREFIX, AnalysisConfiguration
+from dns_inspector.models.analysis_result import AnalysisRow, AnalysisSession, Reference
 from dns_inspector.models.inspection import InspectionSession, SessionStatus
 from dns_inspector.models.lookup_result import LookupResult
 from dns_inspector.storage.repositories import AnalysisRepository, SessionRepository
@@ -38,7 +39,7 @@ class AnalysisComparison:
 
     @property
     def rules_differ(self) -> bool:
-        return self.older.values != self.newer.values
+        return not self.older.has_rules_of(self.newer.all_references)
 
     @property
     def lookups_differ(self) -> bool:
@@ -54,6 +55,15 @@ class AnalysisService:
 
     def configurations(self, module_id: str, profile_id: str) -> list[AnalysisConfiguration]:
         return self._analyses.configurations(module_id, profile_id)
+
+    def presets(self, module_id: str) -> list[AnalysisConfiguration]:
+        """The built-in references of a module. They are templates and never stored."""
+        ids = rule_module(module_id).provider_ids
+        return [
+            AnalysisConfiguration(f"{PRESET_PREFIX}{p.id}", module_id, p.title, None, p.values)
+            for p in PRESETS
+            if p.id in ids
+        ]
 
     def create_configuration(
         self,
@@ -74,7 +84,8 @@ class AnalysisService:
 
     def free_name(self, module_id: str, profile_id: str, wanted: str) -> str:
         """`wanted`, or the same with a number when it is taken."""
-        taken = {c.name.casefold() for c in self.configurations(module_id, profile_id)}
+        found = [*self.presets(module_id), *self.configurations(module_id, profile_id)]
+        taken = {c.name.casefold() for c in found}
         name, number = wanted, 1
         while name.casefold() in taken:
             number += 1
@@ -84,11 +95,21 @@ class AnalysisService:
 
     def save_configuration(self, config: AnalysisConfiguration) -> None:
         """Text is kept exactly as entered, including invalid lines."""
+        if config.is_preset:
+            raise ValidationError("A built-in reference cannot be changed. Edit a copy of it.")
         self._analyses.save_configuration(config)
 
     def rename_configuration(self, config_id: str, name: str) -> AnalysisConfiguration:
         config = self._configuration(config_id)
         config.name = validate_name(name, CONFIG_NAME)
+        self._analyses.save_configuration(config)
+        return config
+
+    def update_configuration(
+        self, config_id: str, name: str, values: dict[str, str]
+    ) -> AnalysisConfiguration:
+        config = self._configuration(config_id)
+        config.name, config.values = validate_name(name, CONFIG_NAME), dict(values)
         self._analyses.save_configuration(config)
         return config
 
@@ -108,11 +129,18 @@ class AnalysisService:
         self,
         inspection_id: str,
         config: AnalysisConfiguration,
+        more: Sequence[AnalysisConfiguration] = (),
         *,
         network_confirmed: bool = False,
     ) -> AnalysisSession:
-        """Judge the stored results of a finished inspection and save the outcome."""
+        """Judge the stored results of a finished inspection and save the outcome.
+
+        `more` holds references that the user added to the first one.
+        """
         module = rule_module(config.module_id)
+        if more and not module.combines:
+            raise ValidationError("This analysis uses one reference at a time.")
+        references = [Reference(c.id, c.name, dict(c.values)) for c in (config, *more)]
         if module.requires_network and not network_confirmed:
             raise ValidationError("Confirm first that this analysis may use the network.")
         inspection = self._sessions.get(inspection_id)
@@ -120,7 +148,7 @@ class AnalysisService:
             raise StorageError("This inspection no longer exists.")
         if inspection.status is SessionStatus.RUNNING:
             raise ValidationError("Wait until the lookups are finished.")
-        results = module.analyze(self._sessions.results(inspection_id), config.values)
+        results = analyze_references(module, self._sessions.results(inspection_id), references)
         session = AnalysisSession(
             id=uuid.uuid4().hex,
             inspection_id=inspection_id,
@@ -130,6 +158,7 @@ class AnalysisService:
             values=dict(config.values),
             created_at=utc_now(),
             counts=AnalysisSession.count_all(results),
+            more=tuple(references[1:]),
         )
         self._analyses.create(session, results)
         return session

@@ -1,7 +1,7 @@
 # Test report
 
-The latest verification, for UI-006. The smoke test, copy, update, theme speed and results checks are from
-REPO-003, ANA-001 and UI-003 to UI-005 on the same day. Earlier results are in the [session logs](sessions/).
+The latest verification, for UI-007. The smoke test, copy, update, theme speed and results checks are from
+REPO-003, ANA-001 and UI-003 to UI-006 on the same day. Earlier results are in the [session logs](sessions/).
 
 | | |
 |---|---|
@@ -15,9 +15,9 @@ REPO-003, ANA-001 and UI-003 to UI-005 on the same day. Earlier results are in t
 
 | Group | Passed | Failed | Skipped |
 |---|---|---|---|
-| `tests/unit` and `tests/integration` | 423 | 0 | 0 |
-| `tests/ui` | 184 | 0 | 0 |
-| **Total** | **607** | **0** | **0** |
+| `tests/unit` and `tests/integration` | 491 | 0 | 0 |
+| `tests/ui` | 207 | 0 | 0 |
+| **Total** | **698** | **0** | **0** |
 
 `test_large_list_stays_responsive` is unreliable on this computer (ISS-021). It failed in two parallel runs during
 this work and passed each time it ran alone.
@@ -52,6 +52,22 @@ dialog.
 | The same, off, system server and Cloudflare | 6 | 6 | 6 |
 
 The preview, changes of settings, all results tabs, history and six exports started no process.
+
+### Provider references (UI-007)
+
+Real Windows window, temporary data, no retries: seven lines with public sites of the providers and `example.com`, one
+repeated, with the system server and Cloudflare. Planned 14, processes 14, stored 14; one public DNS question.
+
+| Reference | Matched sites |
+|---|---|
+| Radware | `portal.radwarecloud.com`, through a name below `radwarecloud.net` |
+| Cloudflare | `www.cloudflare.com` and `example.com`, through addresses |
+| AWS | `portal.radwarecloud.com`, whose chain also holds a CloudFront name |
+| Microsoft Azure | None of the sites; its patterns were only tested with synthetic answers |
+| All, with an own profile and logo | The Radware portal showed Radware and AWS; `example.com` showed the profile and Cloudflare |
+
+Then six analyses, creating a profile with an image, deleting the original image, every tab, search, details, history and
+six exports started **no process and opened no network connection**. The stored DNS results were unchanged.
 
 ### Web addresses (UI-006)
 
@@ -112,6 +128,9 @@ results. Foreign key and integrity checks passed and the backup was made. The ow
 - For UI-005 the new tab was rendered in both themes at 1000 x 640, 1366 x 768 and 1920 x 1040 with one, two, three and
   seven servers, long names, open details, filters and empty states. Fixed: a server name that was cut off, a details
   panel wider than a small window, a CNAME difference that the overview did not explain.
+- For UI-007 the Radware and Custom Analysis tabs, the open list, both dialogs and the details were rendered in both themes at
+  1000 x 640, 1366 x 768 and 1920 x 1040 with one, several, too many and no providers, a long name and an own logo.
+  Fixed: a rules editor that nearly vanished in a small window, a cut-off status column, editors at different heights.
 - In a real Windows window with synthetic data, Inspection Details closed with Esc and with a click outside, and
   took the keyboard focus when it opened. A photo of the
   screen in the dark theme showed it complete, with rounded corners.

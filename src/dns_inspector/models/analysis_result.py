@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -26,6 +26,10 @@ class EvidenceKind(StrEnum):
     IP = "ip"
     CNAME = "cname"
 
+    @property
+    def label(self) -> str:
+        return self.value.upper()
+
 
 @dataclass(frozen=True, slots=True)
 class RuleMatch:
@@ -35,6 +39,7 @@ class RuleMatch:
     rule: str | None = None
     label: str = ""
     kind: EvidenceKind = EvidenceKind.IP
+    reference: str = ""  # ID of an additional reference; empty for the main one
 
     @property
     def text(self) -> str:
@@ -55,8 +60,12 @@ class AnalysisResult:
         return list(dict.fromkeys(m.rule for m in self.matches if m.rule))
 
     def count_ips(self, *, matched: bool) -> int:
-        return sum(
-            m.kind is EvidenceKind.IP and (m.rule is not None) is matched for m in self.matches
+        return len(
+            {
+                m.value
+                for m in self.matches
+                if m.kind is EvidenceKind.IP and (m.rule is not None) is matched
+            }
         )
 
 
@@ -66,6 +75,21 @@ class AnalysisRow:
 
     lookup: LookupResult
     analysis: AnalysisResult
+
+
+@dataclass(frozen=True, slots=True)
+class Reference:
+    """Reference data as it was when an analysis used it."""
+
+    id: str
+    name: str
+    values: dict[str, str]
+
+
+def same_rules(first: dict[str, str], second: dict[str, str]) -> bool:
+    """An empty field is the same as a missing one, and a logo is no rule."""
+    one, two = ({k: v for k, v in d.items() if v and k != "logo"} for d in (first, second))
+    return one == two
 
 
 @dataclass(slots=True)
@@ -80,6 +104,22 @@ class AnalysisSession:
     values: dict[str, str]  # the rules that were used, not the current ones
     created_at: str
     counts: dict[str, int] = field(default_factory=dict)  # by AnalysisStatus value
+    more: tuple[Reference, ...] = ()  # references that the user added to this analysis
+
+    @property
+    def all_references(self) -> tuple[Reference, ...]:
+        return (Reference(self.config_id, self.config_name, self.values), *self.more)
+
+    @property
+    def title(self) -> str:
+        return " + ".join(r.name for r in self.all_references)
+
+    def has_rules_of(self, references: Sequence[Reference]) -> bool:
+        """Whether an analysis with these references would use the same rules."""
+        mine = self.all_references
+        return len(mine) == len(references) and all(
+            same_rules(a.values, b.values) for a, b in zip(mine, references, strict=True)
+        )
 
     @property
     def total(self) -> int:

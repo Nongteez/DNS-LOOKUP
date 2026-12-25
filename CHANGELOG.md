@@ -19,8 +19,11 @@ Numbered 1.2.0 in the source. No version has been released.
   for IPv4, IPv6, CNAME, status and response time, details, filters and its own export
 - Internal WAF subnets moved from the configuration to the Internal WAF tab. Change them and choose
   Apply Comparison to see the new result at once
-- Radware Cloud WAF compares CNAMEs and addresses with reference data that you enter. No Radware data is
-  included
+- Radware Cloud WAF and Custom Analysis compare CNAMEs and addresses with a reference. **Built-in presets** for Radware
+  Cloud WAF, Cloudflare, AWS and Microsoft Azure come from the providers' documentation and are never updated online
+- **Reference profiles** of your own can have a logo (PNG, JPG or SVG). It is stored only on this computer
+- A **Provider** column shows the logos of the providers that really match. Details, search and reports use their names
+- Custom Analysis can compare with several references at once
 - Rules can be saved under several names, shared with all profiles and imported from Excel, CSV or text
 - Every analysis is kept. History shows the analyses of each inspection and can open, compare, export and
   delete them

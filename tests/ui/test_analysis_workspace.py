@@ -11,6 +11,7 @@ from dns_inspector.services.export_service import ExportFormat
 from dns_inspector.ui.dialogs.base import NameDialog
 from dns_inspector.ui.dialogs.compare_dialog import AnalysisCompareDialog
 from dns_inspector.ui.dialogs.import_dialog import ImportDialog
+from dns_inspector.ui.dialogs.reference_dialog import ReferenceDialog
 from dns_inspector.ui.main_window import HISTORY, PROFILES
 from dns_inspector.ui.pages.workspace_page import RESULTS
 from dns_inspector.ui.themes.theme import theme
@@ -149,6 +150,10 @@ def test_configurations_can_be_saved_and_selected(qtbot, window, context, profil
 
     def name(text):
         def fill(dialog):
+            if isinstance(dialog, ReferenceDialog):
+                dialog.name.setText(text)
+                dialog.save_button.click()
+                return
             assert isinstance(dialog, NameDialog)
             dialog.input.setText(text)
             dialog.submit_button.click()
@@ -157,13 +162,15 @@ def test_configurations_can_be_saved_and_selected(qtbot, window, context, profil
 
     name("Partner network")
     panel.create()
-    assert panel.values() == {"addresses": ""}
+    assert not any(panel.values().values())
     enter(results.current_view, "192.0.2.0/24")
     panel.set_shared(True)
     names = [panel.selector.itemText(i) for i in range(panel.selector.count())]
-    assert "Partner network (all profiles)" in names and len(names) == 2
-    panel._select(1 - panel.selector.currentIndex())
-    assert panel.values() == {"addresses": "10.0.14.0/24"}
+    own = names[names.index("Custom Profiles") + 1 : -1]
+    assert "Partner network (all profiles)" in own and len(own) == 2
+    first = next(c for c in panel.configurations if c.name == "Reference list")
+    panel.choose(first.id)
+    assert panel.values()["addresses"] == "10.0.14.0/24"
     name("Renamed")
     panel.rename()
     assert panel.current.name == "Renamed"
@@ -174,7 +181,7 @@ def test_configurations_can_be_saved_and_selected(qtbot, window, context, profil
     other = context.profiles.create("Other")
     window.open_profile(other.id)
     results.show_module("custom_cidr")
-    assert panel.values() == {"addresses": "192.0.2.0/24"}  # shared with every profile
+    assert panel.values()["addresses"] == "192.0.2.0/24"  # shared with every profile
     panel._build_menu()
     assert [a.isChecked() for a in panel._menu.actions() if a.isCheckable()] == [True]
 
@@ -205,7 +212,8 @@ def test_import_rules_with_labels(qtbot, results, tmp_path, monkeypatch):
         return 1
 
     monkeypatch.setattr(ImportDialog, "exec", accept)
-    panel.import_file(panel._module.fields[0], path)
+    field = next(f for f in panel._module.fields if f.key == "addresses")
+    panel.import_file(field, path)
     assert panel.values()["addresses"] == "10.0.14.0/24  Main\n10.0.15.7  Backup\nnope  Bad"
     assert "Line 3" in panel.messages["addresses"].text() and panel.count.text() == "2 rules"
 

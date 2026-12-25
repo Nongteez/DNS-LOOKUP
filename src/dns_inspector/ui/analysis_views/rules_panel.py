@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from dns_inspector.app import AppContext
 from dns_inspector.core.clock import plural
 from dns_inspector.core.errors import AppError
 from dns_inspector.models.analysis_profile import AnalysisConfiguration
+from dns_inspector.models.analysis_result import Reference, same_rules
 from dns_inspector.ui.components.basic import (
     Button,
     ignore_wheel,
@@ -31,10 +33,16 @@ from dns_inspector.ui.components.basic import (
     set_role,
 )
 from dns_inspector.ui.components.editor import LineEditor
+from dns_inspector.ui.components.provider_logo import LogoImages
+from dns_inspector.ui.components.reference_selector import ReferenceSelector
 from dns_inspector.ui.dialogs.base import NameDialog, confirm, show_error
 from dns_inspector.ui.dialogs.import_dialog import ImportDialog, rule_import
+from dns_inspector.ui.dialogs.reference_dialog import ReferenceDialog, Save
+from dns_inspector.ui.text import button_text, tooltip
 from dns_inspector.ui.themes.theme import theme
 from dns_inspector.ui.themes.tokens import Space
+
+MORE = "Compare Also With…"
 
 
 class RulesPanel(QFrame):
@@ -43,12 +51,14 @@ class RulesPanel(QFrame):
     changed = Signal()  # the rules, or which configuration is selected
     apply_requested = Signal()
 
-    def __init__(self, context: AppContext, module: RuleAnalyzer) -> None:
+    def __init__(self, context: AppContext, module: RuleAnalyzer, images: LogoImages) -> None:
         super().__init__()
         self.setProperty("surface", "details")
         self.setMinimumWidth(288)
         self._context = context
         self._module = module
+        self._images = images
+        self._more: list[str] = []  # IDs of the references that are used in addition
         self._profile_id = ""
         self._loading = False
         self._dirty = False
@@ -65,14 +75,20 @@ class RulesPanel(QFrame):
         outer.addWidget(label("Reference configuration", "section"))
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, Space.SM, 0)
-        self.selector = QComboBox()
-        self.selector.setAccessibleName(f"{module.name} configuration")
-        self.selector.setMinimumContentsLength(12)
-        self.selector.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        ignore_wheel(self.selector)
-        self.selector.activated.connect(self._select)
+        name = f"{module.name} configuration"
+        if module.provider_ids:
+            self.selector = ReferenceSelector(images, name, module.default_provider)
+            self.selector.chosen.connect(self.choose)
+            self.selector.create_requested.connect(self.create)
+        else:
+            self.selector = QComboBox()
+            self.selector.setAccessibleName(name)
+            self.selector.setMinimumContentsLength(12)
+            self.selector.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            ignore_wheel(self.selector)
+            self.selector.activated.connect(self._select)
         top.addWidget(self.selector, 1)
         self.menu_button = Button(icon="ellipsis", tooltip="Manage configurations")
         self._menu = QMenu(self)
@@ -80,11 +96,16 @@ class RulesPanel(QFrame):
         self.menu_button.setMenu(self._menu)
         top.addWidget(self.menu_button)
         outer.addLayout(top)
+        self.origin = label(
+            "Built-in preset. Your first change makes a copy.", "caption", wrap=True
+        )
+        self.origin.hide()
 
         body = QWidget()
         form = QVBoxLayout(body)
         form.setContentsMargins(0, 0, Space.SM, 0)
         form.setSpacing(Space.XS)
+        form.addWidget(self.origin)
         self.editors: dict[str, LineEditor | QLineEdit] = {}
         self.messages = {}
         for field in module.fields:
@@ -93,6 +114,17 @@ class RulesPanel(QFrame):
         self.stale = label("", "warning", wrap=True)
         self.stale.hide()
         outer.addWidget(self.stale)
+        self.more_button = Button(
+            MORE,
+            "plus",
+            "ghost",
+            tooltip="Use several references in one analysis",
+        )
+        self._more_menu = QMenu(self)
+        self._more_menu.aboutToShow.connect(self._build_more_menu)
+        self.more_button.setMenu(self._more_menu)
+        if module.combines:
+            outer.addWidget(self.more_button)
         bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, Space.SM, 0)
         self.count = label("", "caption", wrap=True)
@@ -152,9 +184,23 @@ class RulesPanel(QFrame):
     def load(self, profile_id: str, wanted: str = "") -> None:
         """Show a configuration by id, or the one that was edited last."""
         self.discard()
+        if profile_id != self._profile_id:
+            self._more = []
         self._profile_id = profile_id
         found = self._context.analyses.configurations(self._module.id, profile_id)
-        self._show(next((c for c in found if c.id == wanted), found[0] if found else None))
+        self._show(
+            next(
+                (c for c in [*self._presets(), *found] if c.id == wanted),
+                found[0] if found else None,
+            )
+        )
+
+    def _presets(self) -> list[AnalysisConfiguration]:
+        return self._context.analyses.presets(self._module.id)
+
+    @property
+    def is_blank(self) -> bool:
+        return not (self.current.id or self._dirty)
 
     def discard(self) -> None:
         self._dirty = False
@@ -176,7 +222,15 @@ class RulesPanel(QFrame):
 
     def _refresh_selector(self) -> None:
         found = self._context.analyses.configurations(self._module.id, self._profile_id)
-        self.configurations = sorted(found, key=lambda c: c.name.casefold()) or [self.current]
+        own = sorted(found, key=lambda c: c.name.casefold())
+        if self._module.provider_ids:
+            blank = [] if self.current.id or own else [self.current]
+            self.configurations = [*self._presets(), *own, *blank]
+            self.selector.show_references(self._presets(), [*own, *blank], self.current.id)
+            self.origin.setVisible(self.current.is_preset)
+            self._show_more()
+            return
+        self.configurations = own or [self.current]
         self.selector.clear()
         for config in self.configurations:
             shared = config.is_shared and config.id
@@ -185,10 +239,12 @@ class RulesPanel(QFrame):
         self.selector.setCurrentIndex(ids.index(self.current.id))
 
     def values(self) -> dict[str, str]:
-        return {
+        """The fields as typed, and the provider and logo that belong to them."""
+        typed = {
             key: e.toPlainText() if isinstance(e, LineEditor) else e.text()
             for key, e in self.editors.items()
         }
+        return self.current.values | typed
 
     def _edited(self) -> None:
         if not self._loading:
@@ -202,7 +258,10 @@ class RulesPanel(QFrame):
         if not self._dirty:
             return True
         try:
-            if self.current.id:
+            if self.current.is_preset:
+                if not same_rules(self.current.values, self.values()):
+                    self._copy_preset()
+            elif self.current.id:
                 self.current.values = self.values()
                 self._context.analyses.save_configuration(self.current)
             else:
@@ -215,6 +274,53 @@ class RulesPanel(QFrame):
             return False
         self._dirty = False
         return True
+
+    def _copy_preset(self) -> None:
+        """Presets are templates, so an edited one becomes a reference profile of the user."""
+        service = self._context.analyses
+        name = service.free_name(self._module.id, self._profile_id, f"{self.current.name} (custom)")
+        self.current = service.create_configuration(
+            self._module.id, self._profile_id, name, self.values()
+        )
+        self._refresh_selector()
+
+    # -- several references ------------------------------------------------------------
+
+    def more(self) -> list[AnalysisConfiguration]:
+        """References to use in addition to the selected one."""
+        return [c for c in self.configurations if c.id in self._more and c.id != self.current.id]
+
+    def set_more(self, ids: Sequence[str]) -> None:
+        self._more = list(ids)
+        self._show_more()
+        self.changed.emit()
+
+    def references(self) -> list[Reference]:
+        """What an analysis would use now."""
+        first = Reference(self.current.id, self.current.name, self.values())
+        return [first, *(Reference(c.id, c.name, c.values) for c in self.more())]
+
+    def _show_more(self) -> None:
+        names = [c.name for c in self.more()]
+        self.more_button.setText(MORE + (f" ({len(names)})" if names else ""))
+        hint = "Use several references in one analysis"
+        self.more_button.setToolTip(
+            tooltip("\n".join(["Also compared with:", *names]) if names else hint)
+        )
+
+    def _build_more_menu(self) -> None:
+        self._more_menu.clear()
+        for config in self.configurations:
+            if not config.id or config.id == self.current.id:
+                continue
+            action = self._more_menu.addAction(button_text(config.name))
+            action.setCheckable(True)
+            action.setChecked(config.id in self._more)
+            action.toggled.connect(lambda on, key=config.id: self._toggle_more(key, on=on))
+
+    def _toggle_more(self, config_id: str, *, on: bool) -> None:
+        rest = [i for i in self._more if i != config_id]
+        self.set_more([*rest, config_id] if on else rest)
 
     # -- validation --------------------------------------------------------------------
 
@@ -244,26 +350,34 @@ class RulesPanel(QFrame):
     # -- actions -----------------------------------------------------------------------
 
     def _select(self, index: int) -> None:
-        chosen = self.configurations[index].id
+        self.choose(self.configurations[index].id)
+
+    def choose(self, chosen: str) -> None:
         if self.flush() and chosen != self.current.id:
             self.load(self._profile_id, chosen)
         else:
             self._refresh_selector()
 
     def _build_menu(self) -> None:
-        stored = bool(self.current.id) or self._dirty
+        stored = (bool(self.current.id) or self._dirty) and not self.current.is_preset
         self._menu.clear()
+        if self._module.provider_ids:
+            create = ("plus", "Create Reference Profile…", self.create, True)
+            edit = ("pencil", "Edit Reference Profile…", self.edit, stored)
+        else:
+            create = ("plus", "New configuration…", self.create, True)
+            edit = ("pencil", "Rename…", self.rename, stored)
         for icon, text, handler, enabled in (
-            ("plus", "New configuration…", self.create, True),
-            ("pencil", "Rename…", self.rename, stored),
-            ("copy", "Duplicate…", self.duplicate, stored),
+            create,
+            edit,
+            ("copy", "Duplicate…", self.duplicate, stored or self.current.is_preset),
         ):
             action = self._menu.addAction(theme().icon(icon), text)
             action.setEnabled(enabled)
             action.triggered.connect(lambda _=False, h=handler: h())
         shared = self._menu.addAction("Available in all profiles")
         shared.setCheckable(True)
-        shared.setChecked(bool(self.current.id) and self.current.is_shared)
+        shared.setChecked(stored and bool(self.current.id) and self.current.is_shared)
         shared.setEnabled(stored)
         shared.triggered.connect(self.set_shared)
         self._menu.addSeparator()
@@ -282,6 +396,19 @@ class RulesPanel(QFrame):
         if not self.flush():
             return
         service = self._context.analyses
+        if self._module.provider_ids:
+            config = self._ask_reference(
+                "Create Reference Profile",
+                "Create",
+                lambda text, entered: service.create_configuration(
+                    self._module.id, self._profile_id, text, entered
+                ),
+                name,
+                values,
+            )
+            if config:
+                self._show(config)
+            return
         config = self._ask_name(
             "New configuration",
             "Create",
@@ -289,6 +416,29 @@ class RulesPanel(QFrame):
                 self._module.id, self._profile_id, text, values
             ),
             name,
+        )
+        if config:
+            self._show(config)
+
+    def _ask_reference(
+        self, title: str, action: str, save: Save, name: str, values: dict[str, str] | None
+    ) -> object:
+        dialog = ReferenceDialog(
+            self, title, action, self._module, self._images, self._context.logos, save,
+            name=name, values=values,
+        )  # fmt: skip
+        return dialog.result_value if dialog.exec() else None
+
+    def edit(self) -> None:
+        """Change name, logo and reference data of the user's own profile together."""
+        if not self.flush():
+            return
+
+        def save(name: str, values: dict[str, str]) -> AnalysisConfiguration:
+            return self._context.analyses.update_configuration(self.current.id, name, values)
+
+        config = self._ask_reference(
+            "Edit Reference Profile", "Save", save, self.current.name, self.current.values
         )
         if config:
             self._show(config)

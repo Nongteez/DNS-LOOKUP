@@ -30,6 +30,11 @@ class StorageLayout:
         return self.root / "backups"
 
     @property
+    def logos(self) -> Path:
+        """Images the user added to reference profiles."""
+        return self.root / "assets" / "providers"
+
+    @property
     def settings(self) -> Path:
         return self.root / "settings.json"
 

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dns_inspector.analysis.providers import ProviderMatch
 from dns_inspector.app import AppContext
 from dns_inspector.core.clock import plural
 from dns_inspector.models.analysis_result import AnalysisResult
@@ -31,6 +32,7 @@ from dns_inspector.ui.actions import (
 )
 from dns_inspector.ui.components.basic import Button, EmptyState, label
 from dns_inspector.ui.components.facts import FactGroup
+from dns_inspector.ui.components.provider_logo import LogoImages
 from dns_inspector.ui.components.result_details import ResultDetails
 from dns_inspector.ui.components.table import DataTable
 from dns_inspector.ui.themes.theme import theme
@@ -56,6 +58,7 @@ class ResultsView(QWidget):
         self.session: InspectionSession | None = None
         self.results: list[LookupResult] = []
         self.live = False
+        self.images = LogoImages(context.logos)
         self.details = self._create_details()
         self.details.closed.connect(self.close_details)
         self.details.copied.connect(self._notify)
@@ -91,6 +94,13 @@ class ResultsView(QWidget):
     def analysis_of(self, result: LookupResult) -> AnalysisResult | None:
         return None
 
+    def providers_of(self, result: LookupResult) -> list[ProviderMatch]:
+        """The providers that the evidence of an analysis names."""
+        return []
+
+    def _show_in_details(self, result: LookupResult) -> None:
+        self.details.show_result(result, self.analysis_of(result), self.providers_of(result))
+
     def row_text(self, row: int) -> str:
         """The visible cells of a row, separated by tabs."""
         model = self.table.model()
@@ -112,7 +122,7 @@ class ResultsView(QWidget):
     def update_result(self, result: LookupResult) -> None:
         shown = self.details.result
         if shown and self.details.isVisible() and shown.position == result.position:
-            self.details.show_result(result, self.analysis_of(result))
+            self._show_in_details(result)
 
     # -- construction --------------------------------------------------------------
 
@@ -198,7 +208,7 @@ class ResultsView(QWidget):
             self._fill_details(current)
 
     def _create_details(self) -> QWidget:
-        details = ResultDetails()
+        details = ResultDetails(self.images)
         details.target_chosen.connect(self._show_sibling)
         return details
 
@@ -206,7 +216,7 @@ class ResultsView(QWidget):
         """Show the row of `index` in the details. False when there is nothing to show."""
         result = self.lookup_at(index)
         if result:
-            self.details.show_result(result, self.analysis_of(result))
+            self._show_in_details(result)
         return bool(result)
 
     def open_details(self) -> None:
@@ -229,7 +239,7 @@ class ResultsView(QWidget):
             wanted = self.session.dns.targets[target]
             for result in self.results:
                 if result.domain_label == shown.domain_label and result.target == wanted:
-                    self.details.show_result(result, self.analysis_of(result))
+                    self._show_in_details(result)
 
     # -- row actions ---------------------------------------------------------------
 

@@ -16,6 +16,7 @@ from dns_inspector.models.analysis_result import (
     AnalysisSession,
     AnalysisStatus,
     EvidenceKind,
+    Reference,
     RuleMatch,
 )
 from dns_inspector.models.inspection import (
@@ -147,6 +148,7 @@ class PresetRepository:
             tx.execute("DELETE FROM dns_presets WHERE id = ?", (key,))
 
 
+MORE = "more_references"  # in the snapshot of an analysis
 _RESULT_COLUMNS = (
     "position", "original", "domain", "dns_status", "server_name", "server_ip",
     "ips_json", "cname_json", "command", "stdout", "stderr", "exit_code", "duration_ms",
@@ -375,7 +377,8 @@ class AnalysisRepository:
                     session.module_id,
                     session.config_id,
                     session.config_name,
-                    _dump(session.values),
+                    # Additional references are part of the same snapshot.
+                    _dump(session.values | ({MORE: _references(session)} if session.more else {})),
                     _dump(session.counts),
                     session.created_at,
                 ),
@@ -434,7 +437,7 @@ class AnalysisRepository:
             module_id=row["module_id"],
             name=row["name"],
             profile_id=row["profile_id"],
-            values=_text_values(row["values_json"]),
+            values=_text_values(json.loads(row["values_json"])),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )
@@ -442,22 +445,30 @@ class AnalysisRepository:
     @staticmethod
     @_checked
     def _session_from_row(row: sqlite3.Row) -> AnalysisSession:
+        values = json.loads(row["values_json"])
+        more = tuple(
+            Reference(str(r["id"]), str(r["name"]), _text_values(r["values"]))
+            for r in values.pop(MORE, [])
+        )
         return AnalysisSession(
             id=row["id"],
             inspection_id=row["inspection_id"],
             module_id=row["module_id"],
             config_id=row["config_id"],
             config_name=row["config_name"],
-            values=_text_values(row["values_json"]),
+            values=_text_values(values),
             created_at=row["created_at"],
             counts={str(k): int(v) for k, v in json.loads(row["counts_json"]).items()},
+            more=more,
         )
 
     @staticmethod
     @_checked
     def _result_from_row(row: sqlite3.Row) -> AnalysisResult:
         matches = tuple(
-            RuleMatch(m["value"], m["rule"], m["label"], EvidenceKind(m["kind"]))
+            RuleMatch(
+                m["value"], m["rule"], m["label"], EvidenceKind(m["kind"]), m.get("reference", "")
+            )
             for m in json.loads(row["matches_json"])
         )
         return AnalysisResult(
@@ -465,5 +476,9 @@ class AnalysisRepository:
         )
 
 
-def _text_values(text: str) -> dict[str, str]:
-    return {str(key): str(value or "") for key, value in json.loads(text).items()}
+def _text_values(values: dict[str, object]) -> dict[str, str]:
+    return {str(key): str(value or "") for key, value in values.items()}
+
+
+def _references(session: AnalysisSession) -> list[dict[str, object]]:
+    return [{"id": r.id, "name": r.name, "values": r.values} for r in session.more]

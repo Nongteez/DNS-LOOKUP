@@ -91,7 +91,7 @@ def _analysis_count(status: AnalysisStatus, width: int) -> ListColumn[AnalysisSe
 _ANALYSIS_COLUMNS: list[ListColumn[AnalysisSession]] = [
     ListColumn("Applied", 142, lambda a: local_text(a.created_at)),
     ListColumn("Module", 140, lambda a: module_name(a.module_id)),
-    ListColumn("Configuration", 190, lambda a: a.config_name, token=lambda _: "text_secondary"),
+    ListColumn("Configuration", 190, lambda a: a.title, token=lambda _: "text_secondary"),
     _analysis_count(AnalysisStatus.MATCHED, 76),
     _analysis_count(AnalysisStatus.NOT_MATCHED, 98),
     _analysis_count(AnalysisStatus.MIXED, 64),

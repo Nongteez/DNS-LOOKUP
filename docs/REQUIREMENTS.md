@@ -55,12 +55,17 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 | ANA-03 | One inspection has any number of analysis sessions; applying again never replaces an earlier one |
 | ANA-04 | Several named configurations per module, for one profile or for all profiles |
 | ANA-05 | Import rules from Excel, CSV and text, with labels |
-| ANA-06 | Radware Cloud WAF: rules for CNAME targets, patterns, chains and addresses; record source and date of the reference data; ship no unverified data |
+| ANA-06 | Radware Cloud WAF: rules for CNAME targets, patterns, chains and addresses; record source and date of the reference data; ship no unverified data (extended by ANA-12) |
 | ANA-07 | Not Evaluated without rules; Insufficient Data when the answer lacks what the Radware rules need |
 | ANA-08 | Custom Analysis: address and CIDR rules that are independent of the other modules |
 | ANA-09 | Modules are declared in an internal registry; no code is loaded from outside |
 | ANA-10 | A module that needs the network must declare it and get the user's agreement |
 | ANA-11 | Open, repeat, compare, export and delete analyses from history without a lookup |
+| ANA-12 | Built-in references for Radware Cloud WAF, Cloudflare, AWS and Microsoft Azure, only with entries from the provider's documentation, with source and date. They cannot be changed or deleted; a change makes a copy. Nothing is downloaded |
+| ANA-13 | Create, edit and delete reference profiles with CNAMEs, addresses, source, date and an optional logo |
+| ANA-14 | Provider column in the reference tabs: logos only, only with stored evidence, several if several match; names in tooltip, search, details and exports |
+| ANA-15 | Custom Analysis compares with several references if the user selects them, and keeps their evidence apart |
+| ANA-16 | Finished analyses keep provider, references and logo when a profile is changed or deleted |
 
 ### DNS engine
 
@@ -145,6 +150,7 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 | STO-02 | Migrations, transactions, backup, restore and a storage location that can be changed |
 | STO-03 | Warn about folders synchronised by OneDrive or iCloud and offer another folder |
 | STO-04 | Find data stored under the former name and offer a checked copy with a backup, after confirmation; never change, overwrite or delete the earlier folder |
+| STO-05 | Keep provider images in the storage folder: PNG, JPG and SVG up to 2 MB, checked by content, stored as a copy. They move with the folder and are never uploaded; the original file is not touched |
 | SEC-01 | No telemetry, accounts, cloud services or uploads |
 | SEC-02 | Prevent command, SQL, path and spreadsheet formula injection |
 | SEC-03 | Handle malicious and oversized imports safely |
@@ -174,3 +180,4 @@ None.
 | PROP-05 | Clearer configuration workspace | Approved by the owner on 2026-12-25; now IMP-06, IMP-07 and UI-07 to UI-10 |
 | PROP-06 | DNS Comparison tab | Requested by the owner on 2026-12-25; now CMP-07 to CMP-10 |
 | PROP-07 | Automatic domain normalization | Requested by the owner on 2026-12-25; now IMP-08 to IMP-11 |
+| PROP-08 | Provider presets, logos and reference profiles | Requested by the owner on 2026-12-25; now ANA-12 to ANA-16 and STO-05 |

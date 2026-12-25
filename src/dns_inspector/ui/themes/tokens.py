@@ -139,6 +139,9 @@ class Size:
     ROW = 34
     OPTION = 44
     CHIP = 28
+    LOGO = 32
+    LOGO_CELL = 24
+    LOGO_LARGE = 76
     SIDEBAR = 212
     DETAILS = 400
     POPOVER = 440

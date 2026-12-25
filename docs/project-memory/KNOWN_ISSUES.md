@@ -26,6 +26,8 @@ Limitations that concern users are explained in the
 | ISS-019 | Closing during an export or analysis could cut it off | Storage | Low | Fixed 2026-12-25 | ANA-001 |
 | ISS-020 | `nslookup` does not always show the whole CNAME chain | DNS engine | Low | Limitation | None |
 | ISS-021 | The speed test with 10,000 rows can exceed its limit of one second | Tests | Low | Open | None |
+| ISS-022 | A database backup does not contain the images of reference profiles | Storage | Low | Limitation | None |
+| ISS-023 | Provider presets are incomplete and can become outdated | Analysis | Low | Limitation | None |
 
 ### ISS-001
 
@@ -90,6 +92,17 @@ Limitations that concern users are explained in the
 - Commit `f469182` failed the same way in the same minutes, so UI-005 did not cause it. The same test passed
   earlier that day; the speed of the computer changes. It passed again
   later. The limit was not raised.
+
+### ISS-022
+
+- Images are files in `assets/providers` of the storage folder. After a restore on another computer the general icon is
+  shown until that folder is copied. Unused images are never removed, because old analyses may show them.
+
+### ISS-023
+
+- They hold only documented names (ADR-030). Not covered: other services, AWS China, Azure Government, the older
+  `radwarecloud.com` names, and address ranges of AWS, Azure and Radware.
+- Effect: no logo and Not Matched, never a wrong provider. Workaround: a reference profile with the missing entries.
 
 ### ISS-020
 

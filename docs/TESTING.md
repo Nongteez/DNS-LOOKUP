@@ -13,7 +13,7 @@ No automated test sends a DNS query: `FakeRunner` in `tests/conftest.py` stands 
 | Group | Covers |
 |---|---|
 | `tests/unit` | Validation, matching, analysis modules, Windows and macOS parsing, commands, retries, timeouts, rate limiting, resolvers, contrast, layer rules |
-| `tests/integration` | Persistence, migrations, analysis sessions, reports, resolver comparison, backup and restore, runs, pause, resume, cancel, history, import, export, icon files, launcher scripts |
+| `tests/integration` | Persistence, migrations, analysis sessions, reference profiles and their images, reports, resolver comparison, backup and restore, runs, pause, resume, cancel, history, import, export, icon files, launcher scripts |
 | `tests/ui` | First launch, data update, resolver selection, analysis tabs, comparison view, macOS menus, dialogs, navigation, themes, filters, live updates, keyboard use, window sizes, 10,000 rows |
 
 ## Manual checks

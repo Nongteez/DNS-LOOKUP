@@ -17,7 +17,7 @@ from dns_inspector.ui.themes.theme import theme
 from dns_inspector.ui.themes.tokens import Size
 
 
-class _RowHover(QStyledItemDelegate):
+class RowHover(QStyledItemDelegate):
     """A style sheet can only highlight the cell under the pointer, not its row."""
 
     row = -1
@@ -47,7 +47,7 @@ class DataTable(QTableView):
         self.setTabKeyNavigation(False)
         self.setIconSize(QSize(Size.ICON, Size.ICON))
         self.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self._hover = _RowHover(self)
+        self._hover = RowHover(self)
         self.setItemDelegate(self._hover)
         self.setMouseTracking(True)
         self.verticalHeader().hide()
@@ -58,6 +58,10 @@ class DataTable(QTableView):
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         header.setMinimumSectionSize(40)
         self.doubleClicked.connect(lambda index: self.activated_row.emit(index.row()))
+
+    @property
+    def hovered_row(self) -> int:
+        return self._hover.row
 
     def selected_rows(self) -> list[int]:
         """Selected view rows from top to bottom."""

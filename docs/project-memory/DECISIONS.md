@@ -330,6 +330,47 @@ Superseded by ADR-020: a lookup has no WAF status any more.
   the one module of `urllib` that the network test allows, because it only handles text. The count "Normalized"
   includes upper case and a final dot, as the owner defined it, also when the option is off.
 
+## ADR-030: Provider presets, logos and several references
+
+- **Context:** the owner asked for built-in references for Radware, Cloudflare, AWS and Microsoft Azure, own reference
+  profiles with a logo, and a Provider column that shows logos only for real evidence. This replaces the rule that no
+  provider data is included.
+- **Alternatives:** store presets as rows in the database; a table for providers and images; images inside the
+  database; one tab per provider.
+- **Decision:**
+  - Presets are code in `analysis/providers.py`, with IDs such as `preset:aws`. They are never stored as
+    configurations. The first change makes a copy named "AWS (custom)" that keeps the provider.
+  - Provider and logo are the keys `provider` and `logo` among the stored values, so every analysis keeps them.
+    Additional references are stored in the same field under `more_references`. The database schema does not change.
+  - A provider is derived from the stored matches when shown. No match, no provider.
+  - Custom Analysis can use several references. Each is judged alone and the most telling status wins: Matched, Mixed,
+    Not Matched, Insufficient Data, Not Evaluated. One reference gives exactly the result it gave before.
+  - References on the Radware tab always count as Radware. AWS CloudFront names are Radware only if the user enters
+    them there or in a profile of their own.
+  - Images are checked, drawn again as PNG and stored under a random ID in `assets/providers` of the storage folder.
+    SVG files with scripts, links to other files or embedded content are refused.
+- **Reasoning:** an analysis must not change when a preset or profile changes. A new table would have needed a migration
+  that older versions cannot open. Drawing an image again removes metadata and anything active in it.
+- **Consequences:** images are never deleted, because an old analysis or a backup may refer to them. A database backup does
+  not contain images; without them the general icon or the preset's logo is shown. Presets become outdated and need a new
+  version. AWS and Azure have no address ranges, because their published ranges cover all customers and do not name a
+  service. The additional references are remembered with the analysis, not with the profile.
+- **Sources, read on 2026-12-25:**
+
+| Provider | Entry | Source |
+|---|---|---|
+| Radware | `*.radwarecloud.net` | [Cloud WAF Service Quick Start Guide](https://www.radware.com/getattachment/29ef9f9c-5910-49a7-9390-abed36572ffd/Radware_Cloud_WAF_Service_Quick_Start_Guide.pdf.aspx), August 2019, page 12 |
+| Cloudflare | `*.cdn.cloudflare.net` | [Partial (CNAME) setup](https://developers.cloudflare.com/dns/zone-setups/partial-setup/setup/) |
+| Cloudflare | 15 IPv4 and 7 IPv6 ranges | [IP Ranges](https://www.cloudflare.com/ips/) |
+| AWS | `*.cloudfront.net` | [CloudFront: custom URLs](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/CNAMEs.html) |
+| AWS | `*.elb.amazonaws.com`, `*.elb.*.amazonaws.com` | [Elastic Load Balancing documentation](https://docs.aws.amazon.com/elasticloadbalancing/): Classic Load Balancer, then Application and Network Load Balancer |
+| Azure | `*.azurefd.net` | [Front Door endpoints](https://learn.microsoft.com/azure/frontdoor/endpoint) |
+| Azure | `*.azurewebsites.net` | [App Service, dangling subdomains](https://learn.microsoft.com/azure/app-service/reference-dangling-subdomain-prevention) |
+| Azure | `*.cloudapp.azure.com` | [Public IP addresses](https://learn.microsoft.com/azure/virtual-network/ip-services/public-ip-addresses) |
+
+  Radware's support pages also show an older name below `radwarecloud.com`. It is not included, because the current guide
+  does not use it.
+
 ## Accepted deviations from the specification
 
 | Specification | Implementation | Reason |

@@ -110,6 +110,10 @@ class Theme(QObject):
             self._icons[key] = icon
         return self._icons[key]
 
+    def draw(self, name: str, color: str, size: int) -> QPixmap:
+        """An icon in a fixed colour, for a surface that is the same in both themes."""
+        return self._pixmap(name, color, size, 0, 1.0)
+
     @staticmethod
     def _pixmap(name: str, color: str, size: int, gap: int, opacity: float) -> QPixmap:
         scale = 3  # sharp up to 300 % display scaling

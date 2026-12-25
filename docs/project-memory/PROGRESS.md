@@ -6,7 +6,7 @@
 | Version in source | 1.2.0, not released |
 | Phase | 6, quality assurance; packaging waits for approval |
 | Current task | None in progress |
-| Next action | The owner reviews the automatic domain normalization, then decides about packaging ([PKG-001](TASKS.md#pkg-001)) |
+| Next action | The owner reviews the automatic domain normalization and the provider references, then decides about packaging ([PKG-001](TASKS.md#pkg-001)) |
 
 Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 [TEST_REPORT.md](TEST_REPORT.md).
@@ -36,8 +36,10 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Command preview and overview | UI-09, 10 | Verified | `test_configuration_design.py`; the macOS form with simulated settings only |
 | Lookup without analysis | ANA-01 | Verified | `test_run_after_editing.py`, real run in a Windows window |
 | Internal WAF | SUB-01 to 05 | Verified | `test_subnet_matcher.py`, `test_analysis_workspace.py` |
-| Radware Cloud WAF | ANA-06, 07 | Verified | `test_analysis_modules.py`; never compared with real Radware reference data |
+| Radware Cloud WAF | ANA-06, 07 | Verified | `test_analysis_modules.py`; the preset matched the public name of the Radware portal in a real run, never a customer site |
 | Custom Analysis | ANA-08 | Verified | `test_analysis_modules.py`, `test_analysis_workspace.py` |
+| Provider presets, reference profiles, several references | ANA-12 to 16 | Verified | `test_providers.py` (unit and UI), `test_reference_profiles.py`, real run in a Windows window; AWS and Radware matched real answers, Azure only synthetic ones; not yet accepted by the owner |
+| Provider images | STO-05 | Verified | `test_reference_profiles.py`, `test_providers.py`; the file dialog itself was not automated |
 | Analysis without lookups | ANA-02 | Verified | Processes counted in tests and in a real run: none |
 | Analysis sessions and configurations | ANA-03 to 05, 09 to 11 | Verified | `test_analysis_sessions.py`, `test_analysis_workspace.py` |
 | Copy of data from the former name | STO-04 | Verified | `test_rename.py`, and data written by the 1.1.0 code in a real window; not yet with the owner's data |
@@ -68,7 +70,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Windows package | PKG-01 | Blocked | 1.0.0 built, later versions not; an unsigned `.exe` is blocked here (PKG-001) |
 | Windows installer | PKG-01 | Implemented | Script written, never compiled |
 | macOS package | PKG-02 | Implemented | Build script and configuration written, never run |
-| Automated tests | QA-01 | Verified | 607 passed; one speed test is unreliable (ISS-021) |
+| Automated tests | QA-01 | Verified | 698 passed; one speed test is unreliable (ISS-021) |
 
 ## Missing features
 

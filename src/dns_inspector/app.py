@@ -8,6 +8,7 @@ from dns_inspector.core.dns_resolver import NslookupResolver
 from dns_inspector.services.analysis_service import AnalysisService
 from dns_inspector.services.export_service import ExportService
 from dns_inspector.services.history_service import HistoryService
+from dns_inspector.services.logo_service import LogoService
 from dns_inspector.services.profile_service import ProfileService
 from dns_inspector.services.resolver_service import ResolverService
 from dns_inspector.services.storage_service import StorageService
@@ -38,6 +39,7 @@ class AppContext:
         self.analyses = AnalysisService(analyses, sessions)
         self.resolvers = ResolverService(PresetRepository(storage.db))
         self.exports = ExportService()
+        self.logos = LogoService(lambda: storage.layout.logos)  # the folder can change
         self.inspections = InspectionController(sessions, resolver_factory)
         self.recovered = self.history.recover_interrupted()
 

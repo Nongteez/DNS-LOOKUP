@@ -13,12 +13,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dns_inspector.analysis.providers import ProviderMatch
 from dns_inspector.core.clock import local_text
-from dns_inspector.models.analysis_result import AnalysisResult, AnalysisStatus, RuleMatch
+from dns_inspector.models.analysis_result import (
+    AnalysisResult,
+    AnalysisStatus,
+    EvidenceKind,
+    RuleMatch,
+)
 from dns_inspector.models.lookup_result import LookupResult
 from dns_inspector.models.resolver import DnsTarget
 from dns_inspector.ui.components.basic import Button, IconLabel, label, line, scroll
 from dns_inspector.ui.components.facts import Fact, ValueText, add_facts, fact_grid
+from dns_inspector.ui.components.provider_logo import LogoImages, ProviderLogo
 from dns_inspector.ui.components.raw_output import RawOutput
 from dns_inspector.ui.status_style import ANALYSIS_STYLE, LOOKUP_STYLE
 from dns_inspector.ui.themes.tokens import Space
@@ -31,8 +38,10 @@ class ResultDetails(QFrame):
     copied = Signal(str)
     target_chosen = Signal(int)  # index of the resolver in the inspection
 
-    def __init__(self) -> None:
+    def __init__(self, images: LogoImages) -> None:
         super().__init__()
+        self._images = images
+        self.providers: list[ProviderMatch] = []
         self.setProperty("surface", "details")
         self.setMinimumWidth(320)
         self.result: LookupResult | None = None
@@ -80,11 +89,17 @@ class ResultDetails(QFrame):
         self.target.addItems([t.label for t in targets])
         self.target.setVisible(len(targets) > 1)
 
-    def show_result(self, result: LookupResult, analysis: AnalysisResult | None = None) -> None:
+    def show_result(
+        self,
+        result: LookupResult,
+        analysis: AnalysisResult | None = None,
+        providers: Sequence[ProviderMatch] = (),
+    ) -> None:
         """Show a DNS answer, and what an analysis says about it when there is one."""
-        if result == self.result and analysis == self.analysis:
+        shown = (self.result, self.analysis, self.providers)
+        if (result, analysis, list(providers)) == shown:
             return
-        self.result, self.analysis = result, analysis
+        self.result, self.analysis, self.providers = result, analysis, list(providers)
         if analysis:
             self._icon.set_icon(*ANALYSIS_STYLE[analysis.status])
             self._status.setText(analysis.status.label)
@@ -108,6 +123,9 @@ class ResultDetails(QFrame):
             row = add_facts(grid, row, [Fact(name, value, mono)])
 
         if analysis:
+            for provider in self.providers:
+                grid.addWidget(self._provider_block(provider), row, 0, 1, 2)
+                row += 1
             if analysis.message:
                 fact("Analysis", analysis.message)
             for index, match in enumerate(analysis.matches):
@@ -138,6 +156,38 @@ class ResultDetails(QFrame):
         self._content.replaceWidget(self._facts, facts)
         self._facts.deleteLater()
         self._facts = facts
+
+    def _provider_block(self, provider: ProviderMatch) -> QWidget:
+        widget = QWidget()
+        layout = QHBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 0, Space.SM)
+        layout.setSpacing(Space.MD)
+        logo = ProviderLogo(self._images)
+        logo.show_logo(provider.provider_id, provider.logo, provider.name)
+        layout.addWidget(logo, 0, _TOP)
+        column = QVBoxLayout()
+        column.setSpacing(Space.XS)
+        column.addWidget(ValueText(provider.name, "strong", "Provider"))
+        facts = [Fact("Reference profile", "\n".join(provider.references))]
+        if provider.services:
+            facts.append(Fact("Matched service", "\n".join(provider.services)))
+        for kind, name, rule in (
+            (EvidenceKind.CNAME, "Matched CNAME", "Matching rule"),
+            (EvidenceKind.IP, "Matched IP", "Matched range"),
+        ):
+            found = [m for m in provider.evidence if m.kind is kind]
+            if found:
+                facts.append(Fact(name, "\n".join(dict.fromkeys(m.value for m in found)), True))
+                facts.append(
+                    Fact(rule, "\n".join(dict.fromkeys(m.rule or "" for m in found)), True)
+                )
+        if provider.sources:
+            facts.append(Fact("Reference source", "\n".join(provider.sources)))
+        grid = fact_grid()
+        add_facts(grid, 0, facts)
+        column.addLayout(grid)
+        layout.addLayout(column, 1)
+        return widget
 
     @staticmethod
     def _match_row(match: RuleMatch) -> QWidget:

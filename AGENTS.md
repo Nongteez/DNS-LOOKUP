@@ -44,7 +44,10 @@ Do not change these without the owner's approval and an entry in
 - An analysis reads stored results and never starts a lookup. Applying rules again adds an analysis
   session; it never replaces one.
 - A module that needs the network declares `requires_network` and runs only after the user agrees.
-- Reference data comes from the user. Never ship, guess or download provider names or addresses.
+- Reference data comes from the user or from the built-in presets in `analysis/providers.py`. A preset holds only
+  what the provider's own documentation states, with source and date (ADR-030). Never guess an entry, and never let
+  the application download one. A provider is shown only for a stored match.
+- Images that users add for providers stay on the computer. The original file is never changed or deleted.
 - Text the user entered is kept as typed, including invalid lines.
 - The UI never claims that traffic passes through the WAF or that a site is protected.
 - The application never touches the VPN.

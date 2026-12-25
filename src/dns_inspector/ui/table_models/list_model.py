@@ -12,6 +12,7 @@ from dns_inspector.ui.text import tooltip
 from dns_inspector.ui.themes.theme import theme
 
 SORT_ROLE = Qt.ItemDataRole.UserRole + 1
+LOGO_ROLE = Qt.ItemDataRole.UserRole + 2
 _EMPTY = QModelIndex()
 
 
@@ -23,6 +24,9 @@ class ListColumn[T]:
     icon: Callable[[T], tuple[str, str] | None] | None = None
     token: Callable[[T], str] | None = None
     sort: Callable[[T], Any] | None = None
+    # For a column that shows logos: what they stand for, and the text that explains them.
+    logos: Callable[[T], Sequence[Any]] | None = None
+    tip: Callable[[T], str] | None = None
 
 
 class ListModel[T](QAbstractTableModel):
@@ -62,7 +66,11 @@ class ListModel[T](QAbstractTableModel):
         if role == SORT_ROLE:
             return column.sort(row) if column.sort else column.text(row).casefold()
         if role == Qt.ItemDataRole.ToolTipRole:
-            return tooltip(column.text(row))
+            return tooltip(column.tip(row) if column.tip else column.text(row))
+        if role == LOGO_ROLE and column.logos:
+            return column.logos(row)
+        if role == Qt.ItemDataRole.AccessibleTextRole and column.logos:
+            return column.text(row) or "No matching provider"
         if role == Qt.ItemDataRole.DecorationRole and column.icon:
             style = column.icon(row)
             return theme().icon(*style) if style else None

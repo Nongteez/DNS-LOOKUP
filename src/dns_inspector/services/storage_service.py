@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -27,6 +28,17 @@ def take_lock(layout: StorageLayout) -> QLockFile:
             "The application is already open with this storage folder. Close that window first."
         )
     return lock
+
+
+def _copy_logos(old: StorageLayout, new: StorageLayout) -> None:
+    try:
+        if old.logos.is_dir():
+            shutil.copytree(old.logos, new.logos, dirs_exist_ok=True)
+    except (OSError, shutil.Error) as exc:
+        raise StorageError(
+            "The logos of your reference profiles could not be copied, so the storage folder was "
+            "not changed."
+        ) from exc
 
 
 class StorageService:
@@ -90,6 +102,7 @@ class StorageService:
             if new.database.exists():
                 self.db.check_file(new.database)
             else:
+                _copy_logos(self.layout, new)  # first: a database there would be opened next time
                 self.db.copy_to(new.database)
             self.db.switch_to(new.database, new.backups)
         except Exception:

@@ -1,25 +1,32 @@
-"""Compare resolved addresses with any list of addresses and networks."""
+"""Compare DNS answers with a provider preset or with the user's own reference data."""
 
-from dns_inspector.analysis.base_analyzer import AddressAnalyzer, ConfigField, FieldKind
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from dns_inspector.analysis.base_analyzer import judge_addresses
+from dns_inspector.analysis.reference_data import ADDRESSES, CNAMES, ReferenceAnalyzer
+from dns_inspector.models.analysis_result import AnalysisResult
+from dns_inspector.models.lookup_result import LookupResult
 
 
-class CustomAnalyzer(AddressAnalyzer):
-    id = "custom_cidr"
+class CustomAnalyzer(ReferenceAnalyzer):
+    id = "custom_cidr"  # stored with older data, from when it knew only addresses
     name = "Custom Analysis"
     icon = "list-checks"
-    description = "Compare the resolved addresses with your own list of addresses and networks."
+    description = "Compare the DNS answers with a provider preset or your own reference data."
     note = (
-        "A match shows that a resolved address is in your list. It says nothing about the traffic "
-        "to that address."
+        "A match shows that DNS lines up with the reference data. It says nothing about the "
+        "traffic, and does not prove that a security service is active."
     )
-    match_title = "Matched Rule"
     default_name = "Reference list"
-    fields = (
-        ConfigField(
-            AddressAnalyzer.ADDRESSES,
-            "Reference addresses",
-            FieldKind.ADDRESSES,
-            "One IP address or CIDR range per line; a label may follow it.",
-            "192.0.2.0/24  Office\n198.51.100.7  Partner\n2001:db8::/48",
-        ),
-    )
+    provider_ids = ("radware", "cloudflare", "aws", "azure")
+    combines = True
+
+    def evaluate(
+        self, results: Sequence[LookupResult], rules: dict[str, tuple]
+    ) -> list[AnalysisResult]:
+        """A list of addresses alone is judged as it always was: no address, Not Evaluated."""
+        if not rules[CNAMES]:
+            return judge_addresses(results, rules[ADDRESSES])
+        return super().evaluate(results, rules)

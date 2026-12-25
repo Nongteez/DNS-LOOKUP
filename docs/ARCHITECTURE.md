@@ -49,7 +49,7 @@ finished results.
 | Internal WAF | `internal_waf` | Addresses and CIDR ranges with labels |
 | Radware Cloud WAF | `radware_cwaf` | CNAME targets, patterns and chains; addresses and CIDR ranges; source and date of the data |
 | DNS Comparison | `side_by_side` | None; needs two DNS servers. Calculated when shown, not stored (ADR-028) |
-| Custom Analysis | `custom_cidr` | Addresses and CIDR ranges with labels |
+| Custom Analysis | `custom_cidr` | The same fields as Radware, with all presets and several references at once |
 | Resolver Comparison | `dns_comparison` | None; needs two DNS servers. Calculated when shown, not stored |
 
 `AnalysisModule` declares ID, name, icon, description, note, minimum number of servers and
@@ -65,7 +65,19 @@ To add a module that uses rules: create a subclass of `AddressAnalyzer` or `Rule
 `MODULES` in `registry.py`, and add tests. Storage, UI, history and reports need no change. A module with a
 different kind of view also needs a branch in `ResultsPage._create_view`.
 
-A Radware rule set is judged by what the answer holds. CNAME rules match when one name of the chain
+### Providers and references
+
+- `analysis/providers.py` holds the presets (the only place with provider data), `analyze_references` for one or
+  several references, and `find_providers`, which names the providers that stored matches prove.
+- To add a preset: a `ProviderPreset` with documented entries, a logo in `assets/providers`, its ID in `provider_ids` of
+  the module, and a test. Its ID is stored with analyses and must never change.
+- `ReferenceAnalyzer` holds the fields and rules shared by the two reference modules. A list with addresses only keeps the
+  older meaning in Custom Analysis: no address gives Not Evaluated.
+- `services/logo_service.py` checks, redraws and stores images; `StorageLayout.logos` is their folder. The database
+  holds only their ID. Moving or copying the storage folder includes them.
+- `AnalysisSession.all_references` lists every reference of an analysis. Do not use `values` alone to show rules.
+
+A reference is judged by what the answer holds. CNAME rules match when one name of the chain
 matches. Address rules compare every address. Different outcomes give Mixed. An answer without the kind
 of record that the rules need gives Insufficient Data.
 

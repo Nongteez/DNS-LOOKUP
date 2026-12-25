@@ -97,6 +97,9 @@ class RuleAnalyzer(AnalysisModule, ABC):
     uses_cname: ClassVar[bool] = False
     action: ClassVar[str] = "Apply Comparison"
     default_name: ClassVar[str]  # of the first configuration
+    provider_ids: ClassVar[tuple[str, ...]] = ()  # built-in references; empty: no providers
+    default_provider: ClassVar[str] = ""  # of references that name none
+    combines: ClassVar[bool] = False  # one analysis may use several references
 
     def check(self, values: dict[str, str]) -> dict[str, FieldCheck]:
         return {f.key: check_field(f, values.get(f.key, "")) for f in self.fields}
@@ -140,6 +143,20 @@ def share_status(hits: int, total: int) -> AnalysisStatus:
     return AnalysisStatus.MIXED if hits else AnalysisStatus.NOT_MATCHED
 
 
+def judge_addresses(results: Sequence[LookupResult], rules: tuple) -> list[AnalysisResult]:
+    matcher = SubnetMatcher(rules)
+    return [_judge_addresses(r, matcher) for r in results]
+
+
+def _judge_addresses(result: LookupResult, matcher: SubnetMatcher) -> AnalysisResult:
+    if not result.ips:
+        message = f"No resolved address to compare ({result.dns_status.label})."
+        return AnalysisResult(result.position, AnalysisStatus.NOT_EVALUATED, message=message)
+    matches = match_addresses(matcher, result.ips)
+    status = share_status(sum(m.rule is not None for m in matches), len(matches))
+    return AnalysisResult(result.position, status, tuple(matches))
+
+
 class AddressAnalyzer(RuleAnalyzer):
     """Compares resolved addresses with address and CIDR rules."""
 
@@ -154,14 +171,4 @@ class AddressAnalyzer(RuleAnalyzer):
     def evaluate(
         self, results: Sequence[LookupResult], rules: dict[str, tuple]
     ) -> list[AnalysisResult]:
-        matcher = SubnetMatcher(rules[self.ADDRESSES])
-        return [self._judge(r, matcher) for r in results]
-
-    @staticmethod
-    def _judge(result: LookupResult, matcher: SubnetMatcher) -> AnalysisResult:
-        if not result.ips:
-            message = f"No resolved address to compare ({result.dns_status.label})."
-            return AnalysisResult(result.position, AnalysisStatus.NOT_EVALUATED, message=message)
-        matches = match_addresses(matcher, result.ips)
-        status = share_status(sum(m.rule is not None for m in matches), len(matches))
-        return AnalysisResult(result.position, status, tuple(matches))
+        return judge_addresses(results, rules[self.ADDRESSES])

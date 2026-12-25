@@ -5,7 +5,8 @@
 A desktop application for security and network engineers. It looks up many domains with the computer's
 own `nslookup` and stores the answers. It can ask the system DNS server, a public or custom server, or
 several servers and compare their answers. Independent modules then analyse the stored answers without
-another lookup: Internal WAF, Radware Cloud WAF and custom rules.
+another lookup: Internal WAF, Radware Cloud WAF and custom rules, with built-in references for Radware, Cloudflare,
+AWS and Microsoft Azure.
 
 Until December 2026 the application was called WAF DNS Inspector. Earlier data is found at the first
 start; see the [user guide](docs/USER_GUIDE.md#data-from-waf-dns-inspector).

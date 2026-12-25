@@ -46,8 +46,8 @@ def test_every_module_is_fully_declared():
         )
 
 
-def test_no_reference_data_is_shipped():
-    """Rules come from the user, so nothing is judged before they are entered."""
+def test_an_empty_reference_judges_nothing():
+    """Built-in references are used only after they were chosen."""
     for module in RULE_MODULES:
         found = judge(module.id, lookup(["10.0.14.1"], ["edge.example.net"]))
         assert (found.status, found.matches) == (NOT_EVALUATED, ())

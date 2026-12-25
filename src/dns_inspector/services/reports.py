@@ -12,6 +12,7 @@ from dns_inspector.analysis.dns_comparison import (
     ResolverComparison,
     compare_resolvers,
 )
+from dns_inspector.analysis.providers import find_providers
 from dns_inspector.analysis.registry import rule_module
 from dns_inspector.analysis.side_by_side import (
     ComparisonStatus,
@@ -24,7 +25,12 @@ from dns_inspector.analysis.side_by_side import (
 )
 from dns_inspector.core.clock import local_text
 from dns_inspector.core.validators import split_lines
-from dns_inspector.models.analysis_result import AnalysisRow, AnalysisSession
+from dns_inspector.models.analysis_result import (
+    AnalysisResult,
+    AnalysisRow,
+    AnalysisSession,
+    RuleMatch,
+)
 from dns_inspector.models.inspection import InspectionSession, Summary
 from dns_inspector.models.lookup_result import LookupResult
 
@@ -112,12 +118,12 @@ def analysis_report(
     session: InspectionSession, data: AnalysisData, scope: str = "All results"
 ) -> Report:
     module = rule_module(data.session.module_id)
-    table = _analysis_table(module, data.rows)
+    table = _analysis_table(module, data)
     lookups = [row.lookup for row in data.rows]
     counts = AnalysisSession.count_all(row.analysis for row in data.rows)
     constants = [
         ("Analysis Module", module.name),
-        ("Reference Configuration", data.session.config_name),
+        ("Reference Configuration", data.session.title),
         ("Inspection Date", local_text(session.started_at)),
         ("Analysis Date", local_text(data.session.created_at)),
     ]
@@ -216,12 +222,12 @@ def combined_report(
     tables, notes, extra = [lookups], [], []
     for data in analyses:
         module = rule_module(data.session.module_id)
-        tables.append(_analysis_table(module, data.rows))
+        tables.append(_analysis_table(module, data))
         notes.append(f"{module.name}: {module.note}")
         when = local_text(data.session.created_at)
         counts = "\n".join(f"{s.label}: {data.session.count(s)}" for s in module.statuses)
         facts += [
-            (f"{module.name} Configuration", data.session.config_name),
+            (f"{module.name} Configuration", data.session.title),
             (f"{module.name} Analysis Date", when),
             (f"{module.name} Result", counts),
         ]
@@ -236,18 +242,20 @@ def combined_report(
         tables.append(_rules_table(analyses))
     flat = _with_constants(lookups, [("Inspection Date", local_text(session.started_at))])
     for module, analysis, when, by_position in extra:
-        flat.columns += [
-            Column(f"{module.name}: {title}", 24)
-            for title in ("Status", "Matched Rule", "Configuration", "Analysis Date")
-        ]
+        titles = ["Status", "Matched Rule", "Configuration", "Analysis Date"]
+        if module.provider_ids:
+            titles.append("Matched Provider")
+        flat.columns += [Column(f"{module.name}: {title}", 24) for title in titles]
         for result, row in zip(results, flat.rows, strict=True):
             found = by_position.get(result.position)
             row += [
                 found.status.label if found else "",
                 "\n".join(found.matched_rules) if found else "",
-                analysis.config_name,
+                analysis.title,
                 when,
             ]
+            if module.provider_ids:
+                row.append(_provider_names(module, analysis, found) if found else "")
     return Report(
         "COMBINED INSPECTION REPORT",
         "Combined_Report",
@@ -300,11 +308,33 @@ def _lookup_table(results: Sequence[LookupResult]) -> Table:
     )
 
 
-def _analysis_table(module: RuleAnalyzer, rows: Sequence[AnalysisRow]) -> Table:
+def _provider_names(module: RuleAnalyzer, session: AnalysisSession, found: AnalysisResult) -> str:
+    return "\n".join(p.name for p in find_providers(module, session, found))
+
+
+def _match_details(session: AnalysisSession, found: AnalysisResult) -> str:
+    """With several references, every match says which one it belongs to."""
+    names = {r.id: r.name for r in session.more}
+
+    def line(match: RuleMatch) -> str:
+        text = f"{match.value} -> {match.text}"
+        if session.more and match.rule is not None:
+            text += f" [{names.get(match.reference, session.config_name)}]"
+        return text
+
+    return "\n".join(map(line, found.matches))
+
+
+def _analysis_table(module: RuleAnalyzer, data: AnalysisData) -> Table:
+    session, rows = data.session, data.rows
     fields: list[_Field[AnalysisRow]] = [
         (name, width, lambda row, get=get: get(row.lookup))
         for name, width, get in (*_IDENTITY, *_SERVER)
     ]
+    if module.provider_ids:
+        fields.append(
+            ("Matched Provider", 20, lambda row: _provider_names(module, session, row.analysis))
+        )
     fields += [
         ("Analysis Status", 20, lambda row: row.analysis.status.label),
         ("DNS Status", 18, lambda row: row.lookup.dns_status.label),
@@ -317,7 +347,7 @@ def _analysis_table(module: RuleAnalyzer, rows: Sequence[AnalysisRow]) -> Table:
         (
             "Match Details",
             48,
-            lambda row: "\n".join(f"{m.value} -> {m.text}" for m in row.analysis.matches),
+            lambda row: _match_details(session, row.analysis),
         ),
         ("Matched IP Count", 12, lambda row: row.analysis.count_ips(matched=True)),
         ("Unmatched IP Count", 12, lambda row: row.analysis.count_ips(matched=False)),
@@ -397,10 +427,11 @@ def _rules_table(analyses: Sequence[AnalysisData]) -> Table:
     rows: list[list[object]] = []
     for data in analyses:
         module = rule_module(data.session.module_id)
-        for item in module.fields:
-            for line in split_lines(data.session.values.get(item.key, "")):
-                if line.strip():
-                    rows.append([module.name, data.session.config_name, item.label, line.strip()])
+        for reference in data.session.all_references:
+            for item in module.fields:
+                for line in split_lines(reference.values.get(item.key, "")):
+                    if line.strip():
+                        rows.append([module.name, reference.name, item.label, line.strip()])
     names = (("Analysis Module", 24), ("Configuration", 30), ("Field", 34), ("Value", 60))
     return Table("Reference Rules", [Column(*name) for name in names], rows)
 

@@ -234,6 +234,12 @@ def main() -> None:
         shot(f"{mode}-radware")
         results.show_module("custom_cidr")
         shot(f"{mode}-custom-empty")
+        panel = results.current_view.panel
+        panel.choose("preset:cloudflare")
+        shot(f"{mode}-custom-preset")
+        panel.selector.showPopup()
+        shot(f"{mode}-reference-list", panel.selector.view().window())
+        panel.selector.hidePopup()
         window.workspace.show_session(second, context.analyses.apply(second.id, partner))
         shot(f"{mode}-custom")
         window.resize(1920, 1040)

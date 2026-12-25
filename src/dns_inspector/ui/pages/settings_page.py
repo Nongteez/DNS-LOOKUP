@@ -174,7 +174,7 @@ class SettingsPage(QWidget):
             f"{root}\n\nThis folder already holds {APP_NAME} data. That data will be opened; "
             "nothing is copied into it."
             if existing
-            else f"{root}\n\nThe database and preferences will be copied there."
+            else f"{root}\n\nThe database, preferences and logos will be copied there."
         )
         text += (
             "\n\nThe current folder is left as it is, including exported reports. Delete it "

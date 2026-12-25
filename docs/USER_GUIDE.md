@@ -131,15 +131,38 @@ or text, with an optional column for labels.
 `10.0.14.5/24` is refused with a suggestion, because it is unclear whether the host or the network
 is meant. When ranges overlap, the most specific one is shown.
 
-### Internal WAF and Custom Analysis
+### Internal WAF
 
-Both compare every resolved address with address rules. Use Internal WAF for your WAF networks and Custom
-Analysis for anything else, such as a customer, a data centre or a partner.
+Compares every resolved address with your WAF networks.
 
-### Radware Cloud WAF
+### Radware Cloud WAF and Custom Analysis
 
-The application contains no Radware names or addresses. Enter reference data from a source you trust, and
-note the source and its date; both appear in reports.
+Both compare CNAMEs and addresses with a **reference**. Choose one in the list and select **Apply**. Nothing is looked up again.
+
+| Built-in preset | CNAMEs | Addresses |
+|---|---|---|
+| Radware Cloud WAF | `*.radwarecloud.net` | None |
+| Cloudflare | `*.cdn.cloudflare.net` | Cloudflare's published ranges |
+| AWS (CloudFront, Elastic Load Balancing) | `*.cloudfront.net`, `*.elb.amazonaws.com`, `*.elb.*.amazonaws.com` | None |
+| Microsoft Azure (Front Door, App Service, public IP names) | `*.azurefd.net`, `*.azurewebsites.net`, `*.cloudapp.azure.com` | None |
+
+The presets come from the documentation of the providers, last checked on 2026-12-25, and are never updated over the
+network. The Radware tab offers only the Radware preset; Custom Analysis offers all four. A preset cannot be changed: when you
+edit its rules, you get your own copy.
+
+An AWS CloudFront name does not count as Radware. If one of your Radware sites uses a certain CloudFront name, enter that
+exact name in a reference profile of your own.
+
+**Create Reference Profile…** at the end of the list makes your own reference with CNAMEs, addresses, source, date and a
+logo. **Edit Reference Profile…** is in the "…" menu. A logo can be PNG, JPG or SVG, up to 2 MB and from 16 to 4096
+pixels wide and high. The application keeps its own copy in the storage folder, so you may delete your file. It never
+sends the image anywhere.
+
+**Compare Also With…** in Custom Analysis adds more references to the same analysis. The best result of all references
+is the status; the details show each reference on its own.
+
+The **Provider** column shows the logo of every provider with a match and "—" without one. Point at it for the name, the
+reference and the matching rule. You can also search for a provider's name. Reports name the providers in text.
 
 | CNAME rule | Matches |
 |---|---|
@@ -158,7 +181,7 @@ matches, the status is Mixed.
 | Not Matched | Nothing fits |
 | Mixed | Some of it fits |
 | Not Evaluated | There were no rules, or no address to compare |
-| Insufficient Data | Radware only: the answer has neither a CNAME nor an address of the kind the rules need |
+| Insufficient Data | Reference rules only: the answer has neither a CNAME nor an address of the kind the rules need |
 
 A match says that DNS fits your rules. It does not prove that traffic passes through a WAF or that a
 site is protected.
@@ -214,7 +237,7 @@ Each report names the module, the configuration and the times of the inspection 
 ## Backup and storage
 
 **Settings** can change the folder, back up and restore. A backup is made once a day at start, and before
-a restore or an update of the data. The last ten of each kind are kept; backups you create stay. Changing the folder copies the database and preferences;
+a restore or an update of the data. The last ten of each kind are kept; backups you create stay. Changing the folder copies the database, preferences and logos;
 the old folder and its exported reports stay where they are.
 
 ## Shortcuts
@@ -243,4 +266,8 @@ Ctrl+1/2/3 main pages, Enter open. On macOS use Command instead of Ctrl; all com
 - The hosts file, proxies and DNS over HTTPS are not considered.
 - If this computer itself uses a public DNS server, System default sends names there without asking.
 - Do not open the same storage folder on two computers at once through a synchronised folder.
+- **Provider logos:** a database backup does not contain the logos you added. Copy the folder `assets/providers` as well
+  when you restore on another computer; otherwise a general icon is shown. Logos that are no longer used are kept,
+  because earlier analyses may show them.
+- **Presets** can become outdated and do not cover every service, special cloud region or address of a provider.
 - Imports are limited to 20 MB and 50,000 rows.

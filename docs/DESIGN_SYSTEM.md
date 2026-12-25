@@ -16,7 +16,7 @@ button is neutral so that it never competes with a status.
 | Type | Caption 12, body 13, section 14, title 19; monospace for domains and raw output |
 | Space | 4, 8, 12, 16, 24 |
 | Radius | 4, 6, 8 |
-| Size | Icon 16, control 32, table row 34, sidebar 212, popover 440 |
+| Size | Icon 16, control 32, table row 34, sidebar 212, popover 440, logo 24 in cells, 32 in lists and details, 76 in the dialog |
 
 ## Status
 
@@ -55,6 +55,10 @@ column.
 | `DetailsPopover` | Groups of facts under a button. Closes with Esc or a click outside; can be copied |
 | `ValueText`, `add_facts` | Values that wrap anywhere and can be selected. Use them, not a label, for domains, addresses, CNAMEs and rules: a label cuts off long names |
 | `RulesView`, `RulesPanel` | Results of an analysis on the left; its rules and the primary action on the right. Details replace the rules while they are open |
+| `LogoImages`, `ProviderLogo` | A provider logo in a white circle with a thin border, in both themes. The logo is scaled to fit with free space, never cut or recoloured. Without a logo: the `cloud` icon |
+| `LogoCells` | Table cells with logos only. "—" without a provider, "+2" when not all fit. Names are in the tooltip, the accessible text and the copied row |
+| `ReferenceSelector` | List with the headings Built-in Presets and Custom Profiles, logo, name and a check mark for the selected one |
+| `ReferenceDialog` | Create or edit a reference profile, with a logo preview |
 | `DataTable` | Row selection, Enter to open, hovered row marked |
 | `PinnedTable` | A `DataTable` whose first column stays visible while the others scroll sideways |
 | `ResolverStrip` | DNS servers of an inspection: configured and reported address. Scrolls sideways |
@@ -109,6 +113,8 @@ def details_facts(self) -> list[FactGroup]: ...  # its part of Inspection Detail
 - The page header keeps the only button that starts lookups. Apply buttons say in their tooltip that no
   DNS query is sent.
 - An analysis without a result shows an empty state that names the next step, never zeros.
+- The Provider column follows the domain. It shows a logo only when a stored match proves it, never from the selected
+  reference alone. A logo is no status and does not say that a site is protected.
 - Every analysis shows the module's note about what the result does not prove.
 
 ## Brand
