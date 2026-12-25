@@ -121,7 +121,7 @@ result has only a local signature and is a test build.
 
 `.github/workflows/build.yml` tests and builds all packages. Start it by hand (**Actions > Build packages >
 Run workflow**, where you can choose one system) or push a tag such as `v1.2.0`, which must equal the version.
-It publishes nothing. The macOS packages are built on macOS 15 and also get `test_package.command`; its log,
+A push to the branch `build/macos` builds only the macOS packages. It publishes nothing. The macOS packages are built on macOS 15 and also get `test_package.command`; its log,
 a screenshot and the signature are kept as `evidence-macos-ARCH`.
 
 Optional repository secrets for signing. Without them the run makes test builds.
