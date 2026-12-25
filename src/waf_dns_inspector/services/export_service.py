@@ -30,6 +30,12 @@ DISCLAIMER = (
 )
 
 
+DNS_ONLY_NOTE = (
+    "No Internal WAF subnets were configured. This report shows DNS results only; "
+    "the WAF status was not evaluated."
+)
+
+
 class ExportFormat(StrEnum):
     XLSX = "xlsx"
     CSV = "csv"
@@ -50,7 +56,7 @@ COLUMNS: tuple[tuple[str, int, Callable[[LookupResult], object]], ...] = (
     (
         "IP to Subnet",
         38,
-        lambda r: "\n".join(f"{m.ip} -> {m.subnet or 'no match'}" for m in r.ips),
+        lambda r: "\n".join(f"{m.ip} -> {r.subnet_text(m)}" for m in r.ips),
     ),
     ("CNAME Chain", 44, lambda r: "\n".join(r.cname_chain[1:])),
     ("Reported Server Name", 26, lambda r: r.server_name),
@@ -131,7 +137,9 @@ class ExportService:
             out.write("Configured subnets:\n")
             for subnet in session.subnets:
                 out.write(f"  - {subnet.text}{f'  ({subnet.label})' if subnet.label else ''}\n")
-            out.write(f"\n{DISCLAIMER}\n")
+            if not session.has_subnets:
+                out.write("  (none)\n")
+            out.write(f"\n{_note(session)}\n")
             if session.dns.is_compare:
                 self._write_differences(out, session, results)
             for r in results:
@@ -147,7 +155,7 @@ class ExportService:
                     out.write(f"Message:              {r.message}\n")
                 out.write("Resolved IP addresses:\n")
                 for match in r.ips:
-                    out.write(f"  - {match.ip} -> {match.subnet or 'no matching subnet'}\n")
+                    out.write(f"  - {match.ip} -> {r.subnet_text(match)}\n")
                 if not r.ips:
                     out.write("  (none)\n")
                 out.write(f"\nRaw output:\n{r.raw_output or '(no output)'}\n")
@@ -179,10 +187,11 @@ class ExportService:
         book = Workbook(write_only=True)
         self._summary_sheet(book.create_sheet("Summary"), session, results, scope)
         self._result_sheet(book.create_sheet("DNS Results"), results)
-        self._result_sheet(
-            book.create_sheet("Not Matched & Mixed"),
-            [r for r in results if r.waf_status in (WafStatus.NOT_MATCHED, WafStatus.MIXED)],
-        )
+        if session.has_subnets:  # an empty sheet would look like "everything matched"
+            self._result_sheet(
+                book.create_sheet("Not Matched & Mixed"),
+                [r for r in results if r.waf_status in (WafStatus.NOT_MATCHED, WafStatus.MIXED)],
+            )
         if session.dns.is_compare:
             self._comparison_sheet(book.create_sheet("Resolver Comparison"), session, results)
         self._raw_sheet(book.create_sheet("Raw Output"), results, companion)
@@ -207,17 +216,26 @@ class ExportService:
             ("Reported DNS Server", "\n".join(servers) or "Not reported"),
             (
                 "Configured WAF Subnets",
-                "\n".join(f"{s.text}  {s.label}".strip() for s in session.subnets),
+                "\n".join(f"{s.text}  {s.label}".strip() for s in session.subnets) or "None",
             ),
             ("Total Domains", len({r.domain for r in results})),
             ("Total Lookups", summary.total),
-            ("Matched Count", summary.matched),
-            ("Not Matched Count", summary.not_matched),
-            ("Mixed Count", summary.mixed),
+            *(
+                (
+                    ("Matched Count", summary.matched),
+                    ("Not Matched Count", summary.not_matched),
+                    ("Mixed Count", summary.mixed),
+                )
+                if session.has_subnets
+                else (
+                    ("Internal WAF Status", WafStatus.NOT_EVALUATED.label),
+                    ("Resolved Count", summary.not_evaluated),
+                )
+            ),
             ("Unresolved Count", summary.unresolved),
             ("Error Count", summary.error),
             ("Cancelled Count", summary.cancelled),
-            ("Note", DISCLAIMER),
+            ("Note", _note(session)),
         ]
         sheet.column_dimensions["A"].width = 28
         sheet.column_dimensions["B"].width = 70
@@ -303,6 +321,10 @@ class ExportService:
             cells = [_cell(sheet, v) for v in values]
             cells[7].font = Font(name="Consolas", size=9)
             sheet.append(cells)
+
+
+def _note(session: InspectionSession) -> str:
+    return DISCLAIMER if session.has_subnets else DNS_ONLY_NOTE
 
 
 def _header(sheet: Worksheet, text: str) -> WriteOnlyCell:

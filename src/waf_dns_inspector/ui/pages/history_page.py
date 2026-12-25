@@ -43,18 +43,27 @@ def _domains(session: InspectionSession) -> str:
     return f"{count} × {len(session.dns.targets)}"  # noqa: RUF001
 
 
+def _applies(session: InspectionSession, name: str) -> bool:
+    """A count of matches means nothing without subnets, and the other way round."""
+    if name == "not_evaluated":
+        return not session.has_subnets
+    return session.has_subnets or name not in ("matched", "not_matched", "mixed")
+
+
 def _count(name: str, token: str) -> ListColumn[InspectionSession]:
-    title = {"not_matched": "Not Matched", "error": "Errors"}.get(name, name.capitalize())
+    title = {"not_matched": "Not Matched", "error": "Errors", "not_evaluated": "Resolved"}.get(
+        name, name.capitalize()
+    )
     return ListColumn(
         title,
         {"not_matched": 92, "unresolved": 84, "mixed": 58, "error": 60}.get(name, 68),
-        lambda s: f"{getattr(s.summary, name):,}",
+        lambda s: f"{getattr(s.summary, name):,}" if _applies(s, name) else "—",
         token=lambda s: token if getattr(s.summary, name) else "text_muted",
     )
 
 
 _COLUMNS: list[ListColumn[InspectionSession]] = [
-    ListColumn("Started", 134, lambda s: local_text(s.started_at)),
+    ListColumn("Started", 142, lambda s: local_text(s.started_at)),
     ListColumn("Profile", 130, lambda s: s.profile_name),
     ListColumn(
         "Status",
@@ -63,15 +72,19 @@ _COLUMNS: list[ListColumn[InspectionSession]] = [
         lambda s: SESSION_STYLE[s.status],
         lambda s: SESSION_STYLE[s.status][1],
     ),
-    ListColumn("Duration", 68, _duration, token=lambda _: "text_secondary"),
     ListColumn("DNS", 112, _resolvers, token=lambda _: "text_secondary"),
     ListColumn("Domains", 70, _domains, token=lambda _: "text_secondary"),
     _count("matched", "success"),
     _count("not_matched", "danger"),
     _count("mixed", "warning"),
+    _count("not_evaluated", "info"),
     _count("unresolved", "neutral"),
     _count("error", "error"),
+    ListColumn("Duration", 68, _duration, token=lambda _: "text_secondary"),
 ]
+
+
+_RESOLVED = next(i for i, c in enumerate(_COLUMNS) if c.title == "Resolved")
 
 
 class HistoryPage(QWidget):
@@ -146,6 +159,7 @@ class HistoryPage(QWidget):
         chosen = {s.id for s in self.selected()}
         rows = self._context.history.list(None if self._standalone else self._profile_id)
         self.model.set_rows(rows)
+        self.table.setColumnHidden(_RESOLVED, all(s.has_subnets for s in rows))
         for index, session in enumerate(rows):
             if session.id in chosen and len(chosen) == 1:
                 self.table.selectRow(index)

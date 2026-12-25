@@ -14,26 +14,29 @@ from waf_dns_inspector.ui.status_style import WAF_STYLE
 from waf_dns_inspector.ui.table_models.list_model import ListColumn, ListModel
 
 
-def _status(result: LookupResult | None) -> str:
-    return result.waf_status.label if result else "—"
+def _status(result: LookupResult | None, *, dns: bool = False) -> str:
+    if not result:
+        return "—"
+    return result.dns_status.label if dns else result.waf_status.label
 
 
 def transition(row: DomainChange) -> str:
     if Change.STATUS in row.changes:
-        return f"{_status(row.old)} → {_status(row.new)}"
+        dns = any(r and r.waf_status is WafStatus.NOT_EVALUATED for r in (row.old, row.new))
+        return f"{_status(row.old, dns=dns)} → {_status(row.new, dns=dns)}"
     return _status(row.new or row.old)
 
 
 def _transition_token(row: DomainChange) -> str:
     """Colour a changed status by where it ended up."""
     if row.new and Change.STATUS in row.changes:
-        return WAF_STYLE[row.new.waf_status][1]
+        return WAF_STYLE[row.new.outcome][1]
     return "text_secondary"
 
 
 def _transition_icon(row: DomainChange) -> tuple[str, str] | None:
     result = row.new or row.old
-    return WAF_STYLE[result.waf_status] if result else None
+    return WAF_STYLE[result.outcome] if result else None
 
 
 def _ips(result: LookupResult | None) -> str:
@@ -80,7 +83,15 @@ class CompareDialog(Dialog):
         )
         self.resize(1100, 620)
         self._rows = comparison.rows
-        if comparison.subnets_differ:
+        if comparison.evaluation_differs:
+            self.body.addWidget(
+                Banner(
+                    "warning",
+                    "One of the inspections had no WAF subnets, so only the DNS answers are "
+                    "compared.",
+                )
+            )
+        elif comparison.subnets_differ:
             self.body.addWidget(
                 Banner(
                     "warning",

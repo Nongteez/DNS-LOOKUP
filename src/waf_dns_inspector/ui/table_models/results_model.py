@@ -37,7 +37,7 @@ COLUMNS = (
     Column("ip", "Resolved IP", 210, lambda r: ", ".join(m.ip for m in r.ips)),
     Column("subnet", "Matched Subnet", 140, lambda r: ", ".join(r.matched_subnets)),
     Column("cname", "CNAME", 180, lambda r: r.cname_text),
-    Column("dns", "DNS Status", 110, lambda r: r.dns_status.label),
+    Column("dns", "DNS Status", 134, lambda r: r.dns_status.label),
     Column(
         "duration",
         "Duration",
@@ -51,8 +51,15 @@ COLUMNS = (
 COLUMN_INDEX = {c.key: i for i, c in enumerate(COLUMNS)}
 # These say the same in every row unless several resolvers are compared.
 COMPARE_COLUMNS = ("resolver", "requested")
+# Empty when the inspection has no WAF subnets.
+SUBNET_COLUMNS = ("subnet",)
 # Domain and actions cannot be hidden.
 OPTIONAL_COLUMNS = [c for c in COLUMNS if c.key not in ("domain", "actions")]
+
+
+def _dns_failed(result: LookupResult) -> bool:
+    """Without a WAF status, the DNS column has to show that there is no address."""
+    return result.waf_status is not result.outcome
 
 
 class ResultsModel(QAbstractTableModel):
@@ -106,18 +113,22 @@ class ResultsModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.DecorationRole:
             if column.key == "waf":
                 return theme().icon(*WAF_STYLE[result.waf_status])
+            if column.key == "dns" and _dns_failed(result):
+                return theme().icon(*WAF_STYLE[result.outcome])
             if column.key == "actions":
                 return theme().icon("ellipsis", "text_muted")
         if role == Qt.ItemDataRole.ForegroundRole:
             if column.key == "waf":
                 return theme().color(WAF_STYLE[result.waf_status][1])
+            if column.key == "dns" and _dns_failed(result):
+                return theme().color(WAF_STYLE[result.outcome][1])
             if column.key not in ("domain", "ip"):
                 return theme().color("text_secondary")
         if role == Qt.ItemDataRole.ToolTipRole:
             if column.key == "actions":
                 return "Actions"
             if column.key == "ip":
-                return "\n".join(f"{m.ip}  →  {m.subnet or 'no match'}" for m in result.ips)
+                return "\n".join(f"{m.ip}  →  {result.subnet_text(m)}" for m in result.ips)
             if column.key in ("waf", "dns"):
                 return tooltip(result.message or column.text(result))
             return tooltip(column.text(result))
@@ -159,7 +170,7 @@ class ResultsFilter(QSortFilterProxyModel):
 
     def filterAcceptsRow(self, row: int, parent: QModelIndex) -> bool:
         result = self._model.results[row]
-        if self._statuses and result.waf_status not in self._statuses:
+        if self._statuses and result.outcome not in self._statuses:
             return False
         if self.target and (result.resolver, result.requested_server) != (
             self.target.name,

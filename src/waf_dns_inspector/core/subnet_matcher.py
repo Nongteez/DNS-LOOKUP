@@ -6,6 +6,7 @@ import ipaddress
 import re
 from collections.abc import Iterable, Sequence
 
+from waf_dns_inspector.core.validators import split_lines
 from waf_dns_inspector.models.lookup_result import IpMatch, WafStatus
 from waf_dns_inspector.models.subnet import IPNetwork, LineIssue, SubnetAnalysis, SubnetRule
 
@@ -18,7 +19,7 @@ def parse_subnets(text: str) -> SubnetAnalysis:
     errors: list[LineIssue] = []
     duplicates: list[LineIssue] = []
     seen: set[IPNetwork] = set()
-    for number, line in enumerate(text.splitlines(), start=1):
+    for number, line in enumerate(split_lines(text), start=1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
@@ -50,6 +51,10 @@ class SubnetMatcher:
 
     def __init__(self, rules: Iterable[SubnetRule]) -> None:
         self._rules = sorted(rules, key=lambda r: r.network.prefixlen, reverse=True)
+
+    @property
+    def has_rules(self) -> bool:
+        return bool(self._rules)
 
     def match(self, ip: str) -> IpMatch:
         address = ipaddress.ip_address(ip)

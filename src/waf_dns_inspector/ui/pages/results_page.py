@@ -50,6 +50,7 @@ from waf_dns_inspector.ui.table_models.results_model import (
     COLUMNS,
     COMPARE_COLUMNS,
     OPTIONAL_COLUMNS,
+    SUBNET_COLUMNS,
     ResultsFilter,
     ResultsModel,
 )
@@ -58,6 +59,11 @@ from waf_dns_inspector.ui.themes.tokens import Size, Space
 from waf_dns_inspector.workers.worker_manager import RunState
 
 _RETRYABLE = (WafStatus.ERROR, WafStatus.CANCELLED)
+_MATCH_NOTE = (
+    "A match shows that DNS points to a configured Internal WAF network. It does not prove that "
+    "web traffic passes through the WAF."
+)
+_DNS_ONLY_NOTE = "No Internal WAF subnets were configured, so the WAF status was not evaluated."
 
 
 class ResultsPage(QWidget):
@@ -82,7 +88,7 @@ class ResultsPage(QWidget):
                 "network",
                 "No results yet",
                 "Run NSLookup to look up every domain and compare the answers with your "
-                "Internal WAF subnets.",
+                "Internal WAF subnets, if you entered any.",
                 Button("Run NSLookup", "play", on_click=self.run_requested.emit),
             )
         )
@@ -99,14 +105,8 @@ class ResultsPage(QWidget):
         layout.addWidget(self._progress_panel())
         layout.addLayout(self._toolbar())
         layout.addWidget(self._table_area(), 1)
-        layout.addWidget(
-            label(
-                "A match shows that DNS points to a configured Internal WAF network. It does not "
-                "prove that web traffic passes through the WAF.",
-                "caption",
-                wrap=True,
-            )
-        )
+        self.note = label(_MATCH_NOTE, "caption", wrap=True)
+        layout.addWidget(self.note)
         self._stack.addWidget(content)
         self.view_switch.hide()
         self.show_comparison(False)
@@ -145,9 +145,12 @@ class ResultsPage(QWidget):
         row.setSpacing(Space.LG)
         self.metrics = {}
         self._captions: dict[str, QLabel] = {}
+        self.metric_cells: dict[str, QWidget] = {}
         names = ["Total Domains", "Completed", *(n for n, _, _ in summary_parts(Summary()))]
         for name in names:
-            cell = QVBoxLayout()
+            holder = QWidget()
+            cell = QVBoxLayout(holder)
+            cell.setContentsMargins(0, 0, 0, 0)
             cell.setSpacing(0)
             value = label("0", "metric")
             value.setAccessibleName(name)
@@ -158,6 +161,7 @@ class ResultsPage(QWidget):
                 "Matched": WafStatus.MATCHED,
                 "Not Matched": WafStatus.NOT_MATCHED,
                 "Mixed": WafStatus.MIXED,
+                "Resolved": WafStatus.NOT_EVALUATED,
                 "Unresolved": WafStatus.UNRESOLVED,
                 "Errors": WafStatus.ERROR,
             }.get(name)
@@ -168,7 +172,8 @@ class ResultsPage(QWidget):
             self._captions[name] = title
             caption.addStretch()
             cell.addLayout(caption)
-            row.addLayout(cell, 1)
+            row.addWidget(holder, 1)
+            self.metric_cells[name] = holder
             self.metrics[name] = value
         box.addLayout(row)
         self.distribution = DistributionBar()
@@ -207,7 +212,8 @@ class ResultsPage(QWidget):
         menu = QMenu(self)
         self.status_actions: dict[WafStatus, QAction] = {}
         for status in WafStatus:
-            action = menu.addAction(status.label)
+            text = "Resolved, not evaluated" if status is WafStatus.NOT_EVALUATED else status.label
+            action = menu.addAction(text)
             action.setCheckable(True)
             action.toggled.connect(self._apply_status_filter)
             self.status_actions[status] = action
@@ -433,7 +439,8 @@ class ResultsPage(QWidget):
             parts.append(f"DNS: {targets[0].label}")
             servers = list(dict.fromkeys(r.server_ip for r in self.model.results if r.server_ip))
             parts.append(f"Reported server {', '.join(servers[:3]) or 'not known yet'}")
-        parts.append(f"{len(session.subnets)} WAF subnet{'s' if len(session.subnets) != 1 else ''}")
+        count = plural(len(session.subnets), "WAF subnet")
+        parts.append(count if session.has_subnets else "DNS only, WAF not evaluated")
         skipped = sum(d.domain is None for d in session.domains)
         if skipped:
             parts.append(f"{skipped} invalid line{'s' if skipped != 1 else ''} skipped")
@@ -498,8 +505,10 @@ class ResultsPage(QWidget):
         return self.comparison_table if self._comparing else self.table
 
     def _applies(self, key: str) -> bool:
-        compares = bool(self.session and self.session.dns.is_compare)
-        return compares or key not in COMPARE_COLUMNS
+        """Whether a column can say anything in the open inspection."""
+        if key in COMPARE_COLUMNS:
+            return bool(self.session and self.session.dns.is_compare)
+        return key not in SUBNET_COLUMNS or not self.session or self.session.has_subnets
 
     def _prepare_view(self, session: InspectionSession) -> None:
         """Adapt the page to an inspection with one or with several resolvers."""
@@ -508,9 +517,16 @@ class ResultsPage(QWidget):
         self.view_switch.setVisible(compares)
         self._captions["Total Domains"].setText("Total Lookups" if compares else "Total Domains")
         hidden = self._context.settings.values.hidden_columns
-        for key in COMPARE_COLUMNS:
-            self._column_actions[key].setVisible(compares)
-            self.table.setColumnHidden(COLUMN_INDEX[key], not compares or key in hidden)
+        for key in (*COMPARE_COLUMNS, *SUBNET_COLUMNS):
+            self._column_actions[key].setVisible(self._applies(key))
+            self.table.setColumnHidden(COLUMN_INDEX[key], not self._applies(key) or key in hidden)
+        for name in ("Matched", "Not Matched", "Mixed"):
+            self.metric_cells[name].setVisible(session.has_subnets)
+        self.metric_cells["Resolved"].setVisible(not session.has_subnets)
+        for status in (WafStatus.MATCHED, WafStatus.NOT_MATCHED, WafStatus.MIXED):
+            self.status_actions[status].setVisible(session.has_subnets)
+        self.status_actions[WafStatus.NOT_EVALUATED].setVisible(not session.has_subnets)
+        self.note.setText(_MATCH_NOTE if session.has_subnets else _DNS_ONLY_NOTE)
         self.details.set_targets(targets if compares else [])
         for action in self._target_group.actions():
             self._target_group.removeAction(action)
@@ -612,7 +628,7 @@ class ResultsPage(QWidget):
         return [self.filter.result_at(row) for row in rows]
 
     def failed_positions(self) -> list[int]:
-        return [r.position for r in self.model.results if r.waf_status in _RETRYABLE]
+        return [r.position for r in self.model.results if r.outcome in _RETRYABLE]
 
     def _copy(self, text: str, message: str) -> None:
         QGuiApplication.clipboard().setText(text)

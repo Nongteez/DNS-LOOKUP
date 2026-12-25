@@ -78,3 +78,16 @@ def test_profile_name():
     for bad in ("", "   ", "x" * 81, "a\x00b"):
         with pytest.raises(ValidationError):
             validate_name(bad)
+
+
+@pytest.mark.parametrize(
+    "text", ["straße.example.com", "βόλος.example.com", "a\u200db.example.com"]
+)
+def test_ambiguous_letters_are_not_silently_changed(text):
+    with pytest.raises(ValidationError, match="xn--"):
+        normalize_domain(text)
+
+
+def test_line_numbers_match_the_editor():
+    entries = analyze_domains("a.example.com\x0cb\r\nb.example.com\n\nc.example.com")
+    assert [(e.line, e.is_usable) for e in entries] == [(1, False), (2, True), (4, True)]

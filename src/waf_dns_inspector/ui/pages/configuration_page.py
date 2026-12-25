@@ -57,6 +57,7 @@ class ConfigurationPage(QWidget):
         self._context = context
         self._profile: Profile | None = None
         self._loading = False
+        self._dirty = False  # edits that are not stored yet
         self.entries: list[DomainEntry] = []
         self._analysis = QTimer(self, singleShot=True, interval=250)
         self._analysis.timeout.connect(self._analyze)
@@ -127,7 +128,9 @@ class ConfigurationPage(QWidget):
         box.addWidget(label("Internal WAF subnets", "section"))
         box.addWidget(
             label(
-                "One CIDR range or IP address per line. A label may follow it.", "muted", wrap=True
+                "Optional. One CIDR range or IP address per line; a label may follow it.",
+                "muted",
+                wrap=True,
             )
         )
         self.subnets = LineEditor(
@@ -216,6 +219,7 @@ class ConfigurationPage(QWidget):
     def load(self, profile: Profile) -> None:
         self.flush()
         self._loading = True
+        self._dirty = False
         self._profile = profile
         self.domains.setPlainText(profile.domain_text)
         self.subnets.setPlainText(profile.subnet_text)
@@ -229,11 +233,13 @@ class ConfigurationPage(QWidget):
 
     def _edited(self) -> None:
         if not self._loading:
+            self._dirty = True
             self._analysis.start()
             self._save.start()
 
     def _dns_changed(self) -> None:
         if not self._loading:
+            self._dirty = True
             self._save.start()
             self._analyze()
 
@@ -244,10 +250,14 @@ class ConfigurationPage(QWidget):
         self._dns_changed()
 
     def flush(self) -> bool:
-        """Save pending edits now. Returns False if they could not be stored."""
-        if self._profile is None or not self._save.isActive():
-            return True
+        """Save pending edits now. Returns False if they could not be stored.
+
+        The timer cannot tell whether there are edits: it is already inactive when
+        it calls this method.
+        """
         self._save.stop()
+        if self._profile is None or not self._dirty:
+            return True
         profile = self._profile
         profile.domain_text = self.domains.toPlainText()
         profile.subnet_text = self.subnets.toPlainText()
@@ -258,14 +268,21 @@ class ConfigurationPage(QWidget):
         except AppError as exc:
             show_error(self, str(exc), "The profile could not be saved")
             return False
+        self._dirty = False
         self.changed.emit()
         return True
 
     def discard(self) -> None:
         """Forget the profile without saving, for example after a restore."""
+        self._dirty = False
         self._save.stop()
         self._analysis.stop()
         self._profile = None
+
+    def commit(self) -> bool:
+        """Make the stored profile and `entries` match the editors before a run."""
+        self._analyze()
+        return self.flush()
 
     # -- analysis ----------------------------------------------------------------
 
@@ -303,6 +320,9 @@ class ConfigurationPage(QWidget):
             self.subnet_status.setText(f"Line {result.errors[0].line}: {result.errors[0].message}")
             return
         set_role(self.subnet_status, "caption")
+        if not result.rules:
+            self.subnet_status.setText("No subnets: DNS lookup only, WAF status is not evaluated.")
+            return
         text = plural(len(result.rules), "subnet")
         if result.duplicates:
             text += f"  ·  line {result.duplicates[0].line}: {result.duplicates[0].message}"

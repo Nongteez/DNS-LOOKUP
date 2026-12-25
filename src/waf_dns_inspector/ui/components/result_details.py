@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from waf_dns_inspector.core.clock import local_text
-from waf_dns_inspector.models.lookup_result import LookupResult, WafStatus
+from waf_dns_inspector.models.lookup_result import IpMatch, LookupResult, WafStatus
 from waf_dns_inspector.models.resolver import DnsTarget
 from waf_dns_inspector.ui.components.basic import Button, IconLabel, label, line, scroll
 from waf_dns_inspector.ui.status_style import WAF_STYLE
@@ -125,7 +125,7 @@ class ResultDetails(QFrame):
         if result.ips:
             for index, match in enumerate(result.ips):
                 grid.addWidget(label("Resolved IP" if not index else "", "muted"), row, 0)
-                grid.addWidget(self._ip_row(match.ip, match.subnet, match.label), row, 1)
+                grid.addWidget(self._ip_row(result, match), row, 1)
                 row += 1
         else:
             fact("Resolved IP", "None")
@@ -149,17 +149,22 @@ class ResultDetails(QFrame):
         self._facts = facts
 
     @staticmethod
-    def _ip_row(ip: str, subnet: str | None, name: str) -> QWidget:
+    def _ip_row(result: LookupResult, match: IpMatch) -> QWidget:
         widget = QWidget()
         layout = QHBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(Space.SM)
-        style = ("circle-check", "success") if subnet else ("circle-x", "danger")
+        if result.waf_status is WafStatus.NOT_EVALUATED:
+            style = WAF_STYLE[WafStatus.NOT_EVALUATED]
+        else:
+            style = WAF_STYLE[WafStatus.MATCHED if match.subnet else WafStatus.NOT_MATCHED]
         layout.addWidget(IconLabel(*style), 0, Qt.AlignmentFlag.AlignTop)
         text = QVBoxLayout()
         text.setSpacing(0)
-        text.addWidget(label(ip, "mono", selectable=True))
-        where = f"in {subnet}{f' ({name})' if name else ''}" if subnet else "no matching subnet"
+        text.addWidget(label(match.ip, "mono", selectable=True))
+        where = result.subnet_text(match)
+        if match.subnet:
+            where = f"in {match.subnet}" + (f" ({match.label})" if match.label else "")
         text.addWidget(label(where, "caption", wrap=True))
         layout.addLayout(text, 1)
         return widget

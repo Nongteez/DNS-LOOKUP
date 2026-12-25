@@ -138,10 +138,10 @@ def test_edits_do_not_leak_between_profiles(window, context, profile):
 
 def test_invalid_configuration_explains_itself(window, context, profile):
     window.open_profile(profile.id)
-    window.workspace.configuration.subnets.setPlainText("")
+    window.workspace.configuration.domains.setPlainText("bad entry")
     said = answer_dialog(press("Close"))
     window.workspace.run()
-    assert any("at least one Internal WAF subnet" in t for t in said)
+    assert any("at least one valid domain" in t for t in said)
     assert not context.inspections.is_running
 
 

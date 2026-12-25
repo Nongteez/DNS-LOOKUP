@@ -30,7 +30,7 @@ def _answer_tooltip(result: LookupResult | None) -> str:
     if result is None:
         return ""
     lines = [f"{result.waf_status.label}  ·  {result.dns_status.label}"]
-    lines += [f"{m.ip}  →  {m.subnet or 'no match'}" for m in result.ips]
+    lines += [f"{m.ip}  →  {result.subnet_text(m)}" for m in result.ips]
     if result.cname_text:
         lines.append(f"CNAME: {result.cname_text}")
     return tooltip("\n".join(lines))
@@ -91,7 +91,7 @@ class ComparisonModel(QAbstractTableModel):
             if column == DIFFERENCES and row.differences:
                 return theme().icon("git-compare-arrows", "warning")
             if result:
-                return theme().icon(*WAF_STYLE[result.waf_status])
+                return theme().icon(*WAF_STYLE[result.outcome])
         if role == Qt.ItemDataRole.ForegroundRole and column == DIFFERENCES:
             return theme().color("warning" if row.differences else "text_muted")
         if role == Qt.ItemDataRole.AccessibleTextRole and result:

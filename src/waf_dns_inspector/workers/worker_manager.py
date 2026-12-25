@@ -130,8 +130,6 @@ class InspectionController(QObject):
         if subnets.errors:
             first = subnets.errors[0]
             raise ValidationError(f"Fix the subnet on line {first.line}: {first.message}")
-        if not subnets.rules:
-            raise ValidationError("Add at least one Internal WAF subnet first.")
         targets = validate_dns_config(profile.dns)
         if not public_confirmed and any(t.is_public for t in targets):
             raise ConfirmationRequired

@@ -12,6 +12,7 @@ WAF_STYLE: dict[WafStatus, tuple[str, str]] = {
     WafStatus.MIXED: ("triangle-alert", "warning"),
     WafStatus.UNRESOLVED: ("circle-question-mark", "neutral"),
     WafStatus.ERROR: ("circle-alert", "error"),
+    WafStatus.NOT_EVALUATED: ("circle-minus", "info"),
     WafStatus.PENDING: ("clock", "text_muted"),
     WafStatus.RUNNING: ("loader-circle", "info"),
     WafStatus.CANCELLED: ("ban", "text_muted"),
@@ -31,6 +32,7 @@ def summary_parts(summary: Summary) -> list[tuple[str, int, str]]:
         ("Matched", summary.matched, "success"),
         ("Not Matched", summary.not_matched, "danger"),
         ("Mixed", summary.mixed, "warning"),
+        ("Resolved", summary.not_evaluated, "info"),  # DNS-only inspections
         ("Unresolved", summary.unresolved, "neutral"),
         ("Errors", summary.error, "error"),
     ]

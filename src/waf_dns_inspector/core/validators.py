@@ -19,6 +19,15 @@ _WINDOWS_RESERVED = {
 }  # fmt: skip
 
 
+# IDNA 2003, which Python implements, turns these into other letters or drops them.
+_AMBIGUOUS = frozenset("ßẞς\u200c\u200d")
+
+
+def split_lines(text: str) -> list[str]:
+    """Lines as an editor numbers them; str.splitlines() also splits at rare characters."""
+    return re.split(r"\r\n|\r|\n", text)
+
+
 def normalize_domain(raw: str) -> str:
     """Return the lowercase ASCII form of a domain, or raise ValidationError.
 
@@ -37,6 +46,8 @@ def normalize_domain(raw: str) -> str:
     if ":" in text:
         raise ValidationError("Contains a port or colon; enter only the host name")
     text = text.removesuffix(".").lower()
+    if _AMBIGUOUS.intersection(text):
+        raise ValidationError("Has a letter with two possible encodings; enter the xn-- form")
     if not text.isascii():
         try:
             text = text.encode("idna").decode("ascii").lower()
@@ -61,7 +72,7 @@ def analyze_domains(text: str) -> list[DomainEntry]:
     """Classify every non-empty line. Nothing is dropped."""
     entries: list[DomainEntry] = []
     seen: set[str] = set()
-    for number, line in enumerate(text.splitlines(), start=1):
+    for number, line in enumerate(split_lines(text), start=1):
         if not line.strip():
             continue
         try:

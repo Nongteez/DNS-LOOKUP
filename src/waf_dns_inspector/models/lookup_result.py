@@ -60,10 +60,11 @@ class WafStatus(StrEnum):
     PENDING = "pending"
     RUNNING = "running"
     CANCELLED = "cancelled"
+    NOT_EVALUATED = "not_evaluated"  # the inspection has no WAF subnets
 
     @property
     def label(self) -> str:
-        return self.value.replace("_", " ").capitalize().replace("Not matched", "Not Matched")
+        return self.value.replace("_", " ").title()
 
     @property
     def is_final(self) -> bool:
@@ -104,6 +105,23 @@ class LookupResult:
     resolver: str = SYSTEM.name
     requested_server: str = ""
     earlier_output: str = ""  # raw output of the attempts before the last one
+
+    @property
+    def outcome(self) -> WafStatus:
+        """The status to count, filter and retry by.
+
+        Without WAF subnets `waf_status` is always Not Evaluated, so the DNS status
+        tells whether the lookup was resolved, unresolved or failed.
+        """
+        if self.waf_status is not WafStatus.NOT_EVALUATED or self.dns_status is DnsStatus.RESOLVED:
+            return self.waf_status
+        return WafStatus.UNRESOLVED if self.dns_status.is_answer else WafStatus.ERROR
+
+    def subnet_text(self, match: IpMatch) -> str:
+        """Where an address was found, in words."""
+        if self.waf_status is WafStatus.NOT_EVALUATED:
+            return "not evaluated"
+        return match.subnet or "no matching subnet"
 
     @property
     def requested_text(self) -> str:

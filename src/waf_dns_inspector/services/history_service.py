@@ -44,6 +44,11 @@ class Comparison:
         return {s.network for s in self.older.subnets} != {s.network for s in self.newer.subnets}
 
     @property
+    def evaluation_differs(self) -> bool:
+        """Only one of the inspections had WAF subnets."""
+        return self.older.has_subnets != self.newer.has_subnets
+
+    @property
     def resolvers_differ(self) -> bool:
         return set(self.older.dns.targets) != set(self.newer.dns.targets)
 
@@ -125,7 +130,9 @@ def compare_results(old: LookupResult | None, new: LookupResult | None) -> tuple
     if new is None:
         return (Change.REMOVED,)
     changes = []
-    if old.waf_status is not new.waf_status:
+    # Without subnets there is no WAF status, so only what DNS said can change.
+    evaluated = WafStatus.NOT_EVALUATED not in (old.waf_status, new.waf_status)
+    if old.waf_status is not new.waf_status if evaluated else old.dns_status is not new.dns_status:
         changes.append(Change.STATUS)
     # A timeout or a cancelled lookup must not be shown as "all addresses were removed".
     if old.dns_status.is_answer and new.dns_status.is_answer:
@@ -133,6 +140,6 @@ def compare_results(old: LookupResult | None, new: LookupResult | None) -> tuple
             changes.append(Change.IPS)
         if old.cname_chain != new.cname_chain:
             changes.append(Change.CNAME)
-        if set(old.matched_subnets) != set(new.matched_subnets):
+        if evaluated and set(old.matched_subnets) != set(new.matched_subnets):
             changes.append(Change.SUBNETS)
     return tuple(changes)

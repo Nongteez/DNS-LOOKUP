@@ -60,12 +60,14 @@ class LookupService:
     def _to_result(self, pending: LookupResult, lookup: Lookup, retries: int) -> LookupResult:
         parsed = lookup.parsed
         matches = self._matcher.match_all(parsed.addresses)
-        if parsed.status is DnsStatus.RESOLVED:
+        if parsed.status is DnsStatus.CANCELLED:
+            status = WafStatus.CANCELLED
+        elif not self._matcher.has_rules:
+            status = WafStatus.NOT_EVALUATED
+        elif parsed.status is DnsStatus.RESOLVED:
             status = classify(matches)
         elif parsed.status in _UNRESOLVED:
             status = WafStatus.UNRESOLVED
-        elif parsed.status is DnsStatus.CANCELLED:
-            status = WafStatus.CANCELLED
         else:
             status = WafStatus.ERROR
         return replace(

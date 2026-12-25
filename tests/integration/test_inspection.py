@@ -122,7 +122,7 @@ def test_snapshot_does_not_follow_the_profile(qtbot, controller, sessions, servi
 def test_invalid_input_never_starts(controller, runner, profile):
     for field, value in [
         ("domain_text", "bad"),
-        ("subnet_text", ""),
+        ("subnet_text", "main site"),
         ("subnet_text", "10.0.0.1/8"),
     ]:
         old = getattr(profile, field)

@@ -8,6 +8,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from waf_dns_inspector.app import AppContext
+from waf_dns_inspector.core.clock import plural
 from waf_dns_inspector.core.errors import AppError, ConfirmationRequired
 from waf_dns_inspector.models.inspection import InspectionSession
 from waf_dns_inspector.models.profile import Profile
@@ -137,7 +138,7 @@ class WorkspacePage(QWidget):
     def run(self) -> None:
         if not self.profile or self._context.inspections.is_running:
             return
-        if not self.configuration.flush():
+        if not self.configuration.commit():
             return
         invalid = [e for e in self.configuration.entries if e.domain is None]
         usable = sum(e.is_usable for e in self.configuration.entries)
@@ -148,7 +149,7 @@ class WorkspacePage(QWidget):
                 self,
                 "Some lines are not valid domains",
                 f"{len(invalid)} line{'s' if len(invalid) != 1 else ''} will be skipped, starting "
-                f"with line {invalid[0].line}. The other {usable:,} domains will be looked up.",
+                f"with line {invalid[0].line}. {plural(usable, 'valid domain')} will be looked up.",
                 "Run Anyway",
             )
         ):

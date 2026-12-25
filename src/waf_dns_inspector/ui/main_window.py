@@ -132,6 +132,9 @@ class MainWindow(QMainWindow):
             button.setChecked(position == active)
 
     def open_profile(self, profile_id: str, session: InspectionSession | None = None) -> None:
+        # Before reading: the profile may be the one that is being edited.
+        if not self.workspace.configuration.flush():
+            return
         try:
             profile = self._context.profiles.get(profile_id)
         except AppError as exc:
@@ -246,7 +249,15 @@ class MainWindow(QMainWindow):
         ):
             event.ignore()
             return
-        self.workspace.configuration.flush()
+        if not self.workspace.configuration.flush() and not confirm(
+            self,
+            "Close without saving?",
+            "The latest changes to this profile could not be saved and will be lost.",
+            "Close Anyway",
+            danger=True,
+        ):
+            event.ignore()
+            return
         self._context.settings.values.window_geometry = (
             self.saveGeometry().toBase64().data().decode("ascii")
         )

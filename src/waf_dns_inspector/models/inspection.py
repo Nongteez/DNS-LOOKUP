@@ -48,14 +48,16 @@ class Summary:
     unresolved: int = 0
     error: int = 0
     cancelled: int = 0
+    not_evaluated: int = 0  # resolved, but the inspection has no WAF subnets
 
     @property
     def completed(self) -> int:
-        return self.matched + self.not_matched + self.mixed + self.unresolved + self.error
+        evaluated = self.matched + self.not_matched + self.mixed
+        return evaluated + self.not_evaluated + self.unresolved + self.error
 
     @classmethod
     def of(cls, results: Iterable[LookupResult]) -> Summary:
-        counts = Counter(r.waf_status for r in results)
+        counts = Counter(r.outcome for r in results)
         return cls(
             total=sum(counts.values()),
             matched=counts[WafStatus.MATCHED],
@@ -64,6 +66,7 @@ class Summary:
             unresolved=counts[WafStatus.UNRESOLVED],
             error=counts[WafStatus.ERROR],
             cancelled=counts[WafStatus.CANCELLED],
+            not_evaluated=counts[WafStatus.NOT_EVALUATED],
         )
 
 
@@ -81,6 +84,11 @@ class InspectionSession:
     status: SessionStatus = SessionStatus.RUNNING
     summary: Summary = field(default_factory=Summary)
     parent_id: str | None = None
+
+    @property
+    def has_subnets(self) -> bool:
+        """False for a DNS-only inspection, which has no WAF evaluation."""
+        return bool(self.subnets)
 
     @property
     def domain_count(self) -> int:
