@@ -1,0 +1,322 @@
+"""Collect the content of a report. `export_service` writes it in every format."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+
+from waf_dns_inspector.analysis.base_analyzer import RuleAnalyzer
+from waf_dns_inspector.analysis.dns_comparison import (
+    DomainComparison,
+    ResolverComparison,
+    compare_resolvers,
+)
+from waf_dns_inspector.analysis.registry import rule_module
+from waf_dns_inspector.core.clock import local_text
+from waf_dns_inspector.core.validators import split_lines
+from waf_dns_inspector.models.analysis_result import AnalysisRow, AnalysisSession
+from waf_dns_inspector.models.inspection import InspectionSession, Summary
+from waf_dns_inspector.models.lookup_result import LookupResult
+
+DNS_NOTE = "This report shows what the DNS servers answered. It contains no analysis."
+
+
+@dataclass(frozen=True, slots=True)
+class Column:
+    title: str
+    width: int
+    is_status: bool = False
+
+
+@dataclass(slots=True)
+class Table:
+    title: str
+    columns: list[Column]
+    rows: list[list[object]]
+    is_lookups: bool = False  # the text format shows these together with the raw output
+
+
+@dataclass(slots=True)
+class Report:
+    title: str
+    file_kind: str
+    profile_name: str
+    facts: list[tuple[str, object]]
+    tables: list[Table]
+    csv: Table
+    notes: list[str]
+    raw: list[LookupResult] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisData:
+    session: AnalysisSession
+    rows: list[AnalysisRow]
+
+
+type _Field[T] = tuple[str, int, Callable[[T], object]]
+
+_IDENTITY: tuple[_Field[LookupResult], ...] = (
+    ("No.", 6, lambda r: r.position + 1),
+    ("Domain", 40, lambda r: r.domain),
+)
+_SERVER: tuple[_Field[LookupResult], ...] = (
+    ("DNS Provider", 20, lambda r: r.resolver),
+    ("Requested DNS Server", 22, lambda r: r.requested_text),
+)
+LOOKUP_FIELDS: tuple[_Field[LookupResult], ...] = (
+    *_IDENTITY,
+    ("Original Input", 40, lambda r: r.original),
+    *_SERVER,
+    ("DNS Status", 18, lambda r: r.dns_status.label),
+    ("Resolved IPv4", 22, lambda r: "\n".join(r.ipv4)),
+    ("Resolved IPv6", 34, lambda r: "\n".join(r.ipv6)),
+    ("CNAME Chain", 44, lambda r: "\n".join(r.cname_chain[1:])),
+    ("Reported Server Name", 26, lambda r: r.server_name),
+    ("Reported Server IP", 20, lambda r: r.server_ip),
+    ("Duration (ms)", 14, lambda r: r.duration_ms),
+    ("Retries", 9, lambda r: r.retry_count),
+    ("Exit Code", 10, lambda r: "" if r.exit_code is None else r.exit_code),
+    ("Timestamp", 20, lambda r: local_text(r.timestamp, "")),
+    ("Message", 48, lambda r: r.message),
+)
+
+
+def dns_report(
+    session: InspectionSession, results: Sequence[LookupResult], scope: str = "All results"
+) -> Report:
+    table = _lookup_table(results)
+    return Report(
+        "DNS RESULTS",
+        "DNS_Report",
+        session.profile_name,
+        [*_inspection_facts(session, results, scope), *_dns_counts(results)],
+        [table],
+        _with_constants(table, [("Inspection Date", local_text(session.started_at))]),
+        [DNS_NOTE],
+        list(results),
+    )
+
+
+def analysis_report(
+    session: InspectionSession, data: AnalysisData, scope: str = "All results"
+) -> Report:
+    module = rule_module(data.session.module_id)
+    table = _analysis_table(module, data.rows)
+    lookups = [row.lookup for row in data.rows]
+    counts = AnalysisSession.count_all(row.analysis for row in data.rows)
+    constants = [
+        ("Analysis Module", module.name),
+        ("Reference Configuration", data.session.config_name),
+        ("Inspection Date", local_text(session.started_at)),
+        ("Analysis Date", local_text(data.session.created_at)),
+    ]
+    return Report(
+        f"{module.name.upper()} ANALYSIS",
+        f"{module.name.removesuffix(' Analysis').replace(' ', '_')}_Analysis",
+        session.profile_name,
+        [
+            *constants[:2],
+            constants[3],
+            *_inspection_facts(session, lookups, scope),
+            *((f"{s.label} Count", counts.get(s.value, 0)) for s in module.statuses),
+        ],
+        [table, _rules_table([data])],
+        _with_constants(table, constants),
+        [module.note],
+    )
+
+
+def comparison_report(
+    session: InspectionSession, rows: Sequence[DomainComparison], scope: str = "All results"
+) -> Report:
+    table = _comparison_table(session, rows)
+    lookups = [r for row in rows for r in row.results if r]
+    return Report(
+        "DNS RESOLVER COMPARISON",
+        "Resolver_Comparison",
+        session.profile_name,
+        [
+            ("Analysis Module", ResolverComparison.name),
+            *_inspection_facts(session, lookups, scope),
+            _difference_count(rows),
+        ],
+        [table],
+        _with_constants(
+            table,
+            [
+                ("Analysis Module", ResolverComparison.name),
+                ("Inspection Date", local_text(session.started_at)),
+            ],
+        ),
+        [ResolverComparison.note],
+    )
+
+
+def combined_report(
+    session: InspectionSession,
+    results: Sequence[LookupResult],
+    analyses: Sequence[AnalysisData],
+) -> Report:
+    """DNS results, the given analyses and the resolver comparison in one report."""
+    lookups = _lookup_table(results)
+    facts = [*_inspection_facts(session, results, "All results"), *_dns_counts(results)]
+    tables, notes, extra = [lookups], [], []
+    for data in analyses:
+        module = rule_module(data.session.module_id)
+        tables.append(_analysis_table(module, data.rows))
+        notes.append(f"{module.name}: {module.note}")
+        when = local_text(data.session.created_at)
+        counts = "\n".join(f"{s.label}: {data.session.count(s)}" for s in module.statuses)
+        facts += [
+            (f"{module.name} Configuration", data.session.config_name),
+            (f"{module.name} Analysis Date", when),
+            (f"{module.name} Result", counts),
+        ]
+        by_position = {row.lookup.position: row.analysis for row in data.rows}
+        extra.append((module, data.session, when, by_position))
+    if session.dns.is_compare:
+        rows = compare_resolvers(results, session.dns.targets)
+        tables.append(_comparison_table(session, rows))
+        facts.append(_difference_count(rows))
+        notes.append(f"{ResolverComparison.name}: {ResolverComparison.note}")
+    if analyses:
+        tables.append(_rules_table(analyses))
+    flat = _with_constants(lookups, [("Inspection Date", local_text(session.started_at))])
+    for module, analysis, when, by_position in extra:
+        flat.columns += [
+            Column(f"{module.name}: {title}", 24)
+            for title in ("Status", "Matched Rule", "Configuration", "Analysis Date")
+        ]
+        for result, row in zip(results, flat.rows, strict=True):
+            found = by_position.get(result.position)
+            row += [
+                found.status.label if found else "",
+                "\n".join(found.matched_rules) if found else "",
+                analysis.config_name,
+                when,
+            ]
+    return Report(
+        "COMBINED INSPECTION REPORT",
+        "Combined_Report",
+        session.profile_name,
+        facts,
+        tables,
+        flat,
+        notes or [DNS_NOTE],
+        list(results),
+    )
+
+
+def _inspection_facts(
+    session: InspectionSession, results: Sequence[LookupResult], scope: str
+) -> list[tuple[str, object]]:
+    servers = dict.fromkeys(r.server_ip for r in results if r.server_ip)
+    return [
+        ("Profile Name", session.profile_name),
+        ("Inspection Date", local_text(session.started_at)),
+        ("Inspection Status", session.status.label),
+        ("Scope", scope),
+        ("DNS Configuration", session.dns.describe()),
+        ("Reported DNS Server", "\n".join(servers) or "Not reported"),
+        ("Total Domains", len({r.domain for r in results})),
+        ("Total Lookups", len(results)),
+    ]
+
+
+def _dns_counts(results: Sequence[LookupResult]) -> list[tuple[str, object]]:
+    summary = Summary.of(results)
+    return [
+        ("Resolved Count", summary.resolved),
+        ("Unresolved Count", summary.unresolved),
+        ("Error Count", summary.error),
+        ("Cancelled Count", summary.cancelled),
+    ]
+
+
+def _difference_count(rows: Sequence[DomainComparison]) -> tuple[str, object]:
+    different = sum(bool(row.differences) for row in rows)
+    return "Domains with Differences", f"{different} of {len(rows)}"
+
+
+def _lookup_table(results: Sequence[LookupResult]) -> Table:
+    return Table(
+        "DNS Results",
+        [Column(name, width, name == "DNS Status") for name, width, _ in LOOKUP_FIELDS],
+        [[value(r) for _, _, value in LOOKUP_FIELDS] for r in results],
+        is_lookups=True,
+    )
+
+
+def _analysis_table(module: RuleAnalyzer, rows: Sequence[AnalysisRow]) -> Table:
+    fields: list[_Field[AnalysisRow]] = [
+        (name, width, lambda row, get=get: get(row.lookup))
+        for name, width, get in (*_IDENTITY, *_SERVER)
+    ]
+    fields += [
+        ("Analysis Status", 20, lambda row: row.analysis.status.label),
+        ("DNS Status", 18, lambda row: row.lookup.dns_status.label),
+        ("Resolved IP Addresses", 34, lambda row: "\n".join(row.lookup.ips)),
+    ]
+    if module.uses_cname:
+        fields.append(("CNAME Chain", 44, lambda row: "\n".join(row.lookup.cname_chain[1:])))
+    fields += [
+        (module.match_title, 26, lambda row: "\n".join(row.analysis.matched_rules)),
+        (
+            "Match Details",
+            48,
+            lambda row: "\n".join(f"{m.value} -> {m.text}" for m in row.analysis.matches),
+        ),
+        ("Matched IP Count", 12, lambda row: row.analysis.count_ips(matched=True)),
+        ("Unmatched IP Count", 12, lambda row: row.analysis.count_ips(matched=False)),
+        ("Message", 48, lambda row: row.analysis.message),
+    ]
+    return Table(
+        module.name,
+        [Column(name, width, name == "Analysis Status") for name, width, _ in fields],
+        [[value(row) for _, _, value in fields] for row in rows],
+    )
+
+
+def _comparison_table(session: InspectionSession, rows: Sequence[DomainComparison]) -> Table:
+    """One row per domain and a block of columns per resolver."""
+    fields: tuple[_Field[LookupResult], ...] = (
+        ("DNS Status", 14, lambda r: r.dns_status.label),
+        ("IP Addresses", 24, lambda r: "\n".join(r.ips)),
+        ("CNAME", 30, lambda r: "\n".join(r.cname_chain[1:])),
+        ("Duration (ms)", 12, lambda r: r.duration_ms),
+    )
+    columns = [Column("Domain", 40), Column("Differences", 34)]
+    columns += [
+        Column(f"{t.label}\n{name}", width, name == "DNS Status")
+        for t in session.dns.targets
+        for name, width, _ in fields
+    ]
+    cells: list[list[object]] = []
+    for row in rows:
+        blocks = [value(r) if r else "" for r in row.results for _, _, value in fields]
+        cells.append([row.domain, row.text, *blocks])
+    return Table(ResolverComparison.name, columns, cells)
+
+
+def _rules_table(analyses: Sequence[AnalysisData]) -> Table:
+    """The reference data that was used, as it was entered."""
+    rows: list[list[object]] = []
+    for data in analyses:
+        module = rule_module(data.session.module_id)
+        for item in module.fields:
+            for line in split_lines(data.session.values.get(item.key, "")):
+                if line.strip():
+                    rows.append([module.name, data.session.config_name, item.label, line.strip()])
+    names = (("Analysis Module", 24), ("Configuration", 30), ("Field", 34), ("Value", 60))
+    return Table("Reference Rules", [Column(*name) for name in names], rows)
+
+
+def _with_constants(table: Table, constants: Sequence[tuple[str, object]]) -> Table:
+    """A CSV file has no summary, so every row says where it comes from."""
+    values = [value for _, value in constants]
+    return Table(
+        table.title,
+        [*table.columns, *(Column(name, 24) for name, _ in constants)],
+        [[*row, *values] for row in table.rows],
+    )

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 from waf_dns_inspector.app import AppContext
 from waf_dns_inspector.core.clock import plural
 from waf_dns_inspector.core.errors import AppError, ConfirmationRequired
+from waf_dns_inspector.models.analysis_result import AnalysisSession
 from waf_dns_inspector.models.inspection import InspectionSession
 from waf_dns_inspector.models.profile import Profile
 from waf_dns_inspector.models.resolver import DnsTarget
@@ -70,7 +71,7 @@ class WorkspacePage(QWidget):
             header.addWidget(button)
         layout.addLayout(header)
         layout.addSpacing(Space.SM)
-        self.tabs = TabBar(["Configuration", "Results", "History"])
+        self.tabs = TabBar([("Configuration", ""), ("Results", ""), ("History", "")])
         self.tabs.changed.connect(self.show_tab)
         layout.addWidget(self.tabs)
         layout.addWidget(line())
@@ -86,14 +87,22 @@ class WorkspacePage(QWidget):
 
         self.results.retry_requested.connect(self.retry)
         self.results.run_requested.connect(self.run)
+        self.results.configure_requested.connect(lambda: self.show_tab(CONFIGURATION))
+        self.results.analysed.connect(self.history.refresh)
         self.history.view_requested.connect(self.show_session)
         context.inspections.state_changed.connect(self._update_controls)
         context.inspections.finished.connect(self._on_finished)
 
     # -- navigation ----------------------------------------------------------------
 
-    def open(self, profile: Profile, session: InspectionSession | None = None) -> None:
+    def open(
+        self,
+        profile: Profile,
+        session: InspectionSession | None = None,
+        analysis: AnalysisSession | None = None,
+    ) -> None:
         self.configuration.load(profile)
+        self.results.open_profile(profile.id)
         self.profile = profile
         self.crumb.setText(profile.name)
         self.title.setText(profile.name)
@@ -103,7 +112,7 @@ class WorkspacePage(QWidget):
         stored = self._context.history.list(profile.id)
         self.history.show_profile(profile.id)
         if session:
-            self.show_session(session)
+            self.show_session(session, analysis)
         elif stored:
             self.results.show_session(stored[0])
             self.show_tab(CONFIGURATION)
@@ -115,11 +124,16 @@ class WorkspacePage(QWidget):
     def close_profile(self) -> None:
         """Drop the open profile without saving; its data was replaced."""
         self.configuration.discard()
+        self.results.discard()
         self.results.show_empty()
         self.profile = None
 
+    def flush(self) -> bool:
+        """Save every pending edit. Returns False if something could not be stored."""
+        return self.configuration.flush() and self.results.flush()
+
     def show_tab(self, index: int) -> None:
-        self.configuration.flush()
+        self.flush()
         if index == HISTORY:
             self.history.refresh()
         self.tabs.select(index)
@@ -129,8 +143,10 @@ class WorkspacePage(QWidget):
     def current_tab(self) -> int:
         return self._pages.currentIndex()
 
-    def show_session(self, session: InspectionSession) -> None:
-        self.results.show_session(session)
+    def show_session(
+        self, session: InspectionSession, analysis: AnalysisSession | None = None
+    ) -> None:
+        self.results.show_session(session, analysis)
         self.show_tab(RESULTS)
 
     # -- execution -------------------------------------------------------------------
@@ -165,15 +181,15 @@ class WorkspacePage(QWidget):
     def retry(self, positions: list[int]) -> None:
         source = self.results.session
         if source:
-            results = list(self.results.model.results)
+            results = list(self.results.results)
             chosen = [r for r in results if r.position in set(positions)]
-            targets = dict.fromkeys(DnsTarget(r.resolver, r.requested_server) for r in chosen)
+            targets = dict.fromkeys(r.target for r in chosen)
             public = [t for t in targets if t.is_public]
             self._start(
                 lambda confirmed: self._context.inspections.retry(
                     source, results, positions, public_confirmed=confirmed
                 ),
-                len({r.domain for r in chosen if DnsTarget("", r.requested_server).is_public}),
+                len({r.domain for r in chosen if r.target.is_public}),
                 public,
             )
 

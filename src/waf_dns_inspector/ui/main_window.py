@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from waf_dns_inspector import APP_NAME, __version__
 from waf_dns_inspector.app import AppContext
 from waf_dns_inspector.core.errors import AppError
+from waf_dns_inspector.models.analysis_result import AnalysisSession
 from waf_dns_inspector.models.inspection import InspectionSession
 from waf_dns_inspector.ui.commands import (
     ABOUT_TITLE,
@@ -66,7 +67,7 @@ class MainWindow(QMainWindow):
         self.profiles.opened.connect(self.open_profile)
         self.workspace.back_requested.connect(lambda: self.navigate(PROFILES))
         self.history.view_requested.connect(self.open_session)
-        self.settings.before_data_change.connect(self.workspace.configuration.flush)
+        self.settings.before_data_change.connect(self.workspace.flush)
         self.settings.data_replaced.connect(self._data_replaced)
         context.inspections.state_changed.connect(self._update_running)
         context.inspections.finished.connect(self._inspection_finished)
@@ -118,7 +119,7 @@ class MainWindow(QMainWindow):
     # -- navigation -----------------------------------------------------------------
 
     def navigate(self, index: int) -> None:
-        if not self.workspace.configuration.flush():
+        if not self.workspace.flush():
             return
         if index == PROFILES:
             self.profiles.refresh()
@@ -131,9 +132,14 @@ class MainWindow(QMainWindow):
         for position, button in enumerate(self.nav):
             button.setChecked(position == active)
 
-    def open_profile(self, profile_id: str, session: InspectionSession | None = None) -> None:
+    def open_profile(
+        self,
+        profile_id: str,
+        session: InspectionSession | None = None,
+        analysis: AnalysisSession | None = None,
+    ) -> None:
         # Before reading: the profile may be the one that is being edited.
-        if not self.workspace.configuration.flush():
+        if not self.workspace.flush():
             return
         try:
             profile = self._context.profiles.get(profile_id)
@@ -141,11 +147,13 @@ class MainWindow(QMainWindow):
             show_error(self, str(exc))
             self.navigate(PROFILES)
             return
-        self.workspace.open(profile, session)
+        self.workspace.open(profile, session, analysis)
         self.navigate(WORKSPACE)
 
-    def open_session(self, session: InspectionSession) -> None:
-        self.open_profile(session.profile_id, session)
+    def open_session(
+        self, session: InspectionSession, analysis: AnalysisSession | None = None
+    ) -> None:
+        self.open_profile(session.profile_id, session, analysis)
 
     def _show_running(self) -> None:
         if session := self._context.inspections.session:
@@ -191,7 +199,7 @@ class MainWindow(QMainWindow):
         if self.pages.currentIndex() == PROFILES:
             self.profiles.search.setFocus()
         elif self.pages.currentIndex() == WORKSPACE and self.workspace.current_tab == RESULTS:
-            self.workspace.results.search.setFocus()
+            self.workspace.results.focus_search()
 
     def _run(self) -> None:
         if self.pages.currentIndex() == WORKSPACE:
@@ -249,7 +257,7 @@ class MainWindow(QMainWindow):
         ):
             event.ignore()
             return
-        if not self.workspace.configuration.flush() and not confirm(
+        if not self.workspace.flush() and not confirm(
             self,
             "Close without saving?",
             "The latest changes to this profile could not be saved and will be lost.",

@@ -7,8 +7,9 @@ from itertools import pairwise
 import pytest
 from openpyxl import load_workbook
 
+from waf_dns_inspector.analysis.dns_comparison import compare_resolvers
 from waf_dns_inspector.core.errors import ConfirmationRequired, ValidationError
-from waf_dns_inspector.models.lookup_result import DnsStatus, WafStatus
+from waf_dns_inspector.models.lookup_result import DnsStatus, LookupState
 from waf_dns_inspector.models.profile import ExecutionSettings
 from waf_dns_inspector.models.resolver import (
     PUBLIC_RESOLVERS,
@@ -19,7 +20,7 @@ from waf_dns_inspector.models.resolver import (
 )
 from waf_dns_inspector.services.export_service import ExportFormat, ExportService
 from waf_dns_inspector.services.history_service import Change, HistoryService
-from waf_dns_inspector.services.profile_service import ProfileService
+from waf_dns_inspector.services.reports import comparison_report, dns_report
 from waf_dns_inspector.workers.worker_manager import InspectionController
 
 LAB = Resolver("custom:1", "Lab", "192.0.2.53")
@@ -39,15 +40,9 @@ def controller(qapp, sessions, resolver):
 
 
 @pytest.fixture
-def service(profiles, sessions):
-    return ProfileService(profiles, sessions)
-
-
-@pytest.fixture
 def profile(service):
     p = service.create("Example")
     p.domain_text = "\n".join(f"h{i}.example.com" for i in range(4))
-    p.subnet_text = "10.0.14.0/24"
     p.settings = ExecutionSettings(0, 5, 1, 0, 0)
     p.dns = DnsConfig(DnsMode.COMPARE, (ResolverChoice(), *compare(LAB, BRANCH).choices))
     service.save(p)
@@ -74,11 +69,10 @@ def test_every_resolver_is_asked_for_every_domain(qtbot, controller, sessions, r
     assert [(r.resolver, r.requested_server) for r in results[:3]] == [
         ("System default", ""), ("Lab", "192.0.2.53"), ("Branch", "192.0.2.54"),
     ]  # fmt: skip
-    assert results[4].waf_status is WafStatus.NOT_MATCHED
-    assert results[3].waf_status is WafStatus.MATCHED
+    assert (results[3].ips, results[4].ips) == (["10.0.14.10"], ["10.0.15.1"])
     assert results[8].dns_status is DnsStatus.SERVFAIL
     # The address of the asked server is never an answer.
-    assert not {m.ip for r in results for m in r.ips} & {"192.0.2.53", "192.0.2.54", "10.9.9.9"}
+    assert not {ip for r in results for ip in r.ips} & {"192.0.2.53", "192.0.2.54", "10.9.9.9"}
 
 
 def test_query_delay_covers_all_resolvers_workers_and_retries(qtbot, controller, runner, profile):
@@ -113,14 +107,14 @@ def test_retry_asks_the_same_resolver(qtbot, controller, sessions, runner, profi
     runner.answers["h2.example.com", "192.0.2.53"] = "Server failed"
     first = run(qtbot, controller, lambda: controller.start(profile))
     results = sessions.results(first.id)
-    failed = [r.position for r in results if r.waf_status is WafStatus.ERROR]
+    failed = [r.position for r in results if r.state is LookupState.ERROR]
     assert failed == [7]
     runner.calls.clear()
     runner.answers.clear()
     second = run(qtbot, controller, lambda: controller.retry(first, results, failed))
     assert [server_of(c) for c in runner.calls] == ["192.0.2.53"]
     again = sessions.results(second.id)
-    assert again[7].resolver == "Lab" and again[7].waf_status is WafStatus.MATCHED
+    assert again[7].resolver == "Lab" and again[7].state is LookupState.RESOLVED
     assert sessions.results(first.id) == results
 
 
@@ -131,7 +125,7 @@ def test_cancel_during_a_comparison(qtbot, controller, sessions, runner, profile
         qtbot.waitUntil(lambda: bool(runner.calls))
         controller.cancel()
     assert done.args[0].summary.cancelled == 12
-    assert all(r.waf_status is WafStatus.CANCELLED for r in sessions.results(session.id))
+    assert all(r.state is LookupState.CANCELLED for r in sessions.results(session.id))
 
 
 def test_history_compares_the_same_resolver(qtbot, controller, sessions, runner, profile):
@@ -143,7 +137,7 @@ def test_history_compares_the_same_resolver(qtbot, controller, sessions, runner,
     assert not found.resolvers_differ and found.unchanged == 11
     (row,) = found.rows
     assert (row.domain, row.target.name) == ("h1.example.com", "Lab")
-    assert Change.STATUS in row.changes
+    assert row.changes == (Change.IPS,)
 
     profile.dns = DnsConfig(choices=(ResolverChoice(LAB),))
     third = run(qtbot, controller, lambda: controller.start(profile))
@@ -163,21 +157,28 @@ def test_exports_of_a_comparison(qtbot, controller, sessions, runner, profile, t
     session = run(qtbot, controller, lambda: controller.start(profile))
     session, results = sessions.get(session.id), sessions.results(session.id)
     exports = ExportService()
-    (path,) = exports.export(tmp_path, ExportFormat.XLSX, session, results)
+    report = comparison_report(session, compare_resolvers(results, session.dns.targets))
+    (path,) = exports.export(tmp_path, ExportFormat.XLSX, report)
     book = load_workbook(path)
     rows = list(book["Resolver Comparison"].iter_rows(values_only=True))
-    assert len(rows) == 5 and len(rows[0]) == 2 + 3 * 5
-    assert rows[0][7] == "Lab (192.0.2.53)\nWAF Status"
+    assert len(rows) == 5 and len(rows[0]) == 2 + 3 * 4
+    assert rows[0][6] == "Lab (192.0.2.53)\nDNS Status"
     assert rows[1][1] == "Same answer" and "IPs" in rows[2][1]
-    assert (rows[2][2], rows[2][7], rows[2][9]) == ("Matched", "Not Matched", "10.0.15.1")
+    assert (rows[2][3], rows[2][7]) == ("10.0.14.10", "10.0.15.1")
     summary = {r[0]: r[1] for r in book["Summary"].iter_rows(values_only=True)}
     assert (summary["Total Domains"], summary["Total Lookups"]) == (4, 12)
-    (path,) = exports.export(tmp_path, ExportFormat.CSV, session, results)
+    assert summary["Domains with Differences"] == "1 of 4"
+    (path,) = exports.export(tmp_path, ExportFormat.CSV, report)
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        table = list(csv.DictReader(stream))
+    assert table[1]["Lab (192.0.2.53): IP Addresses"] == "10.0.15.1"
+    assert table[1]["Analysis Module"] == "Resolver Comparison" and table[1]["Inspection Date"]
+    (path,) = exports.export(tmp_path, ExportFormat.TXT, report)
+    assert "1 of 4" in path.read_text("utf-8")
+
+    (path,) = exports.export(tmp_path, ExportFormat.CSV, dns_report(session, results))
     with path.open(encoding="utf-8-sig", newline="") as stream:
         table = list(csv.DictReader(stream))
     assert table[1]["DNS Provider"] == "Lab"
     assert table[1]["Requested DNS Server"] == "192.0.2.53"
     assert table[0]["Requested DNS Server"] == "System default"
-    (path,) = exports.export(tmp_path, ExportFormat.TXT, session, results)
-    text = path.read_text("utf-8")
-    assert "1 of 4 domains have different answers\n  - h1.example.com: " in text

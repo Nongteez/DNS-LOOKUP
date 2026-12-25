@@ -1,8 +1,9 @@
 import pytest
 
+from waf_dns_inspector.analysis.dns_comparison import Difference, compare_resolvers
 from waf_dns_inspector.core.errors import ValidationError
 from waf_dns_inspector.core.validators import validate_dns_config
-from waf_dns_inspector.models.lookup_result import DnsStatus, IpMatch, LookupResult, WafStatus
+from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult
 from waf_dns_inspector.models.resolver import (
     PUBLIC_RESOLVERS,
     SYSTEM,
@@ -13,7 +14,6 @@ from waf_dns_inspector.models.resolver import (
     Resolver,
     ResolverChoice,
 )
-from waf_dns_inspector.services.resolver_comparison import Difference, compare_resolvers
 from waf_dns_inspector.services.resolver_service import ResolverService
 from waf_dns_inspector.storage.repositories import PresetRepository
 
@@ -136,10 +136,9 @@ def test_presets(db):
 A, B = DnsTarget("System default"), DnsTarget("Cloudflare", "1.1.1.1")
 
 
-def result(target, dns=DnsStatus.RESOLVED, waf=WafStatus.MATCHED, ips=("10.0.14.1",), cname=()):
-    matches = [IpMatch(ip, "10.0.14.0/24" if ip.startswith("10.0.14.") else None) for ip in ips]
+def result(target, dns=DnsStatus.RESOLVED, ips=("10.0.14.1",), cname=()):
     return LookupResult(
-        0, "a.example.com", "a.example.com", waf, dns, ips=matches, cname_chain=list(cname),
+        0, "a.example.com", "a.example.com", dns, ips=list(ips), cname_chain=list(cname),
         resolver=target.name, requested_server=target.server,
     )  # fmt: skip
 
@@ -150,20 +149,20 @@ def result(target, dns=DnsStatus.RESOLVED, waf=WafStatus.MATCHED, ips=("10.0.14.
         ({}, set()),
         ({"ips": ("10.0.14.2",)}, {Difference.IPS}),
         (
-            {"ips": ("1.2.3.4",), "waf": WafStatus.NOT_MATCHED},
-            {Difference.WAF, Difference.IPS, Difference.SCOPE, Difference.SUBNETS},
+            {"ips": ("1.2.3.4",)},
+            {Difference.IPS, Difference.SCOPE},
         ),
         (
-            {"dns": DnsStatus.NXDOMAIN, "waf": WafStatus.UNRESOLVED, "ips": ()},
-            {Difference.WAF, Difference.DNS, Difference.IPS, Difference.SUBNETS},
+            {"dns": DnsStatus.NXDOMAIN, "ips": ()},
+            {Difference.DNS, Difference.IPS},
         ),
         # A timeout is a different status, but says nothing about addresses.
         (
-            {"dns": DnsStatus.TIMEOUT, "waf": WafStatus.ERROR, "ips": ()},
-            {Difference.WAF, Difference.DNS},
+            {"dns": DnsStatus.TIMEOUT, "ips": ()},
+            {Difference.DNS},
         ),
         ({"cname": ("a.example.com", "b.example.net")}, {Difference.CNAME}),
-        ({"dns": DnsStatus.CANCELLED, "waf": WafStatus.CANCELLED, "ips": ()}, set()),
+        ({"dns": DnsStatus.CANCELLED, "ips": ()}, set()),
     ],
 )
 def test_differences(other, expected):
@@ -175,8 +174,8 @@ def test_comparison_wording():
     def text(*results):
         return compare_resolvers(results, [A, B])[0].text
 
-    waiting = {"dns": DnsStatus.PENDING, "waf": WafStatus.PENDING, "ips": ()}
-    timeout = {"dns": DnsStatus.TIMEOUT, "waf": WafStatus.ERROR, "ips": ()}
+    waiting = {"dns": DnsStatus.PENDING, "ips": ()}
+    timeout = {"dns": DnsStatus.TIMEOUT, "ips": ()}
     assert text(result(A), result(B)) == "Same answer"
     assert text(result(A), result(B, **waiting)) == "Waiting"
     assert text(result(A)) == "Partial"  # a filtered export without the other resolver

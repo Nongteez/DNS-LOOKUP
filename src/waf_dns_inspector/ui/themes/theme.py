@@ -33,6 +33,7 @@ class Theme(QObject):
         super().__init__()
         self.palette: Palette = LIGHT
         self._icons: dict[tuple[str, str, int, int], QIcon] = {}
+        self._fresh = False
         # Qt stylesheets can only load arrow and check images from files.
         self._images = tempfile.TemporaryDirectory(prefix="wafdns-", ignore_cleanup_errors=True)
         QGuiApplication.styleHints().colorSchemeChanged.connect(self._refresh)
@@ -43,8 +44,10 @@ class Theme(QObject):
 
     def apply(self, mode: str) -> None:
         """`mode` is system, light or dark. Also themes the native title bar."""
+        self._fresh = False
         QGuiApplication.styleHints().setColorScheme(_SCHEMES.get(mode, Qt.ColorScheme.Unknown))
-        self._refresh()
+        if not self._fresh:  # the scheme did not change, so Qt sent no signal
+            self._refresh()
 
     def _refresh(self) -> None:
         dark = QGuiApplication.styleHints().colorScheme() is Qt.ColorScheme.Dark
@@ -71,6 +74,7 @@ class Theme(QObject):
             colors.setColor(role, QColor(value))
         app.setPalette(colors)
         app.setStyleSheet(build_stylesheet(p, self._write_images()))
+        self._fresh = True
         self.changed.emit()
 
     def _write_images(self) -> dict[str, str]:

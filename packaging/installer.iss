@@ -3,12 +3,12 @@
 [Setup]
 AppId={{7E0B9C1D-52B4-4E0C-9A43-6B7E5D0F4A11}
 AppName=WAF DNS Inspector
-AppVersion=1.1.0
+AppVersion=1.2.0
 DefaultDirName={autopf}\WAF DNS Inspector
 DefaultGroupName=WAF DNS Inspector
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=WAF-DNS-Inspector-1.1.0-Setup
+OutputBaseFilename=WAF-DNS-Inspector-1.2.0-Setup
 SetupIconFile=..\src\waf_dns_inspector\assets\app.ico
 UninstallDisplayIcon={app}\WAF DNS Inspector.exe
 Compression=lzma2

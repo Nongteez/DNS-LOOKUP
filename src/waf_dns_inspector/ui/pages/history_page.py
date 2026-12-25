@@ -1,24 +1,32 @@
-"""Stored inspections, for one profile or for all of them."""
+"""Stored inspections and their analyses, for one profile or for all of them."""
 
 from __future__ import annotations
 
 from datetime import datetime
 
 from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QMenu, QStackedLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QMenu, QSplitter, QStackedLayout, QVBoxLayout, QWidget
 
+from waf_dns_inspector.analysis.registry import module_name
 from waf_dns_inspector.app import AppContext
-from waf_dns_inspector.core.clock import duration_text, local_text
+from waf_dns_inspector.core.clock import duration_text, local_text, plural
 from waf_dns_inspector.core.errors import AppError
+from waf_dns_inspector.models.analysis_result import AnalysisSession, AnalysisStatus
 from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus
 from waf_dns_inspector.services.export_service import ExportFormat
-from waf_dns_inspector.ui.actions import Notify, add_format_actions, export_results
+from waf_dns_inspector.services.reports import AnalysisData, analysis_report, dns_report
+from waf_dns_inspector.ui.actions import (
+    Notify,
+    add_format_actions,
+    combined_report_of,
+    export_report,
+)
 from waf_dns_inspector.ui.commands import CLICK_TO_ADD
 from waf_dns_inspector.ui.components.basic import Button, EmptyState, label
 from waf_dns_inspector.ui.components.table import DataTable
 from waf_dns_inspector.ui.dialogs.base import confirm, show_error
-from waf_dns_inspector.ui.dialogs.compare_dialog import CompareDialog
-from waf_dns_inspector.ui.status_style import SESSION_STYLE
+from waf_dns_inspector.ui.dialogs.compare_dialog import AnalysisCompareDialog, CompareDialog
+from waf_dns_inspector.ui.status_style import ANALYSIS_STYLE, SESSION_STYLE
 from waf_dns_inspector.ui.table_models.list_model import ListColumn, ListModel
 from waf_dns_inspector.ui.themes.tokens import Space
 
@@ -43,28 +51,18 @@ def _domains(session: InspectionSession) -> str:
     return f"{count} × {len(session.dns.targets)}"  # noqa: RUF001
 
 
-def _applies(session: InspectionSession, name: str) -> bool:
-    """A count of matches means nothing without subnets, and the other way round."""
-    if name == "not_evaluated":
-        return not session.has_subnets
-    return session.has_subnets or name not in ("matched", "not_matched", "mixed")
-
-
-def _count(name: str, token: str) -> ListColumn[InspectionSession]:
-    title = {"not_matched": "Not Matched", "error": "Errors", "not_evaluated": "Resolved"}.get(
-        name, name.capitalize()
-    )
+def _count(name: str, title: str, token: str, width: int) -> ListColumn[InspectionSession]:
     return ListColumn(
         title,
-        {"not_matched": 92, "unresolved": 84, "mixed": 58, "error": 60}.get(name, 68),
-        lambda s: f"{getattr(s.summary, name):,}" if _applies(s, name) else "—",
+        width,
+        lambda s: f"{getattr(s.summary, name):,}",
         token=lambda s: token if getattr(s.summary, name) else "text_muted",
     )
 
 
 _COLUMNS: list[ListColumn[InspectionSession]] = [
     ListColumn("Started", 142, lambda s: local_text(s.started_at)),
-    ListColumn("Profile", 130, lambda s: s.profile_name),
+    ListColumn("Profile", 150, lambda s: s.profile_name),
     ListColumn(
         "Status",
         132,
@@ -72,25 +70,40 @@ _COLUMNS: list[ListColumn[InspectionSession]] = [
         lambda s: SESSION_STYLE[s.status],
         lambda s: SESSION_STYLE[s.status][1],
     ),
-    ListColumn("DNS", 112, _resolvers, token=lambda _: "text_secondary"),
-    ListColumn("Domains", 70, _domains, token=lambda _: "text_secondary"),
-    _count("matched", "success"),
-    _count("not_matched", "danger"),
-    _count("mixed", "warning"),
-    _count("not_evaluated", "info"),
-    _count("unresolved", "neutral"),
-    _count("error", "error"),
-    ListColumn("Duration", 68, _duration, token=lambda _: "text_secondary"),
+    ListColumn("DNS", 150, _resolvers, token=lambda _: "text_secondary"),
+    ListColumn("Domains", 74, _domains, token=lambda _: "text_secondary"),
+    _count("resolved", "Resolved", "success", 78),
+    _count("unresolved", "Unresolved", "neutral", 90),
+    _count("error", "Errors", "error", 64),
+    ListColumn("Duration", 78, _duration, token=lambda _: "text_secondary"),
 ]
 
 
-_RESOLVED = next(i for i, c in enumerate(_COLUMNS) if c.title == "Resolved")
+def _analysis_count(status: AnalysisStatus, width: int) -> ListColumn[AnalysisSession]:
+    return ListColumn(
+        status.label,
+        width,
+        lambda a: f"{a.count(status):,}",
+        token=lambda a: ANALYSIS_STYLE[status][1] if a.count(status) else "text_muted",
+    )
+
+
+_ANALYSIS_COLUMNS: list[ListColumn[AnalysisSession]] = [
+    ListColumn("Applied", 142, lambda a: local_text(a.created_at)),
+    ListColumn("Module", 140, lambda a: module_name(a.module_id)),
+    ListColumn("Configuration", 190, lambda a: a.config_name, token=lambda _: "text_secondary"),
+    _analysis_count(AnalysisStatus.MATCHED, 76),
+    _analysis_count(AnalysisStatus.NOT_MATCHED, 98),
+    _analysis_count(AnalysisStatus.MIXED, 64),
+    _analysis_count(AnalysisStatus.NOT_EVALUATED, 108),
+    _analysis_count(AnalysisStatus.INSUFFICIENT_DATA, 120),
+]
 
 
 class HistoryPage(QWidget):
     """With `standalone` it is a main page for all profiles, else a workspace tab."""
 
-    view_requested = Signal(object)  # InspectionSession
+    view_requested = Signal(object, object)  # InspectionSession, AnalysisSession or None
 
     def __init__(self, context: AppContext, notify: Notify, *, standalone: bool) -> None:
         super().__init__()
@@ -117,39 +130,104 @@ class HistoryPage(QWidget):
         )
         self.export_button = Button("Export", "download")
         menu = QMenu(self)
+        menu.addSection("DNS results")
         add_format_actions(menu, self._export)
+        menu.addSection("Combined report: DNS and latest analyses")
+        add_format_actions(menu, self._export_combined)
         self.export_button.setMenu(menu)
         self.delete_button = Button("Delete", "trash-2", on_click=self._delete)
-        for button in (self.view_button, self.compare_button, self.export_button):
+        self._title = label("DNS Inspections", "strong")
+        bar.addWidget(self._title)
+        bar.addSpacing(Space.SM)
+        for button in (
+            self.view_button,
+            self.compare_button,
+            self.export_button,
+            self.delete_button,
+        ):
             bar.addWidget(button)
-        bar.addWidget(self.delete_button)
         bar.addStretch()
         self.hint = label("", "muted")
         bar.addWidget(self.hint)
-        layout.addLayout(bar)
-
-        body = QWidget()
-        self._stack = QStackedLayout(body)
+        top = QWidget()
+        upper = QVBoxLayout(top)
+        upper.setContentsMargins(0, 0, 0, 0)
+        upper.setSpacing(Space.SM)
+        upper.addLayout(bar)
         self.model: ListModel[InspectionSession] = ListModel(_COLUMNS)
         self.table = DataTable(self.model, "Inspection history")
         for index, column in enumerate(_COLUMNS):
             self.table.setColumnWidth(index, column.width)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setColumnHidden(1, not standalone)
-        self.table.selectionModel().selectionChanged.connect(self._update_buttons)
+        self.table.selectionModel().selectionChanged.connect(self._selection_changed)
         self.table.activated_row.connect(lambda _: self._view())
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._menu)
-        self._stack.addWidget(self.table)
+        upper.addWidget(self.table, 1)
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter.setChildrenCollapsible(False)
+        splitter.setHandleWidth(Space.LG)
+        splitter.addWidget(top)
+        splitter.addWidget(self._analysis_area())
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 2)
+        body = QWidget()
+        self._stack = QStackedLayout(body)
+        self._stack.addWidget(splitter)
         self._stack.addWidget(
             EmptyState(
                 "history",
                 "No inspections yet",
-                "Every inspection is saved here automatically, together with the settings it used.",
+                "Every inspection is saved here automatically, together with its settings and "
+                "the analyses you apply to it.",
             )
         )
         layout.addWidget(body, 1)
         self._update_buttons()
+
+    def _analysis_area(self) -> QWidget:
+        """The analyses of the inspections that are selected above."""
+        area = QWidget()
+        layout = QVBoxLayout(area)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(Space.SM)
+        bar = QHBoxLayout()
+        bar.setSpacing(Space.SM)
+        bar.addWidget(label("Analysis Sessions", "strong"))
+        bar.addSpacing(Space.SM)
+        self.open_analysis_button = Button("View", "eye", on_click=self._view_analysis)
+        self.compare_analysis_button = Button(
+            "Compare",
+            "git-compare-arrows",
+            tooltip=f"Select two analyses of the same module ({CLICK_TO_ADD})",
+            on_click=self._compare_analyses,
+        )
+        self.export_analysis_button = Button("Export", "download")
+        menu = QMenu(self)
+        add_format_actions(menu, self._export_analysis)
+        self.export_analysis_button.setMenu(menu)
+        self.delete_analysis_button = Button("Delete", "trash-2", on_click=self._delete_analyses)
+        for button in (
+            self.open_analysis_button,
+            self.compare_analysis_button,
+            self.export_analysis_button,
+            self.delete_analysis_button,
+        ):
+            bar.addWidget(button)
+        bar.addStretch()
+        layout.addLayout(bar)
+        self.analysis_model: ListModel[AnalysisSession] = ListModel(_ANALYSIS_COLUMNS)
+        self.analysis_table = DataTable(self.analysis_model, "Analysis sessions")
+        for index, column in enumerate(_ANALYSIS_COLUMNS):
+            self.analysis_table.setColumnWidth(index, column.width)
+        self.analysis_table.horizontalHeader().setStretchLastSection(True)
+        self.analysis_table.selectionModel().selectionChanged.connect(self._update_analysis_buttons)
+        self.analysis_table.activated_row.connect(lambda _: self._view_analysis())
+        layout.addWidget(self.analysis_table, 1)
+        self.analysis_hint = label("", "muted", wrap=True)
+        layout.addWidget(self.analysis_hint)
+        return area
 
     def show_profile(self, profile_id: str) -> None:
         self._profile_id = profile_id
@@ -159,15 +237,42 @@ class HistoryPage(QWidget):
         chosen = {s.id for s in self.selected()}
         rows = self._context.history.list(None if self._standalone else self._profile_id)
         self.model.set_rows(rows)
-        self.table.setColumnHidden(_RESOLVED, all(s.has_subnets for s in rows))
         for index, session in enumerate(rows):
             if session.id in chosen and len(chosen) == 1:
                 self.table.selectRow(index)
         self._stack.setCurrentIndex(0 if rows else 1)
-        self._update_buttons()
+        self._selection_changed()
 
     def selected(self) -> list[InspectionSession]:
         return [self.model.rows[row] for row in self.table.selected_rows()]
+
+    def _selection_changed(self) -> None:
+        self._update_buttons()
+        chosen = self.selected()
+        rows = self._context.analyses.list(*(s.id for s in chosen)) if chosen else []
+        self.analysis_model.set_rows(rows)
+        hint = ""
+        if not chosen:
+            hint = "Select an inspection to see its analyses."
+        elif not rows:
+            hint = "No analysis yet. View the inspection and apply rules; no new lookup is needed."
+        self.analysis_hint.setText(hint)
+        self.analysis_hint.setVisible(bool(hint))
+        self.analysis_table.setVisible(bool(rows))
+        self._update_analysis_buttons()
+
+    def selected_analyses(self) -> list[AnalysisSession]:
+        return [self.analysis_model.rows[row] for row in self.analysis_table.selected_rows()]
+
+    def _update_analysis_buttons(self) -> None:
+        chosen = self.selected_analyses()
+        inspections = {s.id: s for s in self.selected()}
+        profiles = {inspections[a.inspection_id].profile_id for a in chosen}
+        same = len({a.module_id for a in chosen}) == 1 and len(profiles) == 1
+        self.open_analysis_button.setEnabled(len(chosen) == 1)
+        self.export_analysis_button.setEnabled(len(chosen) == 1)
+        self.compare_analysis_button.setEnabled(len(chosen) == 2 and same)
+        self.delete_analysis_button.setEnabled(bool(chosen))
 
     def _update_buttons(self) -> None:
         chosen = self.selected()
@@ -199,7 +304,7 @@ class HistoryPage(QWidget):
 
     def _view(self) -> None:
         if len(chosen := self.selected()) == 1:
-            self.view_requested.emit(chosen[0])
+            self.view_requested.emit(chosen[0], None)
 
     def _compare(self) -> None:
         first, second = self.selected()
@@ -211,9 +316,64 @@ class HistoryPage(QWidget):
         CompareDialog(self, comparison).exec()
 
     def _export(self, fmt: ExportFormat) -> None:
-        session = self.selected()[0]
-        results = self._context.history.results(session.id)
-        export_results(self, self._context, fmt, session, results, "All results", self._notify)
+        session, history = self.selected()[0], self._context.history
+        export_report(
+            self,
+            self._context,
+            fmt,
+            lambda: dns_report(session, history.results(session.id)),
+            self._notify,
+        )
+
+    def _export_combined(self, fmt: ExportFormat) -> None:
+        build = combined_report_of(self._context, self.selected()[0])
+        export_report(self, self._context, fmt, build, self._notify)
+
+    # -- analyses --------------------------------------------------------------------
+
+    def _inspection_of(self, analysis: AnalysisSession) -> InspectionSession:
+        return next(s for s in self.selected() if s.id == analysis.inspection_id)
+
+    def _view_analysis(self) -> None:
+        if len(chosen := self.selected_analyses()) == 1:
+            self.view_requested.emit(self._inspection_of(chosen[0]), chosen[0])
+
+    def _compare_analyses(self) -> None:
+        try:
+            comparison = self._context.analyses.compare(*self.selected_analyses())
+        except AppError as exc:
+            show_error(self, str(exc))
+            return
+        AnalysisCompareDialog(self, comparison).exec()
+
+    def _export_analysis(self, fmt: ExportFormat) -> None:
+        analysis = self.selected_analyses()[0]
+        inspection, service = self._inspection_of(analysis), self._context.analyses
+        export_report(
+            self,
+            self._context,
+            fmt,
+            lambda: analysis_report(inspection, AnalysisData(analysis, service.rows(analysis))),
+            self._notify,
+        )
+
+    def _delete_analyses(self) -> None:
+        chosen = self.selected_analyses()
+        if not confirm(
+            self,
+            "Delete analyses?",
+            f"{plural(len(chosen), 'analysis session')} will be deleted permanently. The DNS "
+            "results and the saved configurations are kept.",
+            "Delete",
+            danger=True,
+        ):
+            return
+        try:
+            for analysis in chosen:
+                self._context.analyses.delete(analysis.id)
+        except AppError as exc:
+            show_error(self, str(exc))
+        self._selection_changed()
 
     def _delete(self) -> None:
         chosen = self.selected()
@@ -225,7 +385,8 @@ class HistoryPage(QWidget):
         if not confirm(
             self,
             "Delete from history?",
-            f"{what} will be deleted permanently, including the raw output. "
+            f"{what} will be deleted permanently, including the raw output "
+            "and its analyses. "
             "Exported reports are kept.",
             "Delete",
             danger=True,

@@ -1,4 +1,4 @@
-"""Ask one resolver for one domain: retries, rate limiting and WAF classification."""
+"""Ask one resolver for one domain: with retries and rate limiting."""
 
 from __future__ import annotations
 
@@ -7,11 +7,8 @@ from dataclasses import replace
 from waf_dns_inspector.core.clock import utc_now
 from waf_dns_inspector.core.dns_resolver import Lookup, NslookupResolver
 from waf_dns_inspector.core.rate_limiter import ExecutionControl, RateLimiter
-from waf_dns_inspector.core.subnet_matcher import SubnetMatcher, classify
 from waf_dns_inspector.models.inspection import InspectionSession
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, WafStatus, attempt_text
-
-_UNRESOLVED = (DnsStatus.NXDOMAIN, DnsStatus.NO_RECORDS)
+from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, attempt_text
 
 
 class LookupService:
@@ -25,7 +22,6 @@ class LookupService:
         limiter: RateLimiter | None = None,
     ) -> None:
         self._resolver = resolver
-        self._matcher = SubnetMatcher(session.subnets)
         self._settings = session.settings
         self._control = control
         self._limiter = limiter or RateLimiter(session.settings.query_delay_ms / 1000)
@@ -59,24 +55,12 @@ class LookupService:
 
     def _to_result(self, pending: LookupResult, lookup: Lookup, retries: int) -> LookupResult:
         parsed = lookup.parsed
-        matches = self._matcher.match_all(parsed.addresses)
-        if parsed.status is DnsStatus.CANCELLED:
-            status = WafStatus.CANCELLED
-        elif not self._matcher.has_rules:
-            status = WafStatus.NOT_EVALUATED
-        elif parsed.status is DnsStatus.RESOLVED:
-            status = classify(matches)
-        elif parsed.status in _UNRESOLVED:
-            status = WafStatus.UNRESOLVED
-        else:
-            status = WafStatus.ERROR
         return replace(
             pending,
-            waf_status=status,
             dns_status=parsed.status,
             server_name=parsed.server_name,
             server_ip=parsed.server_ip,
-            ips=matches,
+            ips=parsed.addresses,
             cname_chain=parsed.cname_chain,
             command="  &&  ".join(lookup.commands),
             stdout=lookup.stdout,

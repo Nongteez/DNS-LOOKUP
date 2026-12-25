@@ -80,7 +80,7 @@ def confirm(
 
 
 class NameDialog(Dialog):
-    """Ask for a profile name; stays open and explains when it is refused."""
+    """Ask for a name; stays open and explains when it is refused."""
 
     def __init__(
         self,
@@ -89,14 +89,17 @@ class NameDialog(Dialog):
         action: str,
         submit: Callable[[str], object],
         name: str = "",
+        *,
+        what: str = "Profile name",
+        example: str = "Production Internal WAF",
     ) -> None:
         super().__init__(parent, title)
         self._submit = submit
         self.result_value: object = None
-        self.body.addWidget(label("Profile name", "strong"))
+        self.body.addWidget(label(what, "strong"))
         self.input = QLineEdit(name)
-        self.input.setAccessibleName("Profile name")
-        self.input.setPlaceholderText("For example: Production Internal WAF")
+        self.input.setAccessibleName(what)
+        self.input.setPlaceholderText(f"For example: {example}")
         self.input.setMaxLength(200)
         self.input.selectAll()
         self.input.textChanged.connect(self._clear_error)

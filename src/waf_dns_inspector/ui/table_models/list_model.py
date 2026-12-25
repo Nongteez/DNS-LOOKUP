@@ -1,4 +1,4 @@
-"""Small read-only table model described by columns; used by history and comparison."""
+"""Small read-only table model described by columns, and a filter for it."""
 
 from __future__ import annotations
 
@@ -6,11 +6,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
 
 from waf_dns_inspector.ui.text import tooltip
 from waf_dns_inspector.ui.themes.theme import theme
 
+SORT_ROLE = Qt.ItemDataRole.UserRole + 1
 _EMPTY = QModelIndex()
 
 
@@ -21,6 +22,7 @@ class ListColumn[T]:
     text: Callable[[T], str]
     icon: Callable[[T], tuple[str, str] | None] | None = None
     token: Callable[[T], str] | None = None
+    sort: Callable[[T], Any] | None = None
 
 
 class ListModel[T](QAbstractTableModel):
@@ -28,6 +30,12 @@ class ListModel[T](QAbstractTableModel):
         super().__init__()
         self.columns = columns
         self.rows: list[T] = []
+        theme().changed.connect(self._repaint)
+
+    def _repaint(self) -> None:
+        if self.rows and self.columns:
+            last = self.index(len(self.rows) - 1, len(self.columns) - 1)
+            self.dataChanged.emit(self.index(0, 0), last)
 
     def set_rows(self, rows: Sequence[T]) -> None:
         self.beginResetModel()
@@ -51,6 +59,8 @@ class ListModel[T](QAbstractTableModel):
         row, column = self.rows[index.row()], self.columns[index.column()]
         if role == Qt.ItemDataRole.DisplayRole:
             return column.text(row)
+        if role == SORT_ROLE:
+            return column.sort(row) if column.sort else column.text(row).casefold()
         if role == Qt.ItemDataRole.ToolTipRole:
             return tooltip(column.text(row))
         if role == Qt.ItemDataRole.DecorationRole and column.icon:
@@ -59,3 +69,32 @@ class ListModel[T](QAbstractTableModel):
         if role == Qt.ItemDataRole.ForegroundRole and column.token:
             return theme().color(column.token(row))
         return None
+
+
+class ListFilter[T](QSortFilterProxyModel):
+    """Sorts a `ListModel` and shows only the rows a function accepts."""
+
+    def __init__(self, model: ListModel[T]) -> None:
+        super().__init__()
+        self._model = model
+        self._accepts: Callable[[T], bool] | None = None
+        self.setSortRole(SORT_ROLE)
+        self.setSourceModel(model)
+
+    @property
+    def is_active(self) -> bool:
+        return self._accepts is not None
+
+    def set_filter(self, accepts: Callable[[T], bool] | None) -> None:
+        self.beginFilterChange()
+        self._accepts = accepts
+        self.endFilterChange()
+
+    def filterAcceptsRow(self, row: int, parent: QModelIndex) -> bool:
+        return self._accepts is None or self._accepts(self._model.rows[row])
+
+    def row_at(self, row: int) -> T:
+        return self._model.rows[self.mapToSource(self.index(row, 0)).row()]
+
+    def visible_rows(self) -> list[T]:
+        return [self.row_at(row) for row in range(self.rowCount())]

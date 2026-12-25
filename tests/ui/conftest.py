@@ -33,7 +33,6 @@ def window(qtbot, context):
 def profile(context):
     p = context.profiles.create("Example")
     p.domain_text = "\n".join(f"h{i}.example.com" for i in range(6))
-    p.subnet_text = "10.0.14.0/24"
     p.settings = ExecutionSettings(0, 5, 1, 0, 0)
     context.profiles.save(p)
     return p

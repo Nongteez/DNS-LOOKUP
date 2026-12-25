@@ -6,7 +6,7 @@ ROOT = Path(SPECPATH).parent
 PACKAGE = ROOT / "src" / "waf_dns_inspector"
 ICON = ROOT / "packaging" / "icon" / "app.icns" if sys.platform == "darwin" else PACKAGE / "assets" / "app.ico"
 NAME = "WAF DNS Inspector"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 analysis = Analysis(
     [str(ROOT / "packaging" / "launcher.py")],

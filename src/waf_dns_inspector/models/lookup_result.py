@@ -5,11 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from waf_dns_inspector.models.resolver import SYSTEM
+from waf_dns_inspector.models.resolver import SYSTEM, DnsTarget
 
 
 class DnsStatus(StrEnum):
     PENDING = "pending"
+    RUNNING = "running"
     RESOLVED = "resolved"
     NXDOMAIN = "nxdomain"
     NO_RECORDS = "no_records"
@@ -38,6 +39,7 @@ class DnsStatus(StrEnum):
 
 _DNS_LABELS = {
     DnsStatus.PENDING: "Pending",
+    DnsStatus.RUNNING: "Looking up",
     DnsStatus.RESOLVED: "Resolved",
     DnsStatus.NXDOMAIN: "NXDOMAIN",
     DnsStatus.NO_RECORDS: "No records",
@@ -51,35 +53,19 @@ _DNS_LABELS = {
 }
 
 
-class WafStatus(StrEnum):
-    MATCHED = "matched"
-    NOT_MATCHED = "not_matched"
-    MIXED = "mixed"
+class LookupState(StrEnum):
+    """The DNS status in the groups that are counted, filtered and retried."""
+
+    RESOLVED = "resolved"
     UNRESOLVED = "unresolved"
     ERROR = "error"
+    CANCELLED = "cancelled"
     PENDING = "pending"
     RUNNING = "running"
-    CANCELLED = "cancelled"
-    NOT_EVALUATED = "not_evaluated"  # the inspection has no WAF subnets
 
     @property
     def label(self) -> str:
-        return self.value.replace("_", " ").title()
-
-    @property
-    def is_final(self) -> bool:
-        return self not in (WafStatus.PENDING, WafStatus.RUNNING)
-
-
-@dataclass(frozen=True, slots=True)
-class IpMatch:
-    ip: str
-    subnet: str | None = None
-    label: str = ""
-
-    @property
-    def is_v6(self) -> bool:
-        return ":" in self.ip
+        return self.value.capitalize()
 
 
 @dataclass(slots=True)
@@ -87,11 +73,10 @@ class LookupResult:
     position: int
     original: str
     domain: str
-    waf_status: WafStatus = WafStatus.PENDING
     dns_status: DnsStatus = DnsStatus.PENDING
     server_name: str = ""
     server_ip: str = ""
-    ips: list[IpMatch] = field(default_factory=list)
+    ips: list[str] = field(default_factory=list)
     cname_chain: list[str] = field(default_factory=list)
     command: str = ""
     stdout: str = ""
@@ -107,21 +92,19 @@ class LookupResult:
     earlier_output: str = ""  # raw output of the attempts before the last one
 
     @property
-    def outcome(self) -> WafStatus:
-        """The status to count, filter and retry by.
+    def state(self) -> LookupState:
+        status = self.dns_status
+        if status.value in LookupState:
+            return LookupState(status.value)
+        return LookupState.UNRESOLVED if status.is_answer else LookupState.ERROR
 
-        Without WAF subnets `waf_status` is always Not Evaluated, so the DNS status
-        tells whether the lookup was resolved, unresolved or failed.
-        """
-        if self.waf_status is not WafStatus.NOT_EVALUATED or self.dns_status is DnsStatus.RESOLVED:
-            return self.waf_status
-        return WafStatus.UNRESOLVED if self.dns_status.is_answer else WafStatus.ERROR
+    @property
+    def is_final(self) -> bool:
+        return self.dns_status not in (DnsStatus.PENDING, DnsStatus.RUNNING)
 
-    def subnet_text(self, match: IpMatch) -> str:
-        """Where an address was found, in words."""
-        if self.waf_status is WafStatus.NOT_EVALUATED:
-            return "not evaluated"
-        return match.subnet or "no matching subnet"
+    @property
+    def target(self) -> DnsTarget:
+        return DnsTarget(self.resolver, self.requested_server)
 
     @property
     def requested_text(self) -> str:
@@ -129,15 +112,11 @@ class LookupResult:
 
     @property
     def ipv4(self) -> list[str]:
-        return [m.ip for m in self.ips if not m.is_v6]
+        return [ip for ip in self.ips if ":" not in ip]
 
     @property
     def ipv6(self) -> list[str]:
-        return [m.ip for m in self.ips if m.is_v6]
-
-    @property
-    def matched_subnets(self) -> list[str]:
-        return list(dict.fromkeys(m.subnet for m in self.ips if m.subnet))
+        return [ip for ip in self.ips if ":" in ip]
 
     @property
     def search_text(self) -> list[str]:
@@ -146,8 +125,7 @@ class LookupResult:
             self.domain,
             self.original,
             *self.cname_chain,
-            *self.matched_subnets,
-            *(m.ip for m in self.ips),
+            *self.ips,
             self.dns_status.label,
             self.resolver,
             self.requested_server,

@@ -1,4 +1,4 @@
-"""Workspace tab: domains, WAF subnets, DNS server and execution settings."""
+"""Workspace tab: domains, DNS resolver and execution settings."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
 from waf_dns_inspector.app import AppContext
 from waf_dns_inspector.core.clock import duration_text, plural
 from waf_dns_inspector.core.errors import AppError, ValidationError
-from waf_dns_inspector.core.subnet_matcher import parse_subnets
 from waf_dns_inspector.core.validators import analyze_domains, validate_dns_config
 from waf_dns_inspector.models.inspection import DomainEntry
 from waf_dns_inspector.models.profile import ExecutionSettings, Profile
@@ -29,12 +28,11 @@ from waf_dns_inspector.ui.components.basic import (
     label,
     panel,
     scroll,
-    set_role,
 )
 from waf_dns_inspector.ui.components.editor import LineEditor
 from waf_dns_inspector.ui.components.resolver_selector import ResolverSelector
 from waf_dns_inspector.ui.dialogs.base import Dialog, confirm, show_error
-from waf_dns_inspector.ui.dialogs.import_dialog import ImportDialog
+from waf_dns_inspector.ui.dialogs.import_dialog import DOMAIN_IMPORT, ImportDialog
 from waf_dns_inspector.ui.dialogs.resolver_dialog import CustomDnsDialog
 from waf_dns_inspector.ui.text import tooltip
 from waf_dns_inspector.ui.themes.tokens import Space
@@ -72,9 +70,9 @@ class ConfigurationPage(QWidget):
         column = QVBoxLayout(side)
         column.setContentsMargins(0, 0, Space.SM, 0)
         column.setSpacing(Space.LG)
-        column.addWidget(self._subnet_panel(), 1)
         column.addWidget(self._dns_panel())
         column.addWidget(self._settings_panel())
+        column.addStretch()
         area = scroll(side)
         area.setMinimumWidth(340)
         layout.addWidget(area, 2)
@@ -123,26 +121,6 @@ class ConfigurationPage(QWidget):
         box.addLayout(bottom)
         return frame
 
-    def _subnet_panel(self) -> QWidget:
-        frame, box = panel()
-        box.addWidget(label("Internal WAF subnets", "section"))
-        box.addWidget(
-            label(
-                "Optional. One CIDR range or IP address per line; a label may follow it.",
-                "muted",
-                wrap=True,
-            )
-        )
-        self.subnets = LineEditor(
-            "Internal WAF subnets", "192.0.2.0/24  Primary site\n198.51.100.7\n2001:db8::/48"
-        )
-        self.subnets.setMinimumHeight(LineEditor.HEIGHT)
-        self.subnets.textChanged.connect(self._edited)
-        box.addWidget(self.subnets, 1)
-        self.subnet_status = label("", "caption", wrap=True)
-        box.addWidget(self.subnet_status)
-        return frame
-
     def _dns_panel(self) -> QWidget:
         frame, box = panel()
         top = QHBoxLayout()
@@ -173,14 +151,8 @@ class ConfigurationPage(QWidget):
 
     def _settings_panel(self) -> QWidget:
         frame, box = panel()
-        self.advanced_button = Button(
-            "Advanced settings", "chevron-right", "link", on_click=self._toggle_advanced
-        )
-        self.advanced_button.setCheckable(True)
-        box.addWidget(self.advanced_button, 0, Qt.AlignmentFlag.AlignLeft)
-        self.advanced = QWidget()
-        grid = QGridLayout(self.advanced)
-        grid.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(label("Execution settings", "section"))
+        grid = QGridLayout()
         grid.setHorizontalSpacing(Space.MD)
         grid.setVerticalSpacing(Space.SM)
         grid.setColumnStretch(0, 1)
@@ -196,23 +168,18 @@ class ConfigurationPage(QWidget):
             spin.setAccessibleName(title)
             spin.setAccessibleDescription(hint)
             spin.valueChanged.connect(self._edited)
+            spin.setToolTip(tooltip(f"{hint} ({low} to {high}{suffix})"))
             text = QVBoxLayout()
             text.setSpacing(0)
             text.addWidget(label(title))
-            text.addWidget(label(f"{hint} ({low} to {high}{suffix})", "caption", wrap=True))
+            text.addWidget(label(hint, "caption", wrap=True))
             grid.addLayout(text, row, 0)
-            grid.addWidget(spin, row, 1, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(spin, row, 1, Qt.AlignmentFlag.AlignVCenter)
             self.spins[key] = spin
-        self.advanced.hide()
-        box.addWidget(self.advanced)
+        box.addLayout(grid)
         self.estimate = label("", "caption", wrap=True)
         box.addWidget(self.estimate)
         return frame
-
-    def _toggle_advanced(self) -> None:
-        opened = self.advanced_button.isChecked()
-        self.advanced.setVisible(opened)
-        self.advanced_button.set_icon("chevron-down" if opened else "chevron-right")
 
     # -- data ------------------------------------------------------------------
 
@@ -222,7 +189,6 @@ class ConfigurationPage(QWidget):
         self._dirty = False
         self._profile = profile
         self.domains.setPlainText(profile.domain_text)
-        self.subnets.setPlainText(profile.subnet_text)
         resolvers = self._context.resolvers.available()
         profile.dns = profile.dns.with_resolvers(resolvers)
         self.resolvers.load(profile.dns, resolvers)
@@ -260,7 +226,6 @@ class ConfigurationPage(QWidget):
             return True
         profile = self._profile
         profile.domain_text = self.domains.toPlainText()
-        profile.subnet_text = self.subnets.toPlainText()
         profile.dns = self.resolvers.config()
         profile.settings = ExecutionSettings(**{k: s.value() for k, s in self.spins.items()})
         try:
@@ -306,27 +271,7 @@ class ConfigurationPage(QWidget):
         self.review_button.setVisible(bool(invalid or duplicates))
         self.dedupe_button.setEnabled(bool(duplicates))
         self.clear_button.setEnabled(bool(self.entries))
-        self._analyze_subnets()
         self._update_estimate(usable * self._analyze_dns())
-
-    def _analyze_subnets(self) -> None:
-        result = parse_subnets(self.subnets.toPlainText())
-        self.subnets.set_marks(
-            [(e.line, "danger_soft") for e in result.errors]
-            + [(d.line, "warning_soft") for d in result.duplicates]
-        )
-        if result.errors:
-            set_role(self.subnet_status, "error")
-            self.subnet_status.setText(f"Line {result.errors[0].line}: {result.errors[0].message}")
-            return
-        set_role(self.subnet_status, "caption")
-        if not result.rules:
-            self.subnet_status.setText("No subnets: DNS lookup only, WAF status is not evaluated.")
-            return
-        text = plural(len(result.rules), "subnet")
-        if result.duplicates:
-            text += f"  ·  line {result.duplicates[0].line}: {result.duplicates[0].message}"
-        self.subnet_status.setText(text)
 
     def _analyze_dns(self) -> int:
         """Check the resolvers and show what will run. Returns the number of servers."""
@@ -377,7 +322,7 @@ class ConfigurationPage(QWidget):
 
     def import_file(self, path: Path) -> None:
         current = self.domains.toPlainText().rstrip("\n")
-        dialog = ImportDialog(self, path, has_existing=bool(current.strip()))
+        dialog = ImportDialog(self, path, DOMAIN_IMPORT, has_existing=bool(current.strip()))
         if dialog.exec():
             text = "\n".join(dialog.values)
             if current.strip() and dialog.append.isChecked():

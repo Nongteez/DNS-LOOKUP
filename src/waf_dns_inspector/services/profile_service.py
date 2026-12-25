@@ -6,7 +6,6 @@ import uuid
 from dataclasses import dataclass, replace
 
 from waf_dns_inspector.core.errors import StorageError
-from waf_dns_inspector.core.subnet_matcher import parse_subnets
 from waf_dns_inspector.core.validators import (
     MAX_PROFILE_NAME,
     analyze_domains,
@@ -14,7 +13,11 @@ from waf_dns_inspector.core.validators import (
 )
 from waf_dns_inspector.models.inspection import SessionStatus, Summary
 from waf_dns_inspector.models.profile import Profile
-from waf_dns_inspector.storage.repositories import ProfileRepository, SessionRepository
+from waf_dns_inspector.storage.repositories import (
+    AnalysisRepository,
+    ProfileRepository,
+    SessionRepository,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +37,13 @@ SORTS = {
 
 
 class ProfileService:
-    def __init__(self, profiles: ProfileRepository, sessions: SessionRepository) -> None:
+    def __init__(
+        self,
+        profiles: ProfileRepository,
+        sessions: SessionRepository,
+        analyses: AnalysisRepository,
+    ) -> None:
+        self._analyses = analyses
         self._profiles = profiles
         self._sessions = sessions
 
@@ -80,6 +89,10 @@ class ProfileService:
             number += 1
         copy = replace(source, id=uuid.uuid4().hex, name=name, created_at="")
         self._profiles.save(copy)
+        for config in self._analyses.owned_by(source.id):
+            self._analyses.save_configuration(
+                replace(config, id=uuid.uuid4().hex, profile_id=copy.id, created_at="")
+            )
         return copy
 
     def delete(self, profile_id: str) -> None:
@@ -88,5 +101,4 @@ class ProfileService:
     def save(self, profile: Profile) -> None:
         """Save the configuration; text is kept exactly as entered."""
         profile.domain_count = sum(e.is_usable for e in analyze_domains(profile.domain_text))
-        profile.subnet_count = len(parse_subnets(profile.subnet_text).rules)
         self._profiles.save(profile)

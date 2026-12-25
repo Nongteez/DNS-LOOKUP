@@ -7,10 +7,10 @@ from typing import Any
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
 
+from waf_dns_inspector.analysis.dns_comparison import Difference, DomainComparison
 from waf_dns_inspector.models.lookup_result import LookupResult
 from waf_dns_inspector.models.resolver import DnsTarget
-from waf_dns_inspector.services.resolver_comparison import Difference, DomainComparison
-from waf_dns_inspector.ui.status_style import WAF_STYLE
+from waf_dns_inspector.ui.status_style import LOOKUP_STYLE
 from waf_dns_inspector.ui.text import tooltip
 from waf_dns_inspector.ui.themes.theme import theme
 
@@ -22,15 +22,14 @@ def _answer(result: LookupResult | None) -> str:
     if result is None:
         return ""
     if result.ips:
-        return ", ".join(m.ip for m in result.ips)
-    return result.dns_status.label if result.waf_status.is_final else result.waf_status.label
+        return ", ".join(result.ips)
+    return result.dns_status.label
 
 
 def _answer_tooltip(result: LookupResult | None) -> str:
     if result is None:
         return ""
-    lines = [f"{result.waf_status.label}  ·  {result.dns_status.label}"]
-    lines += [f"{m.ip}  →  {result.subnet_text(m)}" for m in result.ips]
+    lines = [result.dns_status.label, *result.ips]
     if result.cname_text:
         lines.append(f"CNAME: {result.cname_text}")
     return tooltip("\n".join(lines))
@@ -91,11 +90,11 @@ class ComparisonModel(QAbstractTableModel):
             if column == DIFFERENCES and row.differences:
                 return theme().icon("git-compare-arrows", "warning")
             if result:
-                return theme().icon(*WAF_STYLE[result.outcome])
+                return theme().icon(*LOOKUP_STYLE[result.state])
         if role == Qt.ItemDataRole.ForegroundRole and column == DIFFERENCES:
             return theme().color("warning" if row.differences else "text_muted")
         if role == Qt.ItemDataRole.AccessibleTextRole and result:
-            return f"{result.waf_status.label}, {_answer(result)}"
+            return f"{result.dns_status.label}, {_answer(result)}"
         return None
 
 
@@ -138,5 +137,5 @@ class ComparisonFilter(QSortFilterProxyModel):
     def row_at(self, row: int) -> DomainComparison:
         return self._model.rows[self.mapToSource(self.index(row, 0)).row()]
 
-    def visible_results(self) -> list[LookupResult]:
-        return [r for row in range(self.rowCount()) for r in self.row_at(row).results if r]
+    def visible_rows(self) -> list[DomainComparison]:
+        return [self.row_at(row) for row in range(self.rowCount())]

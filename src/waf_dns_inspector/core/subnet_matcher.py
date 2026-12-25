@@ -1,13 +1,12 @@
-"""Parse subnet configuration and classify resolved addresses."""
+"""Parse address rules and find the rule for an address."""
 
 from __future__ import annotations
 
 import ipaddress
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 
 from waf_dns_inspector.core.validators import split_lines
-from waf_dns_inspector.models.lookup_result import IpMatch, WafStatus
 from waf_dns_inspector.models.subnet import IPNetwork, LineIssue, SubnetAnalysis, SubnetRule
 
 _LINE = re.compile(r"(?P<net>[^\s,;#]+)[\s,;#]*(?P<label>.*)")
@@ -47,32 +46,27 @@ def _explain(value: str) -> str:
 
 
 class SubnetMatcher:
-    """Matches addresses against rules; the most specific rule wins on overlap."""
+    """Finds the most specific rule for an address.
+
+    Rules are grouped by prefix length, so the time does not grow with their number.
+    """
 
     def __init__(self, rules: Iterable[SubnetRule]) -> None:
-        self._rules = sorted(rules, key=lambda r: r.network.prefixlen, reverse=True)
+        groups: dict[tuple[int, int], dict[int, SubnetRule]] = {}
+        for rule in rules:
+            network = rule.network
+            group = groups.setdefault((network.version, network.prefixlen), {})
+            group.setdefault(int(network.network_address), rule)
+        self._groups = sorted(groups.items(), key=lambda item: item[0][1], reverse=True)
 
-    @property
-    def has_rules(self) -> bool:
-        return bool(self._rules)
-
-    def match(self, ip: str) -> IpMatch:
+    def match(self, ip: str) -> SubnetRule | None:
         address = ipaddress.ip_address(ip)
         if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
             address = address.ipv4_mapped
-        for rule in self._rules:
-            if address.version == rule.network.version and address in rule.network:
-                return IpMatch(ip, rule.text, rule.label)
-        return IpMatch(ip)
-
-    def match_all(self, ips: Iterable[str]) -> list[IpMatch]:
-        return [self.match(ip) for ip in ips]
-
-
-def classify(matches: Sequence[IpMatch]) -> WafStatus:
-    if not matches:
-        return WafStatus.UNRESOLVED
-    hits = sum(m.subnet is not None for m in matches)
-    if hits == len(matches):
-        return WafStatus.MATCHED
-    return WafStatus.MIXED if hits else WafStatus.NOT_MATCHED
+        number, bits = int(address), address.max_prefixlen
+        for (version, prefix), rules in self._groups:
+            if version == address.version:
+                host_bits = bits - prefix
+                if rule := rules.get(number >> host_bits << host_bits):
+                    return rule
+        return None

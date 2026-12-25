@@ -58,7 +58,9 @@ LAYERS = {
     "platform": set(),
     "core": {"models", "platform"},
     "storage": {"models", "core"},
-    "services": {"models", "core", "platform", "storage"},
+    # An analysis works on stored results, so it can reach neither nslookup nor a worker.
+    "analysis": {"models", "core"},
+    "services": {"models", "core", "platform", "storage", "analysis"},
     "workers": {"models", "core", "storage", "services"},
 }
 
@@ -87,7 +89,18 @@ def test_nothing_uses_a_shell_or_the_network():
         assert not used, (path, used)
 
 
+def test_analyses_cannot_start_a_lookup():
+    """Analysing must never cause a DNS query, not even through an indirect import."""
+    lookups = {"dns_resolver", "command_runner", "lookup_service", "worker_manager", "subprocess"}
+    paths = [*(PACKAGE / "analysis").glob("*.py"), PACKAGE / "services" / "analysis_service.py"]
+    for path in paths:
+        used = {part for module in _imports(path) for part in module.split(".")}
+        assert not used & lookups, path
+
+
 def test_icons_are_used_and_exist():
     names = {p.stem for p in (PACKAGE / "assets" / "icons").glob("*.svg")}
-    source = "\n".join(p.read_text("utf-8") for p in (PACKAGE / "ui").rglob("*.py"))
+    source = "\n".join(
+        p.read_text("utf-8") for d in ("ui", "analysis") for p in (PACKAGE / d).rglob("*.py")
+    )
     assert [n for n in names if f'"{n}"' not in source] == []

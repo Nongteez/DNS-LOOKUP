@@ -5,12 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from waf_dns_inspector.core.dns_resolver import NslookupResolver
+from waf_dns_inspector.services.analysis_service import AnalysisService
 from waf_dns_inspector.services.export_service import ExportService
 from waf_dns_inspector.services.history_service import HistoryService
 from waf_dns_inspector.services.profile_service import ProfileService
 from waf_dns_inspector.services.resolver_service import ResolverService
 from waf_dns_inspector.services.storage_service import StorageService
 from waf_dns_inspector.storage.repositories import (
+    AnalysisRepository,
     PresetRepository,
     ProfileRepository,
     SessionRepository,
@@ -29,8 +31,10 @@ class AppContext:
         self.storage = storage
         self.settings = storage.settings
         sessions = SessionRepository(storage.db)
-        self.profiles = ProfileService(ProfileRepository(storage.db), sessions)
+        analyses = AnalysisRepository(storage.db)
+        self.profiles = ProfileService(ProfileRepository(storage.db), sessions, analyses)
         self.history = HistoryService(sessions)
+        self.analyses = AnalysisService(analyses, sessions)
         self.resolvers = ResolverService(PresetRepository(storage.db))
         self.exports = ExportService()
         self.inspections = InspectionController(sessions, resolver_factory)

@@ -31,11 +31,11 @@ from waf_dns_inspector.ui.components.basic import (
     scroll,
 )
 from waf_dns_inspector.ui.dialogs.base import NameDialog, confirm, show_error
-from waf_dns_inspector.ui.status_style import summary_text
+from waf_dns_inspector.ui.status_style import summary_parts, summary_text
 from waf_dns_inspector.ui.themes.theme import theme
 from waf_dns_inspector.ui.themes.tokens import Size, Space
 
-_WIDTHS = {"Domains": 76, "Subnets": 76, "Last inspection": 150, "Last result": 230}
+_WIDTHS = {"Domains": 76, "Last inspection": 150, "Last result": 230}
 
 
 class ProfileRow(QFrame):
@@ -58,7 +58,6 @@ class ProfileRow(QFrame):
         run = local_text(item.last_run, "Never")[:16]
         for title, text in (
             ("Domains", f"{profile.domain_count:,}"),
-            ("Subnets", f"{profile.subnet_count:,}"),
             ("Last inspection", run),
         ):
             cell = label(text, "secondary")
@@ -73,7 +72,7 @@ class ProfileRow(QFrame):
         text = "Not inspected yet"
         if item.last_summary:
             bar = DistributionBar(6)
-            bar.set_summary(item.last_summary)
+            bar.set_parts(summary_parts(item.last_summary), item.last_summary.total)
             column.addWidget(bar)
             text = summary_text(item.last_summary)
         caption = ElidedLabel(text, "caption")
@@ -90,8 +89,7 @@ class ProfileRow(QFrame):
         )
         layout.addWidget(self.menu_button)
         self.setAccessibleName(
-            f"{profile.name}, {profile.domain_count} domains, {profile.subnet_count} subnets, "
-            f"last inspection {run}, {text}"
+            f"{profile.name}, {profile.domain_count} domains, last inspection {run}, {text}"
         )
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
@@ -174,8 +172,8 @@ class ProfilesPage(QWidget):
             EmptyState(
                 "shield",
                 "Create your first profile",
-                "A profile keeps a domain list together with the Internal WAF subnets that the "
-                "domains should resolve to.",
+                "A profile keeps a domain list together with its DNS settings, analysis rules "
+                "and inspection history.",
                 Button("New Profile", "plus", on_click=self.create),
             )
         )

@@ -2,20 +2,29 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
+from waf_dns_inspector.analysis.base_analyzer import RuleAnalyzer
+from waf_dns_inspector.models.analysis_result import AnalysisSession, AnalysisStatus
 from waf_dns_inspector.models.inspection import SessionStatus, Summary
-from waf_dns_inspector.models.lookup_result import WafStatus
+from waf_dns_inspector.models.lookup_result import LookupState
 
 # Lucide renamed "circle-help" to "circle-question-mark"; the drawing is the same.
-WAF_STYLE: dict[WafStatus, tuple[str, str]] = {
-    WafStatus.MATCHED: ("circle-check", "success"),
-    WafStatus.NOT_MATCHED: ("circle-x", "danger"),
-    WafStatus.MIXED: ("triangle-alert", "warning"),
-    WafStatus.UNRESOLVED: ("circle-question-mark", "neutral"),
-    WafStatus.ERROR: ("circle-alert", "error"),
-    WafStatus.NOT_EVALUATED: ("circle-minus", "info"),
-    WafStatus.PENDING: ("clock", "text_muted"),
-    WafStatus.RUNNING: ("loader-circle", "info"),
-    WafStatus.CANCELLED: ("ban", "text_muted"),
+LOOKUP_STYLE: dict[LookupState, tuple[str, str]] = {
+    LookupState.RESOLVED: ("circle-check", "success"),
+    LookupState.UNRESOLVED: ("circle-question-mark", "neutral"),
+    LookupState.ERROR: ("circle-alert", "error"),
+    LookupState.CANCELLED: ("ban", "text_muted"),
+    LookupState.PENDING: ("clock", "text_muted"),
+    LookupState.RUNNING: ("loader-circle", "info"),
+}
+
+ANALYSIS_STYLE: dict[AnalysisStatus, tuple[str, str]] = {
+    AnalysisStatus.MATCHED: ("circle-check", "success"),
+    AnalysisStatus.NOT_MATCHED: ("circle-x", "danger"),
+    AnalysisStatus.MIXED: ("triangle-alert", "warning"),
+    AnalysisStatus.NOT_EVALUATED: ("circle-minus", "neutral"),
+    AnalysisStatus.INSUFFICIENT_DATA: ("circle-dashed", "info"),
 }
 
 SESSION_STYLE: dict[SessionStatus, tuple[str, str]] = {
@@ -25,21 +34,26 @@ SESSION_STYLE: dict[SessionStatus, tuple[str, str]] = {
     SessionStatus.INTERRUPTED: ("triangle-alert", "warning"),
 }
 
+type Part = tuple[str, int, str]  # (label, count, colour token)
 
-def summary_parts(summary: Summary) -> list[tuple[str, int, str]]:
-    """(label, count, colour token) in display order."""
+
+def summary_parts(summary: Summary) -> list[Part]:
+    """The counts of an inspection in display order."""
     return [
-        ("Matched", summary.matched, "success"),
-        ("Not Matched", summary.not_matched, "danger"),
-        ("Mixed", summary.mixed, "warning"),
-        ("Resolved", summary.not_evaluated, "info"),  # DNS-only inspections
+        ("Resolved", summary.resolved, "success"),
         ("Unresolved", summary.unresolved, "neutral"),
         ("Errors", summary.error, "error"),
     ]
 
 
 def summary_text(summary: Summary) -> str:
-    parts = [f"{count} {label.lower()}" for label, count, _ in summary_parts(summary) if count]
-    if summary.cancelled:
-        parts.append(f"{summary.cancelled} cancelled")
-    return " · ".join(parts) or "No results"
+    parts = [*summary_parts(summary), ("Cancelled", summary.cancelled, "")]
+    return parts_text(parts) or "No results"
+
+
+def analysis_parts(module: RuleAnalyzer, session: AnalysisSession) -> list[Part]:
+    return [(s.label, session.count(s), ANALYSIS_STYLE[s][1]) for s in module.statuses]
+
+
+def parts_text(parts: Sequence[Part]) -> str:
+    return " · ".join(f"{count:,} {name.lower()}" for name, count, _ in parts if count)

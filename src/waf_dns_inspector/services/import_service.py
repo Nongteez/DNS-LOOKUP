@@ -1,10 +1,11 @@
-"""Read domain lists from xlsx, csv and txt files with strict limits."""
+"""Read lists from xlsx, csv and txt files with strict limits."""
 
 from __future__ import annotations
 
 import csv
 import io
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,25 +34,33 @@ class ImportTable:
     def column_count(self) -> int:
         return max((len(r) for r in self.rows), default=0)
 
-    def guess_column(self) -> int:
-        """The column with the most valid domains in the first rows."""
+    def guess_column(self, is_value: Callable[[str], bool]) -> int:
+        """The column with the most valid values in the first rows."""
         sample = self.rows[:200]
         scores = [
-            sum(_is_domain(r[c]) for r in sample if c < len(r)) for c in range(self.column_count)
+            sum(is_value(r[c]) for r in sample if c < len(r)) for c in range(self.column_count)
         ]
         return scores.index(max(scores)) if scores else 0
 
-    def guess_header(self, column: int) -> bool:
-        """A first cell that is no domain above cells that are is a header."""
+    def guess_header(self, column: int, is_value: Callable[[str], bool]) -> bool:
+        """An invalid first cell above valid ones is a header."""
         values = [r[column] for r in self.rows[:50] if column < len(r) and r[column].strip()]
-        return len(values) > 1 and not _is_domain(values[0]) and any(map(_is_domain, values[1:]))
+        return len(values) > 1 and not is_value(values[0]) and any(map(is_value, values[1:]))
 
     def values(self, column: int, has_header: bool) -> list[str]:
+        return [value for value, _ in self.pairs(column, None, has_header)]
+
+    def pairs(self, column: int, second: int | None, has_header: bool) -> list[tuple[str, str]]:
+        """Values of a column, each with the text of a second column in the same row."""
         rows = self.rows[1:] if has_header else self.rows
-        return [r[column] for r in rows if column < len(r) and r[column].strip()]
+        return [
+            (r[column], r[second] if second is not None and second < len(r) else "")
+            for r in rows
+            if column < len(r) and r[column].strip()
+        ]
 
 
-def _is_domain(text: str) -> bool:
+def is_domain(text: str) -> bool:
     try:
         normalize_domain(text)
     except ValidationError:

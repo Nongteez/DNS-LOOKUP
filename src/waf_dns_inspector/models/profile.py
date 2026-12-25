@@ -39,10 +39,8 @@ class Profile:
     id: str
     name: str
     domain_text: str = ""
-    subnet_text: str = ""
     dns: DnsConfig = field(default_factory=DnsConfig)
     settings: ExecutionSettings = field(default_factory=ExecutionSettings)
     domain_count: int = 0
-    subnet_count: int = 0
     created_at: str = ""
     updated_at: str = ""

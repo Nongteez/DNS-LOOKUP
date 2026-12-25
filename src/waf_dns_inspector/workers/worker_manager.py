@@ -16,10 +16,9 @@ from waf_dns_inspector.core.clock import utc_now
 from waf_dns_inspector.core.dns_resolver import NslookupResolver
 from waf_dns_inspector.core.errors import AppError, ConfirmationRequired, ValidationError
 from waf_dns_inspector.core.rate_limiter import ExecutionControl
-from waf_dns_inspector.core.subnet_matcher import parse_subnets
 from waf_dns_inspector.core.validators import analyze_domains, validate_dns_config
 from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus, Summary
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, WafStatus
+from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult
 from waf_dns_inspector.models.profile import Profile
 from waf_dns_inspector.models.resolver import DnsTarget
 from waf_dns_inspector.services.lookup_service import LookupService
@@ -123,13 +122,9 @@ class InspectionController(QObject):
         """
         self._require_idle()
         entries = analyze_domains(profile.domain_text)
-        subnets = parse_subnets(profile.subnet_text)
         usable = [e for e in entries if e.is_usable]
         if not usable:
             raise ValidationError("Add at least one valid domain first.")
-        if subnets.errors:
-            first = subnets.errors[0]
-            raise ValidationError(f"Fix the subnet on line {first.line}: {first.message}")
         targets = validate_dns_config(profile.dns)
         if not public_confirmed and any(t.is_public for t in targets):
             raise ConfirmationRequired
@@ -139,7 +134,6 @@ class InspectionController(QObject):
             profile_name=profile.name,
             started_at=utc_now(),
             domains=entries,
-            subnets=list(subnets.rules),
             dns=profile.dns,
             settings=profile.settings,
         )
@@ -169,8 +163,7 @@ class InspectionController(QObject):
         """Look up some domains again in a new session.
 
         The source session stays as it is. Results that are not retried are
-        copied with their own timestamps, and the source's snapshot is reused so
-        that all rows are judged by the same subnets.
+        copied with their own timestamps, and the snapshot of the source is reused.
         """
         self._require_idle()
         chosen = set(positions)
@@ -264,7 +257,7 @@ class InspectionController(QObject):
                     pending = job.results[position]
                     job.active[position] = pending.domain
                 self.result_changed.emit(
-                    job.session.id, replace(pending, waf_status=WafStatus.RUNNING)
+                    job.session.id, replace(pending, dns_status=DnsStatus.RUNNING)
                 )
                 result = job.service.inspect(pending)
                 with job.lock:
@@ -293,12 +286,11 @@ class InspectionController(QObject):
         stopped = [
             replace(
                 r,
-                waf_status=WafStatus.CANCELLED,
                 dns_status=DnsStatus.CANCELLED,
                 message="Cancelled before this lookup ran.",
             )
             for r in job.results
-            if not r.waf_status.is_final
+            if not r.is_final
         ]
         for result in stopped:
             job.results[result.position] = result

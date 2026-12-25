@@ -7,11 +7,11 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton
 
-from waf_dns_inspector.models.lookup_result import WafStatus
+from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, LookupState
 from waf_dns_inspector.services.export_service import ExportFormat
 from waf_dns_inspector.ui.dialogs.base import NameDialog
 from waf_dns_inspector.ui.dialogs.compare_dialog import CompareDialog
-from waf_dns_inspector.ui.dialogs.import_dialog import ImportDialog
+from waf_dns_inspector.ui.dialogs.import_dialog import DOMAIN_IMPORT, ImportDialog
 from waf_dns_inspector.ui.dialogs.storage_dialog import StorageDialog
 from waf_dns_inspector.ui.main_window import HISTORY, PROFILES, SETTINGS, WORKSPACE
 from waf_dns_inspector.ui.pages.workspace_page import CONFIGURATION, RESULTS
@@ -113,11 +113,9 @@ def test_configuration_is_saved_and_reloaded(qtbot, window, context, profile):
     window.open_profile(profile.id)
     page = window.workspace.configuration
     page.domains.setPlainText("A.example.com\na.example.com\nbad entry")
-    page.subnets.setPlainText("10.0.0.5/24")
     page.spins["workers"].setValue(4)
     qtbot.waitUntil(lambda: "1 duplicate " in page.domain_stats.text())
     assert "1 invalid" in page.domain_stats.text()
-    assert "host bits" in page.subnet_status.text()
     window.navigate(PROFILES)
     stored = context.profiles.get(profile.id)
     assert stored.domain_text.endswith("bad entry") and stored.settings.workers == 4
@@ -154,16 +152,18 @@ def test_run_shows_results_filters_and_details(qtbot, window, context, runner, p
     window.open_profile(profile.id)
     run_all(qtbot, window, context)
     assert window.workspace.current_tab == RESULTS
-    page = window.workspace.results
-    assert [page.metrics[k].text() for k in ("Matched", "Not Matched", "Mixed", "Errors")] == [
-        "3", "1", "1", "1",
+    page = window.workspace.results.dns
+    values = page.metrics.values
+    assert [values[k].text() for k in ("Total Domains", "Completed", "Resolved", "Errors")] == [
+        "6", "6", "5", "1",
     ]  # fmt: skip
     page.search.setText("10.0.15.21")
     assert page.filter.rowCount() == 2
-    page.status_actions[WafStatus.MIXED].setChecked(True)
-    assert [r.domain for r in page.filter.visible_results()] == ["h2.example.com"]
+    page.search.setText("example")
+    page.status_actions[LookupState.ERROR].setChecked(True)
+    assert [r.domain for r in page.filter.visible_rows()] == ["h3.example.com"]
     page.search.setText("nothing")
-    assert page._table_stack.currentIndex() == 1
+    assert page.table_stack.currentIndex() == 1
     page.clear_filters()
     assert page.filter.rowCount() == 6
 
@@ -186,7 +186,7 @@ def test_run_shows_results_filters_and_details(qtbot, window, context, runner, p
     runner.answers.clear()
     with qtbot.waitSignal(context.inspections.finished):
         page.retry_button.click()
-    qtbot.waitUntil(lambda: page.metrics["Errors"].text() == "0")
+    qtbot.waitUntil(lambda: values["Errors"].text() == "0")
     assert len(context.history.list(profile.id)) == 2
 
 
@@ -197,7 +197,7 @@ def test_live_controls(qtbot, window, context, runner, profile):
     space, page = window.workspace, window.workspace.results
     assert space.pause_button.isVisible() and not space.run_button.isVisible()
     assert page.progress_panel.isVisible() and window.running.isVisible()
-    qtbot.waitUntil(lambda: page.model.results[0].waf_status is WafStatus.RUNNING)
+    qtbot.waitUntil(lambda: page.results[0].state is LookupState.RUNNING)
     space.pause_button.click()
     assert space.pause_button.text() == "Resume"
     assert page.progress_state.text().startswith("Paused")
@@ -209,7 +209,7 @@ def test_live_controls(qtbot, window, context, runner, profile):
         space.cancel_button.click()
     qtbot.waitUntil(lambda: space.run_button.isVisible())
     assert not page.progress_panel.isVisible()
-    assert page.retry_button.isEnabled()
+    assert page.dns.retry_button.isEnabled()
 
 
 def test_results_appear_before_the_run_ends(qtbot, window, context, runner, profile):
@@ -217,9 +217,9 @@ def test_results_appear_before_the_run_ends(qtbot, window, context, runner, prof
     window.open_profile(profile.id)
     window.workspace.run()
     page = window.workspace.results
-    qtbot.waitUntil(lambda: page.model.results[0].waf_status is WafStatus.MATCHED)
+    qtbot.waitUntil(lambda: page.results[0].state is LookupState.RESOLVED)
     assert context.inspections.is_running
-    assert page.model.results[5].waf_status is WafStatus.PENDING
+    assert page.results[5].state is LookupState.PENDING
 
 
 def test_history_view_compare_delete(qtbot, window, context, runner, profile, monkeypatch):
@@ -237,10 +237,10 @@ def test_history_view_compare_delete(qtbot, window, context, runner, profile, mo
     page.compare_button.click()
     row = opened[0].model.rows[0]
     assert (len(opened[0].model.rows), row.domain) == (1, "h1.example.com")
-    assert opened[0].model.index(0, 1).data() == "Matched → Not Matched"
+    assert opened[0].model.index(0, 1).data() == "Resolved"
     page.table.selectRow(1)
     page.view_button.click()
-    assert window.workspace.results.metrics["Matched"].text() == "6"
+    assert window.workspace.results.dns.metrics.values["Resolved"].text() == "6"
     window.navigate(HISTORY)
     page.table.selectRow(1)
     answer_dialog(press("Delete"))
@@ -251,7 +251,7 @@ def test_history_view_compare_delete(qtbot, window, context, runner, profile, mo
 def test_export_from_results(qtbot, window, context, profile):
     window.open_profile(profile.id)
     run_all(qtbot, window, context)
-    page = window.workspace.results
+    page = window.workspace.results.dns
     page.search.setText("h1.")
     page.export(ExportFormat.CSV, filtered=True)
     folder = context.storage.layout.exports / "Example"
@@ -264,7 +264,7 @@ def test_export_from_results(qtbot, window, context, profile):
 def test_import_dialog(qtbot, window, tmp_path):
     path = tmp_path / "d.csv"
     path.write_text("No,Host\n1,a.example.com\n2,a.example.com\n3,bad host\n")
-    dialog = ImportDialog(window, path, has_existing=True)
+    dialog = ImportDialog(window, path, DOMAIN_IMPORT, has_existing=True)
     qtbot.addWidget(dialog)
     qtbot.waitUntil(dialog.import_button.isEnabled)
     assert dialog.column.currentIndex() == 1 and dialog.header.isChecked()
@@ -272,7 +272,7 @@ def test_import_dialog(qtbot, window, tmp_path):
     assert dialog.values == ["a.example.com", "a.example.com", "bad host"]
     broken = tmp_path / "x.xlsx"
     broken.write_bytes(b"nope")
-    dialog = ImportDialog(window, broken, has_existing=False)
+    dialog = ImportDialog(window, broken, DOMAIN_IMPORT, has_existing=False)
     qtbot.addWidget(dialog)
     qtbot.waitUntil(lambda: "damaged" in dialog.status.text())
     assert not dialog.import_button.isEnabled()
@@ -287,8 +287,8 @@ def test_theme_switch(window, context):
 
 
 def test_column_choice_is_remembered(qtbot, window, context, profile):
-    window.workspace.results.set_column_visible("cname", False)
-    assert window.workspace.results.table.isColumnHidden(COLUMN_INDEX["cname"])
+    window.workspace.results.dns.set_column_visible("cname", False)
+    assert window.workspace.results.dns.table.isColumnHidden(COLUMN_INDEX["cname"])
     assert context.settings.values.hidden_columns == ["cname"]
 
 
@@ -338,11 +338,9 @@ def test_large_list_stays_responsive(qtbot, window, context, profile):
     """10,000 rows: opening, filtering and sorting stay well under a second."""
     import time
 
-    from waf_dns_inspector.models.lookup_result import IpMatch, LookupResult
-
-    page = window.workspace.results
+    page = window.workspace.results.dns
     rows = [
-        LookupResult(i, f"h{i}", f"h{i}.example.com", WafStatus.MATCHED, ips=[IpMatch("10.0.14.1")])
+        LookupResult(i, f"h{i}", f"h{i}.example.com", DnsStatus.RESOLVED, ips=["10.0.14.1"])
         for i in range(10_000)
     ]
     for action in (
@@ -350,7 +348,7 @@ def test_large_list_stays_responsive(qtbot, window, context, profile):
         lambda: page.search.setText("h99"),
         lambda: page.search.clear(),
         lambda: page.table.sortByColumn(1, Qt.SortOrder.DescendingOrder),
-        lambda: page._refresh_totals(),
+        page.refresh,
     ):
         began = time.perf_counter()
         action()
@@ -364,7 +362,7 @@ def test_user_text_is_never_markup(qtbot, window, context, tmp_path):
     tips = [w.toolTip() for w in window.profiles.rows[0].findChildren(QLabel)]
     path = tmp_path / "x.csv"
     path.write_text(f"{hostile}\na.example.com\n")
-    dialog = ImportDialog(window, path, has_existing=False)
+    dialog = ImportDialog(window, path, DOMAIN_IMPORT, has_existing=False)
     qtbot.addWidget(dialog)
     qtbot.waitUntil(dialog.import_button.isEnabled)
     dialog.header.setChecked(False)

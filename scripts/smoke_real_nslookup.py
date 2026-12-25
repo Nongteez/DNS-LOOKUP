@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from PySide6.QtCore import QCoreApplication
 
+from waf_dns_inspector.analysis.dns_comparison import compare_resolvers
 from waf_dns_inspector.app import AppContext
 from waf_dns_inspector.core.dns_resolver import NslookupResolver
 from waf_dns_inspector.core.errors import ConfirmationRequired
@@ -27,7 +28,6 @@ from waf_dns_inspector.models.resolver import (
     DnsMode,
     ResolverChoice,
 )
-from waf_dns_inspector.services.resolver_comparison import compare_resolvers
 from waf_dns_inspector.services.storage_service import StorageService
 
 CASES = [
@@ -56,7 +56,7 @@ def comparison() -> None:
     with tempfile.TemporaryDirectory() as folder:
         context = AppContext(StorageService(Path(folder) / "s", remember_location=False))
         profile = context.profiles.create("Smoke test")
-        profile.domain_text, profile.subnet_text = COMPARED, "10.0.14.0/24"
+        profile.domain_text = COMPARED
         profile.dns = DnsConfig(DnsMode.COMPARE, tuple(choices))
         profile.settings = ExecutionSettings(query_delay_ms=500, workers=4)
         context.profiles.save(profile)

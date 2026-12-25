@@ -164,13 +164,13 @@ def test_copy_actions(qtbot, window, context, runner, profile, clipboard):
     runner.answers["h1.example.com"] = ["10.0.14.43", "10.0.15.21"]
     window.open_profile(profile.id)
     run_all(qtbot, window, context)
-    page = window.workspace.results
+    page = window.workspace.results.dns
     page.table.selectRow(1)
     page.copy_ips()
     assert clipboard.text() == "10.0.14.43\n10.0.15.21"
     page.copy_rows()
     cells = clipboard.text().split("\t")
-    assert cells[:3] == ["2", "h1.example.com", "Mixed"] and "System default" not in cells
+    assert cells[:4] == ["2", "h1.example.com", "System default", "Resolved"]
     page.table.setCurrentIndex(page.filter.index(0, 1))
     page.copy_cell()
     assert clipboard.text() == "h0.example.com"

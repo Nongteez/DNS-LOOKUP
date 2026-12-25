@@ -6,13 +6,12 @@ from PySide6.QtGui import QGuiApplication, QWheelEvent
 from PySide6.QtWidgets import QApplication
 
 from tests.ui.test_app import answer_dialog, press, run_all
-from waf_dns_inspector.models.lookup_result import WafStatus
+from waf_dns_inspector.analysis.dns_comparison import Difference
+from waf_dns_inspector.models.lookup_result import LookupState
 from waf_dns_inspector.models.resolver import AddressUse, DnsMode
-from waf_dns_inspector.services.resolver_comparison import Difference
 from waf_dns_inspector.ui.dialogs.resolver_dialog import CustomDnsDialog, ResolverForm
 from waf_dns_inspector.ui.pages.workspace_page import CONFIGURATION, RESULTS
 from waf_dns_inspector.ui.table_models.comparison_model import FIRST_TARGET
-from waf_dns_inspector.ui.table_models.results_model import COLUMN_INDEX
 
 
 @pytest.fixture
@@ -151,55 +150,62 @@ def test_comparison_view(qtbot, window, context, runner, page):
     compare_with_lab(page)
     run_all(qtbot, window, context)
     results = window.workspace.results
-    assert window.workspace.current_tab == RESULTS
-    assert results.metrics["Total Domains"].text() == "12"
+    dns, view = results.dns, results.view_of("dns_comparison")
+    assert window.workspace.current_tab == RESULTS and results.current_view is dns
+    assert dns.metrics.values["Total Domains"].text() == "12"
     assert "6 domains, 2 DNS servers" in results.context_line.text()
-    table = results.comparison_table
-    assert results._table_stack.currentWidget() is table
+    calls = len(runner.calls)
+    results.show_module("dns_comparison")
+    assert len(runner.calls) == calls
+    values = view.metrics.values
+    assert [values[k].text() for k in ("Domains", "Same Answer", "With Differences")] == [
+        "6", "4", "2",
+    ]  # fmt: skip
+    table = view.table
     header = [table.model().headerData(i, Qt.Orientation.Horizontal) for i in range(4)]
     assert header == ["Domain", "Differences", "System default", "Lab (192.0.2.53)"]
     assert table.model().index(1, FIRST_TARGET + 1).data() == "10.0.15.21"
 
-    results.difference_box.setCurrentText(Difference.IPS.value)
-    assert [results.comparison_filter.row_at(0).domain] == ["h1.example.com"]
+    view.difference_box.setCurrentText(Difference.DNS.value)
+    assert [r.domain for r in view.filter.visible_rows()] == ["h2.example.com"]
+    view.difference_box.setCurrentIndex(1)
+    assert table.model().rowCount() == 2
+    view.search.setText("SERVFAIL")
     assert table.model().rowCount() == 1
-    results.difference_box.setCurrentIndex(1)
-    assert table.model().rowCount() == 2 and len(results.current_filter.visible_results()) == 4
-    results.search.setText("SERVFAIL")
-    assert table.model().rowCount() == 1
-    results.clear_filters()
+    view.clear_filters()
     assert table.model().rowCount() == 6
 
     table.setCurrentIndex(table.model().index(1, FIRST_TARGET + 1))
     qtbot.keyClick(table, Qt.Key.Key_Return)
-    details = results.details
+    details = view.details
     assert details.isVisible() and details.result.requested_server == "192.0.2.53"
     details.target_chosen.emit(0)
     assert details.result.requested_server == "" and details.result.domain == "h1.example.com"
     assert details.target.currentText() == "System default"
     table.selectRow(1)
-    results.copy_domains()
+    view.copy_domains()
     assert QGuiApplication.clipboard().text() == "h1.example.com"
 
-    results.lookups_button.click()
-    assert results._table_stack.currentWidget() is results.table
-    assert results.filter.rowCount() == 12
-    assert not results.table.isColumnHidden(COLUMN_INDEX["resolver"])
-    results._target_group.actions()[2].trigger()
-    assert results.filter.rowCount() == 6 and results.status_button.text() == "1 resolver"
-    results.status_actions[WafStatus.ERROR].setChecked(True)
-    assert [r.domain for r in results.filter.visible_results()] == ["h2.example.com"]
-    results.clear_filters()
-    assert results.filter.rowCount() == 12
+    results.show_view(0)
+    assert dns.filter.rowCount() == 12
+    dns.target_group.actions()[2].trigger()
+    assert dns.filter.rowCount() == 6 and dns.status_button.text() == "1 resolver"
+    dns.status_actions[LookupState.ERROR].setChecked(True)
+    assert [r.domain for r in dns.filter.visible_rows()] == ["h2.example.com"]
+    dns.clear_filters()
+    assert dns.filter.rowCount() == 12
 
-    # A single-resolver inspection hides everything that only fits a comparison.
+    # With one resolver the comparison explains what it needs.
     window.workspace.show_tab(CONFIGURATION)
     page.resolvers.single.setChecked(True)
     choose(page, "Lab")
     run_all(qtbot, window, context)
-    assert results.view_switch.isHidden() and results.table.isColumnHidden(COLUMN_INDEX["resolver"])
-    assert results._table_stack.currentWidget() is results.table
+    results.show_module("dns_comparison")
+    assert view.empty.isVisible() and not view.table.isVisible()
+    assert "asked only Lab (192.0.2.53)" in view.empty.text.text()
     assert not details._targets
+    results.configure_requested.emit()
+    assert window.workspace.current_tab == CONFIGURATION
     assert context.history.list()[0].dns.describe() == "Lab (192.0.2.53)"
 
 
@@ -208,20 +214,19 @@ def test_live_comparison_keeps_the_selection(qtbot, window, context, runner, pag
     compare_with_lab(page)
     window.workspace.run()
     results = window.workspace.results
-    results.comparison_table.selectRow(3)
+    results.show_module("dns_comparison")
+    view = results.current_view
+    view.table.selectRow(3)
     qtbot.waitUntil(lambda: not context.inspections.is_running, timeout=10_000)
     qtbot.waitUntil(lambda: not results._live)
-    assert results.comparison_table.selected_rows() == [3]
-    assert results.comparison.rows[5].text == "Same answer"
+    assert view.table.selected_rows() == [3]
+    assert view.model.rows[5].text == "Same answer"
 
 
 def test_comparison_fits_the_smallest_window(qtbot, window, context, page):
     compare_with_lab(page)
     run_all(qtbot, window, context)
     window.resize(1000, 640)
-    for button in (
-        window.workspace.results.lookups_button,
-        window.workspace.results.comparison_button,
-    ):
+    for button in window.workspace.results.tabs.buttons:
         button.click()
-        assert window.minimumSizeHint().width() <= 1000
+        assert window.minimumSizeHint().width() <= 1000, button.text()

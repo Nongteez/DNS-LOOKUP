@@ -7,10 +7,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from waf_dns_inspector.models.lookup_result import LookupResult, WafStatus
+from waf_dns_inspector.models.lookup_result import LookupResult, LookupState
 from waf_dns_inspector.models.profile import ExecutionSettings
 from waf_dns_inspector.models.resolver import DnsConfig
-from waf_dns_inspector.models.subnet import SubnetRule
 
 
 class SessionStatus(StrEnum):
@@ -41,32 +40,27 @@ class DomainEntry:
 
 @dataclass(frozen=True, slots=True)
 class Summary:
+    """Lookups by state."""
+
     total: int = 0
-    matched: int = 0
-    not_matched: int = 0
-    mixed: int = 0
+    resolved: int = 0
     unresolved: int = 0
     error: int = 0
     cancelled: int = 0
-    not_evaluated: int = 0  # resolved, but the inspection has no WAF subnets
 
     @property
     def completed(self) -> int:
-        evaluated = self.matched + self.not_matched + self.mixed
-        return evaluated + self.not_evaluated + self.unresolved + self.error
+        return self.resolved + self.unresolved + self.error
 
     @classmethod
     def of(cls, results: Iterable[LookupResult]) -> Summary:
-        counts = Counter(r.outcome for r in results)
+        counts = Counter(r.state for r in results)
         return cls(
             total=sum(counts.values()),
-            matched=counts[WafStatus.MATCHED],
-            not_matched=counts[WafStatus.NOT_MATCHED],
-            mixed=counts[WafStatus.MIXED],
-            unresolved=counts[WafStatus.UNRESOLVED],
-            error=counts[WafStatus.ERROR],
-            cancelled=counts[WafStatus.CANCELLED],
-            not_evaluated=counts[WafStatus.NOT_EVALUATED],
+            resolved=counts[LookupState.RESOLVED],
+            unresolved=counts[LookupState.UNRESOLVED],
+            error=counts[LookupState.ERROR],
+            cancelled=counts[LookupState.CANCELLED],
         )
 
 
@@ -77,18 +71,12 @@ class InspectionSession:
     profile_name: str
     started_at: str
     domains: list[DomainEntry]
-    subnets: list[SubnetRule]
     dns: DnsConfig
     settings: ExecutionSettings
     ended_at: str = ""
     status: SessionStatus = SessionStatus.RUNNING
     summary: Summary = field(default_factory=Summary)
     parent_id: str | None = None
-
-    @property
-    def has_subnets(self) -> bool:
-        """False for a DNS-only inspection, which has no WAF evaluation."""
-        return bool(self.subnets)
 
     @property
     def domain_count(self) -> int:

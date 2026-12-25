@@ -13,6 +13,7 @@ from waf_dns_inspector.app import AppContext
 from waf_dns_inspector.models.inspection import InspectionSession
 from waf_dns_inspector.models.lookup_result import LookupResult
 from waf_dns_inspector.services.export_service import ExportFormat
+from waf_dns_inspector.services.reports import AnalysisData, Report, combined_report
 from waf_dns_inspector.ui.dialogs.base import show_error
 from waf_dns_inspector.ui.themes.theme import theme
 from waf_dns_inspector.workers.task import run_in_background
@@ -22,7 +23,7 @@ Notify = Callable[..., None]  # (text, action label, callback)
 FORMATS = (
     (ExportFormat.XLSX, "Excel workbook (.xlsx)", "file-spreadsheet"),
     (ExportFormat.CSV, "CSV (.csv)", "file-text"),
-    (ExportFormat.TXT, "Raw output (.txt)", "file-text"),
+    (ExportFormat.TXT, "Text (.txt)", "file-text"),
 )
 
 
@@ -30,15 +31,14 @@ def open_folder(path: Path) -> None:
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
 
-def export_results(
+def export_report(
     owner: QWidget,
     context: AppContext,
     fmt: ExportFormat,
-    session: InspectionSession,
-    results: Sequence[LookupResult],
-    scope: str,
+    build: Callable[[], Report],
     notify: Notify,
 ) -> None:
+    """Build and write a report without blocking the window."""
     folder = context.storage.layout.exports
 
     def done(paths: list[Path]) -> None:
@@ -47,10 +47,24 @@ def export_results(
 
     run_in_background(
         owner,
-        lambda: context.exports.export(folder, fmt, session, results, scope),
+        lambda: context.exports.export(folder, fmt, build()),
         done,
         lambda message: show_error(owner, message, "Export failed"),
     )
+
+
+def combined_report_of(
+    context: AppContext, session: InspectionSession, results: Sequence[LookupResult] | None = None
+) -> Callable[[], Report]:
+    """The DNS results together with the newest analysis of every module."""
+
+    def build() -> Report:
+        lookups = context.history.results(session.id) if results is None else results
+        latest = context.analyses.latest(session.id)
+        data = [AnalysisData(a, context.analyses.rows(a, lookups)) for a in latest]
+        return combined_report(session, lookups, data)
+
+    return build
 
 
 def add_format_actions(menu: QMenu, run: Callable[[ExportFormat], object]) -> None:

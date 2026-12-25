@@ -8,7 +8,7 @@ from enum import StrEnum
 from waf_dns_inspector.core.clock import utc_now
 from waf_dns_inspector.core.errors import StorageError, ValidationError
 from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus, Summary
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, WafStatus
+from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult
 from waf_dns_inspector.models.resolver import DnsTarget
 from waf_dns_inspector.storage.repositories import SessionRepository
 
@@ -16,10 +16,9 @@ from waf_dns_inspector.storage.repositories import SessionRepository
 class Change(StrEnum):
     NEW = "New domain"
     REMOVED = "Removed domain"
-    STATUS = "Status"
+    STATUS = "DNS status"
     IPS = "IP addresses"
     CNAME = "CNAME"
-    SUBNETS = "Matched subnets"
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,15 +37,6 @@ class Comparison:
     rows: list[DomainChange] = field(default_factory=list)
     unchanged: int = 0
     not_comparable: int = 0
-
-    @property
-    def subnets_differ(self) -> bool:
-        return {s.network for s in self.older.subnets} != {s.network for s in self.newer.subnets}
-
-    @property
-    def evaluation_differs(self) -> bool:
-        """Only one of the inspections had WAF subnets."""
-        return self.older.has_subnets != self.newer.has_subnets
 
     @property
     def resolvers_differ(self) -> bool:
@@ -77,9 +67,8 @@ class HistoryService:
         sessions = self._sessions.unfinished()
         for session in sessions:
             results = self._sessions.results(session.id)
-            open_results = [r for r in results if not r.waf_status.is_final]
+            open_results = [r for r in results if not r.is_final]
             for result in open_results:
-                result.waf_status = WafStatus.CANCELLED
                 result.dns_status = DnsStatus.CANCELLED
                 result.message = "The application closed before this lookup ran."
             self._sessions.save_results(session.id, open_results)
@@ -130,16 +119,12 @@ def compare_results(old: LookupResult | None, new: LookupResult | None) -> tuple
     if new is None:
         return (Change.REMOVED,)
     changes = []
-    # Without subnets there is no WAF status, so only what DNS said can change.
-    evaluated = WafStatus.NOT_EVALUATED not in (old.waf_status, new.waf_status)
-    if old.waf_status is not new.waf_status if evaluated else old.dns_status is not new.dns_status:
+    if old.dns_status is not new.dns_status:
         changes.append(Change.STATUS)
     # A timeout or a cancelled lookup must not be shown as "all addresses were removed".
     if old.dns_status.is_answer and new.dns_status.is_answer:
-        if {m.ip for m in old.ips} != {m.ip for m in new.ips}:
+        if set(old.ips) != set(new.ips):
             changes.append(Change.IPS)
         if old.cname_chain != new.cname_chain:
             changes.append(Change.CNAME)
-        if evaluated and set(old.matched_subnets) != set(new.matched_subnets):
-            changes.append(Change.SUBNETS)
     return tuple(changes)

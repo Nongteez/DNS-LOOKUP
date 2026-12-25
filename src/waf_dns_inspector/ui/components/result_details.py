@@ -17,11 +17,14 @@ from PySide6.QtWidgets import (
 )
 
 from waf_dns_inspector.core.clock import local_text
-from waf_dns_inspector.models.lookup_result import IpMatch, LookupResult, WafStatus
+from waf_dns_inspector.models.analysis_result import AnalysisResult, AnalysisStatus, RuleMatch
+from waf_dns_inspector.models.lookup_result import LookupResult
 from waf_dns_inspector.models.resolver import DnsTarget
 from waf_dns_inspector.ui.components.basic import Button, IconLabel, label, line, scroll
-from waf_dns_inspector.ui.status_style import WAF_STYLE
+from waf_dns_inspector.ui.status_style import ANALYSIS_STYLE, LOOKUP_STYLE
 from waf_dns_inspector.ui.themes.tokens import Space
+
+_TOP = Qt.AlignmentFlag.AlignTop
 
 
 class ResultDetails(QFrame):
@@ -34,6 +37,7 @@ class ResultDetails(QFrame):
         self.setProperty("surface", "details")
         self.setMinimumWidth(320)
         self.result: LookupResult | None = None
+        self.analysis: AnalysisResult | None = None
         self._targets: list[DnsTarget] = []
         outer = QVBoxLayout(self)
         outer.setContentsMargins(Space.LG, Space.MD, Space.SM, Space.LG)
@@ -86,25 +90,29 @@ class ResultDetails(QFrame):
         self.target.addItems([t.label for t in targets])
         self.target.setVisible(len(targets) > 1)
 
-    def show_result(self, result: LookupResult) -> None:
-        if result == self.result:
+    def show_result(self, result: LookupResult, analysis: AnalysisResult | None = None) -> None:
+        """Show a DNS answer, and what an analysis says about it when there is one."""
+        if result == self.result and analysis == self.analysis:
             return
-        self.result = result
-        self._icon.set_icon(*WAF_STYLE[result.waf_status])
-        self._status.setText(result.waf_status.label)
+        self.result, self.analysis = result, analysis
+        if analysis:
+            self._icon.set_icon(*ANALYSIS_STYLE[analysis.status])
+            self._status.setText(analysis.status.label)
+        else:
+            self._icon.set_icon(*LOOKUP_STYLE[result.state])
+            self._status.setText(result.dns_status.label)
         self._domain.setText(result.domain)
-        target = DnsTarget(result.resolver, result.requested_server)
-        if target in self._targets:
-            self.target.setCurrentIndex(self._targets.index(target))
-        self._replace_facts(result)
+        if result.target in self._targets:
+            self.target.setCurrentIndex(self._targets.index(result.target))
+        self._replace_facts(result, analysis)
         raw = result.raw_output
         if self.raw.toPlainText() != raw:
             self.raw.setPlainText(raw)
-        waiting = result.waf_status in (WafStatus.PENDING, WafStatus.RUNNING)
-        self.raw.setPlaceholderText("Waiting for the lookup." if waiting else "No output.")
+        waiting = "No output." if result.is_final else "Waiting for the lookup."
+        self.raw.setPlaceholderText(waiting)
         self.copy_raw.setEnabled(bool(raw))
 
-    def _replace_facts(self, result: LookupResult) -> None:
+    def _replace_facts(self, result: LookupResult, analysis: AnalysisResult | None) -> None:
         facts = QWidget()
         grid = QGridLayout(facts)
         grid.setContentsMargins(0, 0, 0, 0)
@@ -115,26 +123,27 @@ class ResultDetails(QFrame):
 
         def fact(name: str, value: str, role: str = "") -> None:
             nonlocal row
-            top = Qt.AlignmentFlag.AlignTop
-            grid.addWidget(label(name, "muted"), row, 0, top)
-            grid.addWidget(label(value, role, wrap=True, selectable=True), row, 1, top)
+            grid.addWidget(label(name, "muted"), row, 0, _TOP)
+            grid.addWidget(label(value, role, wrap=True, selectable=True), row, 1, _TOP)
             row += 1
 
+        if analysis:
+            if analysis.message:
+                fact("Analysis", analysis.message)
+            for index, match in enumerate(analysis.matches):
+                grid.addWidget(label("" if index else "Compared", "muted"), row, 0, _TOP)
+                grid.addWidget(self._match_row(match), row, 1)
+                row += 1
+            grid.addWidget(line(), row, 0, 1, 2)
+            row += 1
         if result.message:
             fact("Note", result.message)
-        if result.ips:
-            for index, match in enumerate(result.ips):
-                grid.addWidget(label("Resolved IP" if not index else "", "muted"), row, 0)
-                grid.addWidget(self._ip_row(result, match), row, 1)
-                row += 1
-        else:
-            fact("Resolved IP", "None")
+        fact("Resolved IP", "\n".join(result.ips) or "None", "mono" if result.ips else "")
         if result.cname_chain:
             fact("CNAME chain", "\n→ ".join(result.cname_chain), "mono")
         fact("DNS status", result.dns_status.label)
         server = "  ".join(x for x in (result.server_ip, result.server_name) if x)
-        fact("DNS provider", result.resolver)
-        fact("Requested server", result.requested_text)
+        fact("Requested resolver", result.target.label)
         fact("Reported server", server or "Not reported")
         if result.original != result.domain:
             fact("Original input", result.original)
@@ -149,22 +158,19 @@ class ResultDetails(QFrame):
         self._facts = facts
 
     @staticmethod
-    def _ip_row(result: LookupResult, match: IpMatch) -> QWidget:
+    def _match_row(match: RuleMatch) -> QWidget:
         widget = QWidget()
         layout = QHBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(Space.SM)
-        if result.waf_status is WafStatus.NOT_EVALUATED:
-            style = WAF_STYLE[WafStatus.NOT_EVALUATED]
-        else:
-            style = WAF_STYLE[WafStatus.MATCHED if match.subnet else WafStatus.NOT_MATCHED]
-        layout.addWidget(IconLabel(*style), 0, Qt.AlignmentFlag.AlignTop)
+        style = ANALYSIS_STYLE[AnalysisStatus.MATCHED]
+        if match.rule is None:
+            style = ("circle-minus", "text_muted")
+        layout.addWidget(IconLabel(*style), 0, _TOP)
         text = QVBoxLayout()
         text.setSpacing(0)
-        text.addWidget(label(match.ip, "mono", selectable=True))
-        where = result.subnet_text(match)
-        if match.subnet:
-            where = f"in {match.subnet}" + (f" ({match.label})" if match.label else "")
+        text.addWidget(label(match.value, "mono", wrap=True, selectable=True))
+        where = f"matches {match.text}" if match.rule else "No matching rule"
         text.addWidget(label(where, "caption", wrap=True))
         layout.addLayout(text, 1)
         return widget

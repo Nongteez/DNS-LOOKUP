@@ -9,9 +9,8 @@ from tests.fixtures import MAC_HEADER, mac_ok, win_ok
 from waf_dns_inspector.core.dns_resolver import NslookupResolver
 from waf_dns_inspector.core.errors import ValidationError
 from waf_dns_inspector.core.rate_limiter import ExecutionControl, RateLimiter
-from waf_dns_inspector.core.subnet_matcher import parse_subnets
 from waf_dns_inspector.models.inspection import InspectionSession
-from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, WafStatus
+from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult, LookupState
 from waf_dns_inspector.models.profile import ExecutionSettings
 from waf_dns_inspector.models.resolver import DnsConfig
 from waf_dns_inspector.platform.command_runner import CommandOutput, SubprocessRunner
@@ -24,8 +23,7 @@ D = "app.example.com"
 def make_service(resolver, control=None, **settings):
     values = {"query_delay_ms": 0, "retry_delay_ms": 0, **settings}
     session = InspectionSession(
-        "s", "p", "P", "", [], list(parse_subnets("10.0.14.0/24").rules),
-        DnsConfig(), ExecutionSettings(**values),
+        "s", "p", "P", "", [], DnsConfig(), ExecutionSettings(**values),
     )  # fmt: skip
     return LookupService(resolver, session, control or ExecutionControl())
 
@@ -55,7 +53,7 @@ def test_command_rejects_injection(resolver, domain, server):
 def test_missing_nslookup(runner, monkeypatch):
     monkeypatch.setattr("waf_dns_inspector.core.dns_resolver.find_nslookup", lambda: None)
     result = make_service(NslookupResolver(runner, system="win32")).inspect(LookupResult(0, D, D))
-    assert (result.waf_status, result.dns_status) == (WafStatus.ERROR, DnsStatus.TOOL_MISSING)
+    assert (result.state, result.dns_status) == (LookupState.ERROR, DnsStatus.TOOL_MISSING)
     assert runner.calls == []
 
 
@@ -82,19 +80,19 @@ def mac_lookup(a, aaaa, scoped=()):
 
 def test_mac_asks_for_both_families():
     runner, r = mac_lookup(mac_ok(D, "10.0.14.1"), mac_ok(D, "2001:db8::1"))
-    assert [m.ip for m in r.ips] == ["10.0.14.1", "2001:db8::1"]
-    assert r.waf_status is WafStatus.MIXED
+    assert r.ips == ["10.0.14.1", "2001:db8::1"]
+    assert r.state is LookupState.RESOLVED
     assert len(runner.calls) == 2
 
 
 def test_mac_missing_aaaa_is_not_an_error():
     none = MAC_HEADER + f"*** Can't find {D}: No answer\n"
     _, r = mac_lookup(mac_ok(D, "10.0.14.1"), none)
-    assert (r.waf_status, r.dns_status) == (WafStatus.MATCHED, DnsStatus.RESOLVED)
+    assert (r.state, r.dns_status) == (LookupState.RESOLVED, DnsStatus.RESOLVED)
     _, r = mac_lookup(none, mac_ok(D, "2001:db8::1"))
-    assert (r.waf_status, r.dns_status) == (WafStatus.NOT_MATCHED, DnsStatus.RESOLVED)
+    assert (r.state, r.dns_status) == (LookupState.RESOLVED, DnsStatus.RESOLVED)
     _, r = mac_lookup(none, none)
-    assert (r.waf_status, r.dns_status) == (WafStatus.UNRESOLVED, DnsStatus.NO_RECORDS)
+    assert (r.state, r.dns_status) == (LookupState.UNRESOLVED, DnsStatus.NO_RECORDS)
 
 
 def test_mac_nxdomain_needs_one_query():
@@ -143,13 +141,13 @@ def test_transient_errors_are_retried(runner, resolver):
     slow = CommandOutput(timed_out=True)
     runner.answers[D] = [slow, CommandOutput(win_ok(D, "10.0.14.1"), "", 0)]
     r = make_service(resolver, retries=2).inspect(LookupResult(0, D, D))
-    assert (r.waf_status, r.retry_count, len(runner.calls)) == (WafStatus.MATCHED, 1, 2)
+    assert (r.state, r.retry_count, len(runner.calls)) == (LookupState.RESOLVED, 1, 2)
 
 
 def test_timeout_after_all_retries(runner, resolver):
     runner.answers[D] = CommandOutput(timed_out=True)
     r = make_service(resolver, retries=2).inspect(LookupResult(0, D, D))
-    assert (r.waf_status, r.dns_status) == (WafStatus.ERROR, DnsStatus.TIMEOUT)
+    assert (r.state, r.dns_status) == (LookupState.ERROR, DnsStatus.TIMEOUT)
     assert (r.retry_count, len(runner.calls)) == (2, 3)
 
 
@@ -164,7 +162,7 @@ def test_partial_answer_is_flagged(runner, resolver):
     out = win_ok(D, "10.0.14.1").replace("Name:", "DNS request timed out.\r\nName:")
     runner.answers[D] = CommandOutput(out.replace("\r", ""), "", 0)
     r = make_service(resolver).inspect(LookupResult(0, D, D))
-    assert r.waf_status is WafStatus.MATCHED
+    assert r.state is LookupState.RESOLVED
     assert "may be missing" in r.message
 
 
@@ -173,7 +171,7 @@ def test_requested_server_is_passed_and_kept_apart_from_the_reported_one(runner,
     r = make_service(resolver).inspect(LookupResult(0, D, D, requested_server="192.0.2.53"))
     assert runner.calls[0][-1] == "192.0.2.53"
     assert (r.requested_server, r.server_ip) == ("192.0.2.53", "10.9.9.9")
-    assert [m.ip for m in r.ips] == ["10.0.14.1"]
+    assert r.ips == ["10.0.14.1"]
 
 
 def test_failed_server_never_falls_back(runner, resolver):
@@ -189,7 +187,7 @@ def test_raw_output_of_every_attempt_is_kept(runner, resolver):
     ok = CommandOutput(win_ok(D, "10.0.14.1").replace("\r", ""), "", 0)
     runner.answers[D] = [CommandOutput("", "*** first failure: Server failed", 0), ok]
     r = make_service(resolver, retries=1).inspect(LookupResult(0, D, D))
-    assert r.waf_status is WafStatus.MATCHED and r.retry_count == 1
+    assert r.state is LookupState.RESOLVED and r.retry_count == 1
     assert "[Attempt 1: SERVFAIL]" in r.raw_output and "first failure" in r.raw_output
     assert r.raw_output.index("[Last attempt]") < r.raw_output.index("10.0.14.1")
 

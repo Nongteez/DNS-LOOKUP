@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPainterPath, QPaintEvent
+from PySide6.QtGui import (
+    QFont,
+    QFontMetrics,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QResizeEvent,
+)
 from PySide6.QtWidgets import (
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -17,8 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from waf_dns_inspector.models.inspection import Summary
-from waf_dns_inspector.ui.status_style import summary_parts, summary_text
+from waf_dns_inspector.ui.status_style import Part, parts_text
 from waf_dns_inspector.ui.text import tooltip as as_tooltip
 from waf_dns_inspector.ui.themes.theme import theme
 from waf_dns_inspector.ui.themes.tokens import Font, Size, Space
@@ -153,9 +160,15 @@ class Button(QPushButton):
         self._icon_name = name
         self._update_icon()
 
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() is QEvent.Type.EnabledChange:
+            self._update_icon()
+
     def _update_icon(self) -> None:
         if self._icon_name:
-            self.setIcon(theme().icon(self._icon_name, self._icon_token, gap=self._gap))
+            token = self._icon_token if self.isEnabled() else "text_muted"
+            self.setIcon(theme().icon(self._icon_name, token, gap=self._gap))
 
 
 class IconLabel(QLabel):
@@ -213,7 +226,7 @@ class EmptyState(QWidget):
         layout.addWidget(self.title, 0, center)
         self.text = label(text, "muted", wrap=True)
         self.text.setAlignment(center)
-        self.text.setFixedWidth(400)
+        self.text.setFixedWidth(340)
         row = QHBoxLayout()
         row.addStretch()
         row.addWidget(self.text)
@@ -228,15 +241,16 @@ class EmptyState(QWidget):
 class DistributionBar(QWidget):
     """Stacked bar of the result counts; the wording is in the tooltip and nearby labels."""
 
-    def __init__(self, height: int = 8) -> None:
+    def __init__(self, height: int = 6) -> None:
         super().__init__()
-        self._summary = Summary()
+        self._parts: list[Part] = []
+        self._total = 0
         self.setFixedHeight(height)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
-    def set_summary(self, summary: Summary) -> None:
-        self._summary = summary
-        text = summary_text(summary)
+    def set_parts(self, parts: Sequence[Part], total: int) -> None:
+        self._parts, self._total = list(parts), total
+        text = parts_text(parts) or "No results"
         self.setToolTip(text)
         self.setAccessibleName(f"Result distribution: {text}")
         self.update()
@@ -249,15 +263,71 @@ class DistributionBar(QWidget):
         clip.addRoundedRect(area, area.height() / 2, area.height() / 2)
         painter.setClipPath(clip)
         painter.fillRect(area, theme().color("neutral_soft"))
-        if not self._summary.total:
-            return
         x = 0.0
-        for _, count, token in summary_parts(self._summary):
+        for _, count, token in self._parts:
             if count:
-                width = area.width() * count / self._summary.total
+                width = area.width() * count / max(1, self._total)
                 painter.fillRect(QRectF(x, 0, max(1.0, width - 1.5), area.height()),
                                  theme().color(token))  # fmt: skip
                 x += width
+
+
+class MetricStrip(QWidget):
+    """Numbers with their names, in one row or in two when there is little space."""
+
+    def __init__(self, metrics: Sequence[tuple[str, tuple[str, str] | None]]) -> None:
+        super().__init__()
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(Space.SM)
+        self._grid = QGridLayout()
+        self._grid.setHorizontalSpacing(Space.MD)
+        self._grid.setVerticalSpacing(Space.SM)
+        self._cells: list[QWidget] = []
+        self._columns = 0
+        self.values: dict[str, QLabel] = {}
+        self.titles: dict[str, QLabel] = {}
+        for name, style in metrics:
+            holder = QWidget()
+            cell = QVBoxLayout(holder)
+            cell.setContentsMargins(0, 0, 0, 0)
+            cell.setSpacing(0)
+            value = label("0", "metric")
+            value.setAccessibleName(name)
+            cell.addWidget(value)
+            caption = QHBoxLayout()
+            caption.setSpacing(Space.XS)
+            if style:
+                caption.addWidget(IconLabel(*style, size=13))
+            title = label(name, "caption")
+            caption.addWidget(title)
+            caption.addStretch()
+            cell.addLayout(caption)
+            self._cells.append(holder)
+            self.values[name], self.titles[name] = value, title
+        box.addLayout(self._grid)
+        self.bar = DistributionBar()
+        box.addWidget(self.bar)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self._arrange(len(metrics))
+
+    def _arrange(self, columns: int) -> None:
+        if columns == self._columns:
+            return
+        self._columns = columns
+        for index, cell in enumerate(self._cells):
+            self._grid.addWidget(cell, index // columns, index % columns)
+            self._grid.setColumnStretch(index, 1 if index < columns else 0)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        count = len(self._cells)
+        widest = max(cell.sizeHint().width() for cell in self._cells) + Space.MD
+        self._arrange(count if widest * count <= self.width() else (count + 1) // 2)
+
+    def set_values(self, values: Mapping[str, int]) -> None:
+        for name, value in values.items():
+            self.values[name].setText(f"{value:,}")
 
 
 class Toast(QFrame):
@@ -320,22 +390,23 @@ def bold_width(button: Button) -> int:
 
 
 class TabBar(QWidget):
-    """Text tabs with exclusive selection."""
+    """Tabs with exclusive selection. Secondary tabs are smaller and have icons."""
 
     changed = Signal(int)
 
-    def __init__(self, names: list[str]) -> None:
+    def __init__(self, tabs: Sequence[tuple[str, str]], *, secondary: bool = False) -> None:
         super().__init__()
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        layout.setSpacing(2 if secondary else 0)
         self.buttons: list[Button] = []
-        for index, name in enumerate(names):
-            button = Button(name, variant="tab")
+        for index, (name, icon) in enumerate(tabs):
+            button = Button(name, icon, "subtab" if secondary else "tab")
             button.setCheckable(True)
             button.setAutoExclusive(True)
             button.clicked.connect(lambda _=False, i=index: self.changed.emit(i))
-            button.setMinimumWidth(bold_width(button) + 2 * Space.SM + Space.LG)
+            extra = Size.ICON + Space.MD if icon else Space.LG
+            button.setMinimumWidth(bold_width(button) + 2 * Space.SM + extra)
             layout.addWidget(button)
             self.buttons.append(button)
         layout.addStretch()

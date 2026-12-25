@@ -9,8 +9,13 @@ from tests.fixtures import WIN_HEADER, WIN_NOTE, win_error, win_ok
 from waf_dns_inspector.core.dns_resolver import NslookupResolver
 from waf_dns_inspector.platform import desktop_path
 from waf_dns_inspector.platform.command_runner import CommandOutput
+from waf_dns_inspector.services.profile_service import ProfileService
 from waf_dns_inspector.storage.database import Database
-from waf_dns_inspector.storage.repositories import ProfileRepository, SessionRepository
+from waf_dns_inspector.storage.repositories import (
+    AnalysisRepository,
+    ProfileRepository,
+    SessionRepository,
+)
 
 
 def _asked(text, server):
@@ -89,3 +94,13 @@ def profiles(db):
 @pytest.fixture
 def sessions(db):
     return SessionRepository(db)
+
+
+@pytest.fixture
+def analyses(db):
+    return AnalysisRepository(db)
+
+
+@pytest.fixture
+def service(profiles, sessions, analyses):
+    return ProfileService(profiles, sessions, analyses)

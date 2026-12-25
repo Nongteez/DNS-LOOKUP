@@ -80,6 +80,12 @@ QPushButton[variant="tab"]:hover {{ color: {p.text}; }}
 QPushButton[variant="tab"]:checked {{ color: {p.text}; font-weight: 600;
     border-bottom-color: {p.text}; }}
 QPushButton[variant="tab"]:focus {{ color: {p.focus}; border-bottom-color: {p.focus}; }}
+QPushButton[variant="subtab"] {{ border-color: transparent; background: transparent;
+    color: {p.text_secondary}; padding: 0 {Space.SM}px; min-height: {inner - 4}px; }}
+QPushButton[variant="subtab"]:hover {{ background: {p.hover}; color: {p.text}; }}
+QPushButton[variant="subtab"]:checked {{ background: {p.selected}; color: {p.text};
+    font-weight: 600; }}
+QPushButton[variant="subtab"]:focus {{ border-color: {p.focus}; }}
 
 /* Inputs */
 QLineEdit, QComboBox, QSpinBox {{ min-height: {inner}px; border-radius: {Radius.MD}px;

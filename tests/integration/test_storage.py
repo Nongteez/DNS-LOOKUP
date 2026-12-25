@@ -3,9 +3,10 @@ from contextlib import closing
 
 import pytest
 
+from waf_dns_inspector.analysis.registry import rule_module
 from waf_dns_inspector.core.errors import StorageError, ValidationError
 from waf_dns_inspector.models.inspection import InspectionSession, SessionStatus
-from waf_dns_inspector.models.lookup_result import LookupResult, WafStatus
+from waf_dns_inspector.models.lookup_result import DnsStatus, LookupResult
 from waf_dns_inspector.models.profile import ExecutionSettings
 from waf_dns_inspector.models.resolver import (
     AddressUse,
@@ -18,21 +19,23 @@ from waf_dns_inspector.services.history_service import HistoryService
 from waf_dns_inspector.services.profile_service import ProfileService
 from waf_dns_inspector.services.storage_service import StorageService
 from waf_dns_inspector.storage.database import Database, load_migrations, needs_upgrade
-from waf_dns_inspector.storage.repositories import ProfileRepository, SessionRepository
+from waf_dns_inspector.storage.repositories import (
+    AnalysisRepository,
+    ProfileRepository,
+    SessionRepository,
+)
 
 
-@pytest.fixture
-def service(profiles, sessions):
-    return ProfileService(profiles, sessions)
+def profile_service(db):
+    return ProfileService(ProfileRepository(db), SessionRepository(db), AnalysisRepository(db))
 
 
 def test_profile_survives_restart(tmp_path):
     path = tmp_path / "data" / "i.db"
     first = Database(path, tmp_path / "b")
-    service = ProfileService(ProfileRepository(first), SessionRepository(first))
+    service = profile_service(first)
     profile = service.create("Example WAF")
     profile.domain_text = "A.example.com\nbad entry\na.example.com"
-    profile.subnet_text = "10.0.14.0/24 Main\nbroken"
     profile.dns = DnsConfig(
         DnsMode.COMPARE,
         (
@@ -49,7 +52,7 @@ def test_profile_survives_restart(tmp_path):
     loaded = ProfileRepository(second).get(profile.id)
     second.close()
     assert loaded == profile
-    assert (loaded.domain_count, loaded.subnet_count) == (1, 1)
+    assert loaded.domain_count == 1
 
 
 def test_names_are_unique_ignoring_case(service):
@@ -71,9 +74,7 @@ def test_search_sort_and_sql_text(service):
 
 
 def make_session(profile_id, sid="s1", started="2026-01-01T00:00:00+00:00"):
-    return InspectionSession(
-        sid, profile_id, "P", started, [], [], DnsConfig(), ExecutionSettings()
-    )
+    return InspectionSession(sid, profile_id, "P", started, [], DnsConfig(), ExecutionSettings())
 
 
 def test_delete_profile_removes_history(service, sessions):
@@ -85,20 +86,20 @@ def test_delete_profile_removes_history(service, sessions):
 
 def test_interrupted_session_is_closed(service, sessions):
     profile = service.create("P")
-    done = LookupResult(0, "a", "a.example.com", waf_status=WafStatus.MATCHED)
+    done = LookupResult(0, "a", "a.example.com", dns_status=DnsStatus.RESOLVED)
     sessions.create(make_session(profile.id), [done, LookupResult(1, "b", "b.example.com")])
     history = HistoryService(sessions)
     assert history.recover_interrupted() == 1
     session = history.get("s1")
     assert session.status is SessionStatus.INTERRUPTED
-    assert (session.summary.matched, session.summary.cancelled) == (1, 1)
+    assert (session.summary.resolved, session.summary.cancelled) == (1, 1)
     assert history.recover_interrupted() == 0
 
 
 def test_migration_keeps_data_and_makes_backup(tmp_path):
     path, backups = tmp_path / "i.db", tmp_path / "b"
     first = Database(path, backups)
-    ProfileService(ProfileRepository(first), SessionRepository(first)).create("Keep")
+    profile_service(first).create("Keep")
     first.close()
     newer = [*load_migrations(), (99, "ALTER TABLE profiles ADD COLUMN extra TEXT;")]
     second = Database(path, backups, newer)
@@ -146,6 +147,78 @@ def test_version_1_data_is_read_correctly(tmp_path):
     assert len(list(backups.glob("*before-migration.db"))) == 1
 
 
+def write_version_2(path, backups):
+    """The rows that version 1.1.0 stored: WAF subnets and WAF status with the DNS data."""
+    old = Database(path, backups, load_migrations()[:2])
+    subnets = '[{"network":"10.0.14.0/24","label":"Main"},{"network":"2001:db8::/48","label":""}]'
+    dns = '{"mode":"single","choices":[]}'
+    full = '{"total":4,"matched":1,"not_matched":0,"mixed":1,"unresolved":1,"error":1}'
+    only = '{"total":1,"matched":0,"not_evaluated":1}'
+    ips = '[{"ip":"10.0.14.1","subnet":"10.0.14.0/24","label":"Main"},{"ip":"192.0.2.9"}]'
+    hit, plain = ips.split(",{")[0] + "]", '[{"ip":"192.0.2.9","subnet":null,"label":""}]'
+    with old.transaction() as tx:
+        for pid, text in (("p", "10.0.14.0/24 Main\nbroken 'line"), ("q", " \n")):
+            tx.execute(
+                "INSERT INTO profiles VALUES (?,?,?,'a.example.com',?,?,'{}',1,1,'t','t')",
+                (pid, pid, pid, text, dns),
+            )
+        for sid, rules, summary in (("with", subnets, full), ("dns-only", "[]", only)):
+            tx.execute(
+                "INSERT INTO sessions VALUES (?,'p','P',NULL,?,'t2','completed','[]',?,?,'{}',?)",
+                (sid, sid, rules, dns, summary),
+            )
+        rows = [
+            ("with", 0, "matched", "resolved", hit),
+            ("with", 1, "mixed", "resolved", ips),
+            ("with", 2, "unresolved", "nxdomain", "[]"),
+            ("with", 3, "error", "timeout", "[]"),
+            ("dns-only", 0, "not_evaluated", "resolved", plain),
+        ]
+        tx.executemany(
+            "INSERT INTO results (session_id, position, original, domain, waf_status, dns_status,"
+            " ips_json, stdout) VALUES (?, ?, 'a', 'a.example.com', ?, ?, ?, 'raw output')",
+            rows,
+        )
+    old.close()
+
+
+def test_version_2_waf_data_becomes_an_analysis(tmp_path):
+    path, backups = tmp_path / "i.db", tmp_path / "b"
+    write_version_2(path, backups)
+    db = Database(path, backups)
+    analyses, sessions = AnalysisRepository(db), SessionRepository(db)
+    (config,) = analyses.configurations("internal_waf", "p")
+    assert config.values == {"addresses": "10.0.14.0/24 Main\nbroken 'line"}  # as typed
+    assert analyses.configurations("internal_waf", "q") == []  # there was nothing to keep
+
+    (analysis,) = analyses.list(["with"])
+    assert analyses.list(["dns-only"]) == []  # it was never evaluated
+    assert (analysis.config_id, analysis.created_at) == (config.id, "t2")
+    assert analysis.values == {"addresses": "10.0.14.0/24  Main\n2001:db8::/48"}
+    assert analysis.counts == {"matched": 1, "mixed": 1, "not_evaluated": 2}
+    results = analyses.results(analysis.id)
+    assert [r.status.value for r in results] == ["matched", "mixed", *["not_evaluated"] * 2]
+    assert [(m.value, m.rule, m.label) for m in results[1].matches] == [
+        ("10.0.14.1", "10.0.14.0/24", "Main"),
+        ("192.0.2.9", None, ""),
+    ]
+    # The new engine comes to the same conclusion from the stored DNS answers.
+    lookups = sessions.results("with")
+    again = rule_module("internal_waf").analyze(lookups, analysis.values)
+    assert [(r.status, r.matches) for r in again] == [(r.status, r.matches) for r in results]
+
+    assert [r.ips for r in lookups] == [["10.0.14.1"], ["10.0.14.1", "192.0.2.9"], [], []]
+    assert {r.stdout for r in lookups} == {"raw output"}
+    summary = sessions.get("with").summary
+    assert (summary.total, summary.resolved, summary.unresolved, summary.error) == (4, 2, 1, 1)
+    assert sessions.get("dns-only").summary.resolved == 1
+    assert db.query("PRAGMA foreign_key_check") == []
+    db.close()
+    (backup,) = backups.glob("*before-migration.db")
+    with closing(sqlite3.connect(backup)) as c:  # the old data can always be restored
+        assert c.execute("SELECT COUNT(*) FROM results WHERE waf_status = 'mixed'").fetchone()[0]
+
+
 def test_needs_upgrade_ignores_missing_and_foreign_files(tmp_path):
     assert not needs_upgrade(tmp_path / "none.db")
     (tmp_path / "x.db").write_text("no database")
@@ -166,7 +239,7 @@ def test_failed_migration_changes_nothing(tmp_path):
 
 def test_transaction_rolls_back(db):
     with pytest.raises(RuntimeError), db.transaction() as tx:
-        tx.execute("INSERT INTO profiles VALUES ('x', 'x', 'x', '', '', '{}', '{}', 0, 0, '', '')")
+        tx.execute("INSERT INTO profiles VALUES ('x', 'x', 'x', '', '{}', '{}', 0, '', '')")
         raise RuntimeError
     assert db.query("SELECT * FROM profiles") == []
 
@@ -200,7 +273,7 @@ def test_storage_folder_layout_lock_and_move(tmp_path):
     assert {p.name for p in root.iterdir()} >= {"data", "exports", "logs", "backups"}
     with pytest.raises(StorageError, match="already open"):
         StorageService(root, remember_location=False)
-    service = ProfileService(ProfileRepository(storage.db), SessionRepository(storage.db))
+    service = profile_service(storage.db)
     service.create("Moves along")
     target = tmp_path / "elsewhere"
     storage.move_to(target)
@@ -232,7 +305,7 @@ def test_damaged_settings_fall_back(tmp_path):
 def test_damaged_row_gives_a_clear_error(tmp_path, dns_json):
     db = Database(tmp_path / "i.db", tmp_path / "b")
     repository = ProfileRepository(db)
-    profile = ProfileService(repository, SessionRepository(db)).create("Example")
+    profile = profile_service(db).create("Example")
     with db.transaction() as tx:
         tx.execute("UPDATE profiles SET dns_json = ?", (dns_json,))
     with pytest.raises(StorageError, match="Restore a backup"):
