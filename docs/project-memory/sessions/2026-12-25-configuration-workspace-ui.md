@@ -26,4 +26,4 @@ group by domain; `scripts/screenshots.py`, tests and documents. **Removed:** ico
 - Drops were tested with simulated events, not by dragging from Explorer. The macOS preview was tested on Windows.
 - Found while checking: a test script of UI-003 had written synthetic data into ignored folders of the project. It
   was removed and the script now uses a temporary folder.
-- Next: the owner reviews the workspace.
+- The owner accepted the workspace on 2026-12-25.

@@ -24,4 +24,4 @@
 
 - Not checked: macOS, a real scaled display, a screen reader (UI-002).
 - In the smallest window the name in the list of saved analyses can be cut off; its tooltip shows all of it.
-- Next: the owner reviews the workspace.
+- The owner accepted the workspace on 2026-12-25.
