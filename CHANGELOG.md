@@ -22,6 +22,13 @@ Numbered 1.1.0 in the source. Neither 1.0.0 nor 1.1.0 has been released.
 - Scrolling over a list or number field no longer changes it
 - Native menu bar and shortcuts on macOS (not yet tested on a Mac)
 - The last ten automatic backups of each kind are kept; backups you create are never removed
+- Internal WAF subnets are optional. Without them an inspection shows DNS results only, with the WAF
+  status "Not Evaluated"
+- Fixed: changes made more than about half a second before leaving a page were not saved, and Run
+  NSLookup then said "Add at least one valid domain first"
+- Fixed: closing the window discarded changes without a question when they could not be saved
+- Domains with letters that have two possible encodings, such as "ß", are reported instead of being
+  changed to another name
 - The first start with existing data asks before the database is updated. Version 1.0.0 cannot open the
   updated data
 

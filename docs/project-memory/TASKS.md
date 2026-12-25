@@ -1,7 +1,7 @@
 # Tasks
 
 Open work only. Finished work is in the [session logs](sessions/). Statuses are defined in
-[AGENTS.md](../../AGENTS.md#statuses). IDs are permanent; next free numbers: TEST-004, UI-003,
+[AGENTS.md](../../AGENTS.md#statuses). IDs are permanent; next free numbers: TEST-005, UI-003,
 PKG-005, DNS-003, REPO-003.
 
 | ID | Task | Priority | Status | Depends on |
@@ -24,7 +24,7 @@ PKG-005, DNS-003, REPO-003.
 
 **User acceptance testing** by the owner, on Windows, from source.
 
-- Use a copy of real work: create a profile, run it with System default, compare with a second server,
+- Use a copy of real work: create a profile, run it with System default with and without subnets, compare with a second server,
   check differences, history and exports
 - Accept when: the owner confirms that the results equal `nslookup` in a terminal and that the workflow
   fits

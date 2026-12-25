@@ -20,6 +20,9 @@ Limitations that concern users are explained in the
 | ISS-013 | Tunnelled IPv6 forms of public servers needed no confirmation | DNS engine | Medium | Fixed 2026-12-25 | DNS-002 |
 | ISS-014 | Damaged rows in the database caused an unclear error | Storage | Low | Fixed 2026-12-25 | DNS-002 |
 | ISS-015 | System default can be a public server | DNS engine | Low | Limitation | None |
+| ISS-016 | Autosave stored nothing; Run then found no domains | UI | High | Fixed 2026-12-25 | TEST-004 |
+| ISS-017 | Closing after a failed save lost changes without a question | UI | Medium | Fixed 2026-12-25 | TEST-004 |
+| ISS-018 | Letters such as "ß" were changed to another domain name | Validation | Low | Fixed 2026-12-25 | TEST-004 |
 
 ### ISS-001
 
@@ -66,3 +69,14 @@ Limitations that concern users are explained in the
 - If the computer or its router uses a public DNS server, System default sends names there, exactly as
   every other program does. The application asks for confirmation only for servers it selects itself.
 - Workaround: choose an internal server as Custom DNS.
+
+### ISS-016
+
+- Reproduce (old code): new profile, paste domains, wait one second, choose Run NSLookup. The page shows
+  the domains, but the application says "Add at least one valid domain first". Leaving the page after
+  that second lost the changes.
+- Cause: `flush()` asked the autosave timer whether changes were pending. A single-shot timer is already
+  inactive when it fires, so autosave always returned without saving. Existing tests acted before the
+  timer fired.
+- Fix: a separate flag records unsaved changes, and a run analyses the current text first.
+- Evidence: `test_run_without_subnets.py`. These tests fail on commit `7a8435e`.

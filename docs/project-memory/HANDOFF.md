@@ -8,8 +8,10 @@ history belongs in the [session logs](sessions/).
 Version 1.1.0 works from source on Windows 11 and is ready for user acceptance testing. It is not
 released, and there is no package of this version. No code is half finished.
 
-- **Last completed task:** DNS-002 with multi-resolver comparison, TEST-001 and UI-001.
-- **Before that:** SETUP-001 (Git, icon, shortcut), DOC-001 (documentation), BUILD-001 (application).
+- **Last completed task:** TEST-004, independent review: autosave fixed (ISS-016), subnets optional
+  (ADR-019).
+- **Before that:** DNS-002 with multi-resolver comparison, TEST-001 and UI-001.
+- **Earlier:** SETUP-001 (Git, icon, shortcut), DOC-001 (documentation), BUILD-001 (application).
 
 | Implemented and tested on Windows | Implemented, not verified | Still to be done |
 |---|---|---|
@@ -35,19 +37,22 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"
 
 ## Good to know
 
-- The owner's data still has database version 1. The first start of 1.1.0 asks before it updates the
-  data. Do not answer that question for the owner.
+- The owner updated their own data to database version 2 on 2026-12-25; the backup made before it is in
+  their backups folder. If a later version asks to update data, do not answer for the owner.
 - Always use `--storage-dir` during development. Otherwise the application opens the owner's real data.
 - The owner uses the application through the Desktop shortcut. It runs this source folder, so a broken
   change breaks the owner's application. A running window keeps the old code until it is restarted.
 - The repository is on branch `main`. A GitHub remote named `origin` was added outside the
-  development sessions on 2026-12-25. Nothing had been pushed when this was written. Never push or
+  development sessions, and commits up to `7a8435e` were pushed there by someone else. Never push or
   publish unless the owner asks.
 - The repository is inside OneDrive (ISS-012); do not move it without approval.
 - Public DNS servers are asked only through `public_confirmed=True`; see ADR-015.
 - `dist/` holds the unsigned Windows build of version 1.0.0. Do not commit it. Do not build a new one
   without approval.
 - After changing a drawing in `packaging/icon`, run `python packaging/make_icon.py`.
+- Use `LookupResult.outcome` to count, filter or retry; `waf_status` hides failures when there are no
+  subnets (ADR-019).
+- UI tests must also wait past the timers (250 ms analysis, 600 ms autosave), not only act at once.
 - Windows `nslookup` returns exit code 0 for failures. Never use the exit code as a result.
 - A UI test that ends during a run must stop it; see the fixtures in `tests/ui/conftest.py`.
 
@@ -58,10 +63,10 @@ Problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Recently changed
 
-Most of `src/`, the tests and all documents. The file list is in the
-[session log](sessions/2026-12-25-resolvers-comparison.md).
+Autosave, the status model, results, history, exports and comparison. The file list is in the
+[session log](sessions/2026-12-25-final-qa.md).
 
 ## Related documents
 
 [Architecture](../ARCHITECTURE.md), [decisions](DECISIONS.md) (start with ADR-002 to ADR-005 and ADR-014
-to ADR-018), [test report](TEST_REPORT.md), [progress](PROGRESS.md).
+to ADR-019), [test report](TEST_REPORT.md), [progress](PROGRESS.md).

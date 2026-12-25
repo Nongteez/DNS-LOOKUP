@@ -23,7 +23,7 @@ For IT security and network engineers who:
 
 1. Connect the VPN if the domains are internal.
 2. Create or open a profile.
-3. Enter or import domains, then add WAF subnets and choose one DNS server or several to compare.
+3. Enter or import domains, then add WAF subnets (optional) and choose one DNS server or several to compare.
 4. Run the lookup and follow the results as they arrive.
 5. Review, compare with an earlier inspection, and export.
 

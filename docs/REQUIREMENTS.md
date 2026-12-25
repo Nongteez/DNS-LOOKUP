@@ -34,8 +34,9 @@ under [Proposed](#proposed-not-approved).
 | SUB-01 | Accept several IPv4 and IPv6 ranges and single addresses, with optional labels, per profile |
 | SUB-02 | Validate before execution and detect duplicates |
 | SUB-03 | Match with `ipaddress`, never by text prefix |
-| SUB-04 | Classify as Matched, Not Matched, Mixed, Unresolved, Error, Pending, Running or Cancelled |
+| SUB-04 | Classify as Matched, Not Matched, Mixed, Unresolved, Error, Pending, Running, Cancelled or Not Evaluated |
 | SUB-05 | State that a match does not prove WAF traffic; never claim protection or bypass |
+| SUB-06 | Subnets are optional. Without them every completed lookup is Not Evaluated, and DNS results, history, retry and exports still work. Invalid subnet text is refused |
 
 ### DNS engine
 

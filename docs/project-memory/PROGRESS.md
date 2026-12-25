@@ -28,9 +28,10 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 
 | Feature | Requirements | Status | Evidence or gap |
 |---|---|---|---|
-| Profile management | PROF-01 to 04 | Verified | `test_app.py`, `test_storage.py` |
+| Profile management | PROF-01 to 04 | Verified | `test_app.py`, `test_run_without_subnets.py`, `test_storage.py` |
 | Domain input and import | IMP-01 to 05 | Verified | `test_import_export.py`, `test_validators.py`, `test_startup.py` |
 | Subnet matching and status | SUB-01 to 05 | Verified | `test_subnet_matcher.py` |
+| Inspections without subnets | SUB-06 | Verified | `test_run_without_subnets.py`, real run in a Windows window |
 | DNS engine on Windows | DNS-01 to 05 | Verified | `test_dns_parser.py`, `test_execution.py`, real smoke test |
 | Localised Windows errors | DNS-04 | Implemented | Known English reasons are recognised in translated sentences, the rest is "Unrecognised output"; no real localised sample |
 | DNS engine on macOS | DNS-05, RES-04 | Implemented | Synthetic output only |
@@ -56,7 +57,7 @@ Statuses are defined in [AGENTS.md](../../AGENTS.md#statuses). Evidence is in
 | Windows package | PKG-01 | Blocked | 1.0.0 built, 1.1.0 not; an unsigned `.exe` is blocked here (PKG-001) |
 | Windows installer | PKG-01 | Implemented | Script written, never compiled |
 | macOS package | PKG-02 | Implemented | Build script and configuration written, never run |
-| Automated tests | QA-01 | Verified | 275 passed |
+| Automated tests | QA-01 | Verified | 299 passed |
 
 ## Missing features
 

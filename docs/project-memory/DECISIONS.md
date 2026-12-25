@@ -191,6 +191,18 @@ and impact; then mark the old one "Superseded by ADR-nnn". All records below are
 - **Reasoning:** the user can stop and close the application without any change.
 - **Consequences:** one question after each update that has a migration.
 
+## ADR-019: Optional subnets and Not Evaluated
+
+- **Context:** the owner wants inspections without WAF subnets (SUB-06). Before, a run was refused.
+- **Alternatives:** Not Evaluated for resolved lookups only, with Unresolved and Error as before; an
+  empty WAF status.
+- **Decision:** every completed lookup of such an inspection has the WAF status Not Evaluated.
+  `LookupResult.outcome` combines it with the DNS status for counts, filters and Retry Failed. A
+  comparison with an inspection that had subnets looks at DNS answers only.
+- **Reasoning:** no WAF statement is made without a basis, and failed lookups stay visible.
+- **Consequences:** code that counts, filters or retries must use `outcome`, not `waf_status`. No
+  migration is needed.
+
 ## Accepted deviations from the specification
 
 | Specification | Implementation | Reason |

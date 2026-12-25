@@ -29,6 +29,7 @@ Every status has an icon, a word and a colour.
 | Mixed | triangle-alert | `warning` |
 | Unresolved | circle-question-mark | `neutral` |
 | Error | circle-alert | `error`, a deeper red so the bar can tell it from Not Matched |
+| Not Evaluated | circle-minus | `info`. The DNS Status column shows the icon of a failed lookup |
 | Pending / Running / Cancelled | clock / loader-circle / ban | `text_muted` / `info` / `text_muted` |
 
 ## Components

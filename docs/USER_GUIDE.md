@@ -16,7 +16,7 @@ Cancel, the application closes and changes nothing.
 1. **Connect your VPN** if the domains are internal. The application never touches the VPN.
 2. **New Profile** (Ctrl+N): enter a name.
 3. **Configuration**: paste domains, one per line, or import `.xlsx`, `.csv` or `.txt`. Add the WAF
-   subnets, one per line, and choose the [DNS resolver](#dns-resolver). Changes save automatically.
+   subnets, one per line, if you want to compare with them, and choose the [DNS resolver](#dns-resolver). Changes save automatically.
 4. **Run NSLookup** (F5). Results appear as they arrive. Pause lets active lookups finish; Cancel
    stops them and keeps every completed result.
 5. Click a result for details and raw output. Use **Export** for reports.
@@ -38,6 +38,10 @@ Cancel, the application closes and changes nothing.
 
 `10.0.14.5/24` is refused with a suggestion, because it is unclear whether the host or the network
 is meant. When ranges overlap, the most specific one is shown.
+
+Subnets are optional. Leave the field empty to look up DNS only: the WAF status is then "Not
+Evaluated", and the results count resolved, unresolved and failed lookups. Lines that start with `#` are
+comments.
 
 ### DNS resolver
 
@@ -80,6 +84,7 @@ A server without a usable answer, such as a timeout, is not compared.
 | Mixed | Some are and some are not |
 | Unresolved | The DNS server answered, but there is no address (NXDOMAIN, no records) |
 | Error | No usable answer: timeout, SERVFAIL, REFUSED, network error or unknown output |
+| Not Evaluated | The inspection had no WAF subnets. DNS Status shows what the lookup returned |
 | Cancelled | The lookup did not run |
 
 ### Lookup settings
