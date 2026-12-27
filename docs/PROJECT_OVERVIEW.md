@@ -35,6 +35,10 @@ Profiles, domain import (Excel, CSV, text), analysis modules with saved rules, c
 public or custom DNS servers, comparison of up to ten servers, rate-limited lookups with pause, resume, cancel and retry, live results, automatic history,
 comparison, export (Excel, CSV, text), backup and restore, light, dark and system themes.
 
+**Direct Access** is a separate module with its own profiles and history. For applications that the user is authorised to test, it
+compares the response of the public address with that of each configured origin, and reports origins that answer without the
+Cloud WAF. It supports the start of operation of a Cloud WAF, the follow-up of open findings and the report for the customer.
+
 ## Platforms and technology
 
 Windows and macOS. Python 3.12+, PySide6 (Qt 6), SQLite, openpyxl, PyInstaller. What was actually
@@ -48,12 +52,13 @@ and reports.
 Not goals:
 
 - Proving that HTTP traffic passes through a WAF, or testing WAF protection
-- Port, HTTP or vulnerability scanning
+- Port or vulnerability scanning, discovery of origins, attack simulation. Direct Access sends one read-only request to
+  each configured endpoint and does not verify a firewall policy
 - Managing the VPN or changing DNS settings
 - Cloud storage, accounts, telemetry or a web version
 - Replacing `nslookup` with a DNS library
 
 ## Stage
 
-Version 1.2.0 is feature-complete from source, ready for user acceptance testing, and not released. See
+Version 2.0.0 is complete. Its packages wait for the final review of the owner and are not published. See
 [PROGRESS.md](project-memory/PROGRESS.md).

@@ -1,27 +1,24 @@
 # Handoff
 
-The current state only, last updated 2026-12-25. Replace outdated content instead of adding to it;
+The current state only, last updated 2026-12-27. Replace outdated content instead of adding to it;
 history belongs in the [session logs](sessions/).
 
 ## State
 
-Version 1.2.0 works on Windows 11 from source and as an unsigned package. It is not released. No code is half finished.
-In the release task of 2026-12-25 the owner stated that feature development and the UI are completed and accepted; this
-covers all uncommitted features (UI-006 to UI-011, ANA-002, ANA-003, resolver logos, custom DNS logos, query delay).
+**Version 2.0.0** is the release code (PKG-006, ADR-042). The owner approved all features, the version, commits, pushes and package
+builds on 2026-12-27, but **not** publishing: the draft release waits for the owner's final review.
 
-- **Last completed task:** PKG-003, release preparation (ADR-035): Windows installer and portable package, build scripts,
-  macOS scripts, CI workflow, start and log improvements. **Waits for the owner's acceptance.**
-- **Committed and pushed** to `main` on 2026-12-25 with the owner's approval. The GitHub repository is public.
-- **Never run:** the macOS scripts, the workflow, and signing on both systems.
-
-| Implemented and tested on Windows | Implemented, not verified | Still to be done |
-|---|---|---|
-| Profiles, import, lookups, resolver selection, DNS results, analysis modules, comparison, history, export, storage, copy of earlier data, themes, icon, Desktop shortcut, package, installer | macOS support, menus, scripts and packages, workflow, signing, VPN and internal DNS | [TASKS.md](TASKS.md) |
+- Released parts: DNS analysis, Hosts File with Backup History (ADR-036 to 038), Direct Access with providers, details and combined
+  result (ADR-039 to 041). Database version 4.
+- Packages: all come from one run of `build.yml` on the branch `build/release`. The draft is made by `draft-release.yml`. Names,
+  sizes, checksums and run addresses are in the [test report](TEST_REPORT.md).
+- **Never done by a person:** use on a Mac, saving the Hosts file through the macOS dialog, saving from an installed package with the
+  real UAC question (HOST-004), Direct Access with real applications, a VPN.
+- **Never run:** signing on both systems.
 
 ## Next task
 
-The owner tests the installer in `dist/windows`. The build workflow is run on GitHub (PKG-005). Then the owner decides about
-certificates (PKG-001) and the license (LIC-001). UI-002 is open; everything else is blocked.
+The owner reviews the draft release and decides about publishing. After that: certificates (PKG-001, PKG-002) and the license (LIC-001).
 
 ## Commands
 
@@ -38,7 +35,9 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"  # this computer; new 
 
 ## Good to know
 
-- The owner's data is in `DNS Inspector` on the Desktop and has database version 3.
+- Never write the real Hosts file in development or tests. `tests/conftest.py` replaces its location.
+- The owner's data is in `DNS Inspector` on the Desktop and has database version 3
+  until the application updates it; version 2.0.0 has version 4. The application asks first and makes a backup.
   Never open it during development.
 - Always use `--storage-dir` during development. Otherwise the application opens the owner's real data.
 - The owner uses the application through the Desktop shortcut. It runs this source folder, so a broken
@@ -46,8 +45,9 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"  # this computer; new 
 - The repository is on branch `main`; `origin` is a public GitHub repository. Never push or publish unless the owner asks.
 - The repository is inside OneDrive (ISS-012); do not move it without approval.
 - Public DNS servers are asked only through `public_confirmed=True`; see ADR-015.
-- `dist/` holds the unsigned packages of version 1.2.0 and an old build of 1.0.0. Git ignores it. Build with
-  `scripts/windows/build.ps1`; see the [build guide](../BUILD_GUIDE.md).
+- `dist/` holds the unsigned packages of 1.2.0, an old build of 1.0.0 and, in `dist/2.0.0`, those of 2.0.0. Git ignores it. Never
+  overwrite or delete them. For another build give `build.ps1` a folder of its own with `-Dist`; see the [build guide](../BUILD_GUIDE.md).
+- Main and build branches are only moved forward. A push to `build/macos` or `build/release` starts a build of 30 to 60 minutes.
 - The finish page of the installer starts the application with the real data folder. Clear that box in tests.
 - Windows PowerShell 5.1 ignores `-Include` together with `-LiteralPath`; filter with `Where-Object`.
 - After changing a drawing in `packaging/icon`, run `python packaging/make_icon.py`.
@@ -60,6 +60,12 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"  # this computer; new 
   the window closes; the fixture in `tests/ui/conftest.py` does this.
 - The owner's original logo files were in `.pytest_cache/assets/providers`, a folder that Git ignores and pytest may
   clear. The copies in `src/dns_inspector/assets/providers` are identical.
+- Direct Access: conclusions are only in `core/direct_assessment.py`, counts only in `Loaded`. `tests/direct_sample.py` makes a complete
+  profile with inspection and retest. Routes are judged only in `services/direct_route.py`, filters and response groups only in
+  `core/direct_filter.py`.
+- In the Hosts table use `HostsSheet.go_to`, not `setCurrentIndex`: the latter extends the selection while Shift or Ctrl is held.
+- `QSyntaxHighlighter` makes the editor send `textChanged` for new colours. `HostsPage._raw_shows` keeps this apart from typing.
+- A `StrEnum` stored in a combo box comes back as plain text. Compare it with `==`.
 - A widget must connect `theme().changed` to a method, not to a lambda: a lambda outlives the widget.
 - A UI test with invalid lines must answer the "Run Anyway" question itself. Otherwise the dialog opens on the real
   screen and waits.
@@ -72,18 +78,16 @@ $py = "$HOME\.venvs\waf-dns-inspector\Scripts\python.exe"  # this computer; new 
 
 ## Unresolved
 
-Blocked by something outside the repository: PKG-001, PKG-002, PKG-005, MAC-001, NET-001, LIC-001, REPO-002, DNS-001.
+Blocked by something outside the repository: PKG-001, PKG-002, MAC-001, NET-001, LIC-001, REPO-002, DNS-001.
 Problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Recently changed
 
-Reference list, manual rules, analysis filters (UI-008); reference presets, logos, Provider column (UI-007), web addresses as input (UI-006); before that configuration page, duplicate handling, resolver selection, command preview; before that results tabs, summary cards, status row, Inspection Details; before that the product name and the analysis
-modules. See the session logs of the [reference selection](sessions/2026-12-25-reference-selection-filters.md), the [provider references](sessions/2026-12-25-provider-references.md), the
-[configuration workspace](sessions/2026-12-25-configuration-workspace-ui.md), the [results workspace](sessions/2026-12-25-results-workspace-ui.md), the
-[rename](sessions/2026-12-25-rename-dns-inspector.md) and the
-[analysis workspace](sessions/2026-12-25-modular-analysis.md).
+[Release 2.0.0](sessions/2026-12-27-release-2.0.0.md), [combined assessment](sessions/2026-12-27-combined-assessment.md),
+[providers and details of Direct Access](sessions/2026-12-27-direct-access-providers.md), [Direct Access](sessions/2026-12-27-direct-access.md),
+[Backup History](sessions/2026-12-27-hosts-sheet-backups.md), [Hosts file](sessions/2026-12-27-hosts-file.md).
 
 ## Related documents
 
 [Architecture](../ARCHITECTURE.md), [decisions](DECISIONS.md) (start with ADR-002 to ADR-005, ADR-014
-to ADR-018 and ADR-020 to ADR-035), [test report](TEST_REPORT.md), [progress](PROGRESS.md).
+to ADR-018 and ADR-020 to ADR-042), [test report](TEST_REPORT.md), [progress](PROGRESS.md).

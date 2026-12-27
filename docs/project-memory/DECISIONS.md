@@ -457,6 +457,142 @@ Superseded by ADR-020: a lookup has no WAF status any more.
 - **Consequences:** `dmgbuild` is a new build dependency on macOS only. Signing, the macOS scripts and the workflow are
   written but have never run.
 
+## ADR-036: Hosts file and system resolution
+
+- **Context:** the owner asked on 2026-12-27 for a Hosts File page and for Hosts mapping, system resolution and DNS answers side
+  by side. `nslookup` cannot give system resolution, and the project allowed no other network access.
+- **Alternatives:** `QFileSystemWatcher` (loses a file that is replaced or deleted, so polling would be needed as well); AppleScript
+  for Terminal (needs a permission to control other programs and an entitlement); system resolution for every domain of a run
+  (doubles the queries, outside the rate limiter); storing the Hosts entries with an inspection (a migration, and internal data in reports).
+- **Decision:**
+  - One stat of the file every second, reading only after a change.
+  - Elevation through `ShellExecuteEx` with `runas` for Notepad, and a `.command` file with fixed text for Terminal.
+  - `socket.getaddrinfo` in one module, for one name at a time and only after a click. `test_design.py` allows it only there.
+  - The comparison uses the Hosts file of now, is labelled so, and is neither stored nor exported.
+  - The path comes from the Windows system directory. The DNS client contains this path; the registry value `DataBasePath`
+    was found only in `mswsock.dll` and is not used.
+- **Consequences:** the application can now cause a DNS query without `nslookup`. The analysis tabs do not offer it. On macOS a
+  cancelled password is visible only in Terminal. A commented sentence that looks like a mapping counts as a commented entry.
+
+## ADR-037: Editing and saving the Hosts file
+
+- **Context:** the page of ADR-036 was read-only and only started Notepad or Terminal, also when the application could write.
+  On 2026-12-27 the owner asked for editing in the application. This replaces the rule that it never writes the file.
+- **Alternatives:** elevating the whole application (excluded by the owner); PowerShell or `cmd` as the elevated writer (quoting,
+  policies, often blocked); a permanent service (an installation with rights of its own); replacing the file by renaming (loses
+  its permissions and owner).
+- **Decision:**
+  - One working copy as text for both views. Lines that were not edited keep their bytes, encoding and line endings.
+  - Write in place, and only when the checksum is still that of the edited version. An error restores the old content.
+  - Without write permission, the application starts itself for one write (`--write-hosts`, UAC). macOS uses `osascript` with
+    administrator privileges. The writer accepts no target and checks the content by checksum.
+  - Success is decided by reading the file again, not by the exit code.
+  - A read-only mark is explained, not removed. It can be there on purpose.
+  - Edit as Admin is now **External Editor**, a secondary action.
+- **Consequences:** a program of the same user could put its own request before the UAC question, as with every UAC prompt. The
+  unsigned package shows an unknown publisher there until PKG-001. Files with unusual control characters cannot be edited here.
+
+## ADR-038: Spreadsheet editing, one history and described backups for the Hosts file
+
+- **Context:** on 2026-12-27 the owner asked for editing in cells with an Excel clipboard, and for a history of the backups with
+  restore. The dialog of ADR-037 for one entry did not fit.
+- **Alternatives:** a table of its own beside the text (two truths that must be merged); the undo of the text field (does not know the
+  table); details inside the backup (no longer an exact copy); a database table (lost when the folder is copied).
+- **Decision:**
+  - The text stays the working copy. Rows that are not valid lines yet are kept as cells beside it. They are visible in the
+    raw text and prevent saving; empty rows are left out.
+  - One undo history for both views. A paste is one step.
+  - Tab separates pasted columns. Commas, semicolons and spaces do so only when every row then starts with an address.
+  - Values are never corrected or dropped silently: invalid ones are marked, and columns that do not fit are reported.
+  - Each backup has a JSON file with its details. Nothing is guessed for older backups; only the time comes from the file name.
+  - A backup with a wrong checksum can be looked at, not restored. Restoring uses the checked writing of ADR-037.
+  - Backups are not deleted automatically, except the one of a save that was cancelled before anything was written.
+  - External Editor is named Open Notepad as Admin or Open Editor as Admin, as the owner asked.
+- **Consequences:** backups add up until the user deletes them. The dialog for one entry is gone.
+- **Changed on 2026-12-27 (HOST-005), as the owner asked:** list and content are side by side, and selecting replaces the Preview
+  button. The entries of a backup stay available as a second view, because the owner asked to keep all functions. A backup that
+  cannot be read is explained in the preview, not in a dialog, because it is selected without a deliberate action.
+
+## ADR-039: Direct Access asks configured endpoints with the system's `curl`
+
+- **Context:** on 2026-12-27 the owner asked for a module that checks whether the origins of authorised applications answer
+  without the Cloud WAF. That needs HTTP requests, which the application did not send before.
+- **Alternatives:** Python `http.client` with `ssl` (another certificate store than the system, no safe cancellation of a blocked
+  handshake); `requests` or `httpx` (new dependencies, cannot connect to a chosen address with a normal Host and SNI without
+  internals); Qt Network (left out of the package, needs TLS plugins); changing the Hosts file (excluded by the owner).
+- **Decision:**
+  - The `curl` of the operating system, started with an argument list: `System32\curl.exe` or `/usr/bin/curl`, 7.70 or later.
+    `--resolve` and `--connect-to` choose the endpoint; URL, Host and SNI stay those of the application.
+  - Certificates are always verified. On Windows an unreachable revocation server does not fail the check
+    (`--ssl-revoke-best-effort`); chain, name and validity are still checked.
+  - Only `GET`, no redirects are followed, no proxy, no cookies or credentials, at most 1 MB per answer, and a limited rate.
+  - Evidence and conclusion are stored apart. The automatic assessment is calculated from the evidence and never stored over it;
+    each manual assessment is a new record.
+  - "Confirmed" needs more than a response: the origin must return the same content as the public address, or the same page
+    title, with a success status. Timeouts, refusals and TLS errors never count as proof of a block.
+  - A retest is an inspection of its own that points to the original. A report may include reviewed retests, and then says so.
+  - Bodies are not kept, only size, title and checksum. Secrets in headers and addresses are replaced before anything is stored.
+  - Details the owner did not specify: deleting a profile deletes its inspections, and deleting an inspection its retests, after a
+    question that says so; the authorization is confirmed for every run; an origin inside a documented Cloud WAF range is a
+    warning and needs review, but is not blocked; evidence files lie apart from customer reports.
+  - Reports are written without new dependencies: `openpyxl` for Excel and a small writer for PowerPoint files.
+- **Consequences:** `nslookup` is no longer the only network access; it stays limited to endpoints of the profile and starts only
+  after a preview. Networks that allow the web only through a proxy show connection errors.
+
+## ADR-040: Direct Access judges routes with the rules of Cloud WAF Analysis
+
+- **Context:** on 2026-12-27 the owner asked for the existing provider mapping, logos and filters in Direct Access, a route status,
+  and the evidence of every tool beside the results. No second list of providers was wanted.
+- **Decision:**
+  - `services/direct_route.py` calls the functions of `analysis/providers.py` with the built-in references and the Cloud WAF
+    references of **all** DNS profiles, because a Direct Access profile belongs to none of them. Manual rules name no provider and
+    are left out. The expected CNAME of an application is one more rule of its expected provider.
+  - Route Status: Routed, Other Provider, Not Routed, Unverified, DNS Failed, Not Tested. Only a DNS answer with a configured origin
+    is Not Routed. A missing match or CNAME is Unverified. General hosting (an AWS load balancer) is never evidence of a WAF or CDN.
+  - A route can be green, because the owner chose this colour. It says that DNS matches, and the pages and reports say
+    that this is no proof for requests. An assessment is still never green.
+  - The rules of the run and the matches are stored with the inspection. Later changes never reach it. A retest uses the current rules.
+  - `core/direct_filter.py` filters the table, the overview and the export, so that a number opens exactly what it counts.
+    An application matches when one origin matches. A filtered report lists the matching origins only, keeps the assessment
+    of the whole application, and names the filter. Ticked applications come before highlighted rows.
+  - JSON holds only the built-in rules and those that matched. Names and rules of other customers' references stay out.
+  - The details read the stored log (`core/log_sections.py`). The engine was not changed. What is missing is called "Not recorded".
+- **Not done:** built-in references for Akamai, Fastly and others. No checked data exists in the project (ADR-030). The user can add
+  them as custom providers, with a logo, in Cloud WAF Analysis. CloudFront is a service of the provider AWS.
+- **Consequences:** inspections from before this change keep their wording: a match is shown as Routed, no match as Unverified.
+
+## ADR-041: One combined result for route and direct access
+
+- **Context:** on 2026-12-27 the owner asked to find applications that lead to the Cloud WAF but are still directly accessible. Route
+  and assessment existed apart, and could only be combined with two filters.
+- **Decision:**
+  - `Combined` has the nine values that the owner named. `core/direct_assessment.py` calculates it from the route status and the
+    final assessment; it is not stored, so it also exists for earlier inspections and follows a manual assessment.
+  - Only the route status Routed gives a "Routed" value. DNS Failed and an untested route are Inconclusive.
+  - The other routes keep their name even when an origin is confirmed. The assessment, its filter and Action Required still show it.
+  - Exposed needs the assessment Direct Access Confirmed: the same content or title as the public address with a success status at
+    the configured endpoint, or an engineer. The rules of an assessment were not relaxed.
+  - **Stricter:** an answer from a documented address of a Cloud WAF, or from an address in the rules of the expected provider, is
+    Review Required. Before, only the current public address of the domain was recognised, so another edge address in the
+    inventory could be confirmed as an origin. Rules of other providers of the user do not count; they can hold real origins.
+  - The column stands after Domain, so that it is visible without scrolling. The other columns keep their approved order.
+  - JSON has format version 3.
+- **Consequences:** an earlier inspection with such an edge address now shows Review Required. Its evidence is unchanged. The built-in
+  Radware reference has no address ranges (ISS-023), so another Radware edge address is recognised only with an own reference.
+
+## ADR-042: Release 2.0.0 and its draft
+
+- **Context:** on 2026-12-27 the owner approved the version, commits, pushes and package builds, and asked for a draft release. Publishing
+  still needs the owner's approval. The first macOS run on GitHub had failed: PySide6 6.12 asks for macOS 26, and three tests and one
+  label did not fit macOS.
+- **Decision:**
+  - One release commit is pushed to `build/release`. All packages come from that run, so that they belong to one commit.
+  - `build.yml` still publishes nothing. A second workflow, `draft-release.yml`, may only make a draft. A test checks both.
+  - macOS uses PySide6 6.11.3, whose parts are built for macOS 15, and the bundle asks for macOS 15. The strict check of the
+    package stays. An exception for the newer version was rejected, because nobody can test macOS 14 here.
+  - `ResultsFilter` compares prepared values, and the stored order needs no comparison. The limit of the speed test was not changed.
+- **Consequences:** the Windows and macOS packages hold different Qt versions. macOS 14 is not supported.
+
 ## Accepted deviations from the specification
 
 | Specification | Implementation | Reason |

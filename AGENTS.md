@@ -48,10 +48,18 @@ Do not change these without the owner's approval and an entry in
   what the provider's own documentation states, with source and date (ADR-030). Never guess an entry, and never let
   the application download one. A provider is shown only for a stored match,
   and never for manual rules ("Not used").
+- Direct Access sends read-only `GET` requests only to the domains and origins in its own inventory, and only after the user
+  has seen the plan and confirmed the authorization for that run (ADR-039). No scanning, no origin discovery, no attack
+  payloads, no credentials, no followed redirects, no disabled certificate check. Its evidence never changes; assessments
+  are added. The provider rules of a run are stored with it, and an unmatched route is "Unverified", never "Not Routed" (ADR-040). A timeout or refusal is never called a verified block, and a confirmed origin is never hidden.
 - Images that users add for providers stay on the computer. The original file is never changed or deleted.
 - Text the user entered is kept as typed, including invalid lines.
 - The UI never claims that traffic passes through the WAF or that a site is protected.
 - The application never touches the VPN.
+- The Hosts file is written only when the user chooses Save Changes or confirms Restore Backup, after a backup and a check for external changes, and
+  is read again afterwards (ADR-037, ADR-038). The application itself is never elevated: only a helper that can write nothing
+  else gets administrator rights, for one save. Tests use temporary files only. Hosts entries, system resolution
+  and `nslookup` answers are shown apart and never mixed; the first two are never stored with an inspection.
 
 ## Architecture rules
 
@@ -67,7 +75,9 @@ Do not change these without the owner's approval and an entry in
 
 ## Security and privacy
 
-- No telemetry, analytics, uploads or network access other than `nslookup`.
+- No telemetry, analytics or uploads. Network access is `nslookup` and two exceptions: Direct Access, which starts the system's
+  `curl` through `core/http_probe.py` (ADR-039), and System Resolution:
+  `platform/system_resolver.py` asks the operating system for one name when the user clicks the button (ADR-036).
 - Never use `shell=True`. Pass argument lists, and validate domains and server addresses.
 - Use SQL parameters. Keep the import limits and the spreadsheet formula protection.
 - Show user text as plain text: `label()` for labels and `ui.text.tooltip()` for tooltips.
@@ -93,7 +103,8 @@ Setup and commands are in [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 ## Testing
 
 - Add a test for every behaviour change and every fixed bug.
-- Automated tests never send DNS queries; use `FakeRunner`.
+- Automated tests never send DNS queries or web requests; use `FakeRunner` and `FakeCurl`. Only `test_curl.py` starts `curl`,
+  against servers on this computer.
 - Run the full suite before you finish. See [TESTING.md](docs/TESTING.md).
 - Never claim that Windows, macOS, a package or a VPN works unless it was tested there.
 

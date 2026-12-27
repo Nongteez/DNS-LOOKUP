@@ -6,13 +6,14 @@
 
 **DNS Lookup & Network Analysis**
 
-Look up many domains at once, compare DNS servers, and see which domains point to your WAF.<br>
+Look up many domains at once, compare DNS servers, see which domains point to your WAF, and check whether<br>
+the servers behind it can still be reached directly.<br>
 A desktop application for security and network engineers. All data stays on your computer.
 
-![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-2563eb)
+![Version 2.0.0](https://img.shields.io/badge/version-2.0.0-2563eb)
 ![Python 3.12 or newer](https://img.shields.io/badge/python-3.12%2B-2563eb)
 ![Windows 11](https://img.shields.io/badge/Windows-11-15803d)
-![macOS 14 or newer, pending](https://img.shields.io/badge/macOS-14%2B%20pending-b45309)
+![macOS 15 or newer](https://img.shields.io/badge/macOS-15%2B-15803d)
 
 [Install](#install) · [Quick start](#quick-start) · [Run from source](#run-from-source) · [User guide](docs/USER_GUIDE.md)
 
@@ -27,6 +28,9 @@ A desktop application for security and network engineers. All data stays on your
 | **Cloud WAF** | **DNS Comparison** |
 | [![Cloud WAF page with matches for Radware, AWS and Microsoft Azure](docs/images/cloud-waf-dark.png)](docs/images/cloud-waf-dark.png) | [![DNS Comparison page with the answers of three DNS resolvers side by side](docs/images/dns-comparison-dark.png)](docs/images/dns-comparison-dark.png) |
 | Find the provider behind each domain | Compare resolvers side by side |
+| **Direct Access** | **Hosts File** |
+| [![Direct Access results with route, combined result and the HTTP responses of each origin](docs/images/direct-access-light.png)](docs/images/direct-access-light.png) | [![Hosts File page with the entries as a table](docs/images/hosts-file-dark.png)](docs/images/hosts-file-dark.png) |
+| Find origins that answer without the Cloud WAF | Edit the Hosts file with a backup before every save |
 
 <sub>The real application with made-up data, in the light and the dark theme. Select a picture to enlarge it.</sub>
 
@@ -42,6 +46,8 @@ A desktop application for security and network engineers. All data stays on your
 | **DNS Comparison** | Puts the records of every resolver side by side |
 | **Resolver Comparison** | Explains what differs between resolvers for each domain |
 | **Custom Analysis** | Checks results against your own CNAME, IP and CIDR rules |
+| **Direct Access** | Checks whether the origins of authorised applications answer without the Cloud WAF, with evidence, manual assessments, retests, and Excel and PowerPoint reports |
+| **Hosts File** | Shows, follows and edits the Hosts file like a spreadsheet, with checked saving and a backup history, and marks looked-up domains that it overrides |
 | **Profiles and Inspection History** | Keeps your lists, and every inspection for later comparison |
 | **Export** | Writes Excel, CSV and TXT reports |
 | **Light and Dark Themes** | Follows your system, or the theme you choose |
@@ -52,18 +58,19 @@ A desktop application for security and network engineers. All data stays on your
 The packages contain everything they need. **You do not need Python.**
 
 > [!NOTE]
-> Nothing is published for download yet. Ask the project owner for a package. The current packages are
-> **unsigned test builds**, see [release status](#release-status).
+> Packages appear on the [Releases](https://github.com/Nongteez/DNS-LOOKUP/releases) page when the project owner has
+> published them. Until then, ask the owner for a package. The packages are **not signed**, see
+> [release status](#release-status).
 
 ### Windows
 
 For Windows 11, 64-bit (x64). No administrator rights are needed.
 
-1. Get `DNS-Inspector-1.2.0-Windows-x64-Setup.exe` from the project owner.
+1. Get `DNS-Inspector-2.0.0-Windows-x64-Setup.exe`.
 2. Run it and follow the steps. Keep **Create a Desktop shortcut** selected.
 3. Open **DNS Inspector** from the Desktop or the Start menu.
 
-**Without installing:** unpack all of `DNS-Inspector-1.2.0-Windows-x64-Portable.zip` and open
+**Without installing:** unpack all of `DNS-Inspector-2.0.0-Windows-x64-Portable.zip` and open
 `DNS Inspector.exe` in the unpacked folder.
 
 Windows may warn about an unknown publisher, and Smart App Control or your organisation may block the
@@ -71,21 +78,28 @@ application. Do not turn off the protection. Ask the project owner for a signed 
 
 ### macOS
 
-**Pending: the macOS packages have not been built yet.** These steps apply when they are available. They
-will need macOS 14 or newer, but neither Python nor Homebrew.
+For macOS 15 or newer. Neither Python nor Homebrew is needed. The packages are built and checked by scripts on
+macOS 15, but nobody has used them on a Mac yet.
 
 1. Choose the file for your Mac. **Apple menu > About This Mac** shows the chip or processor.
 
    | Your Mac | File |
    |---|---|
-   | Apple Silicon (M1 or newer) | `DNS-Inspector-1.2.0-macOS-arm64.dmg` |
-   | Intel | `DNS-Inspector-1.2.0-macOS-x64.dmg` |
+   | Apple Silicon (M1 or newer) | `DNS-Inspector-2.0.0-macOS-arm64.dmg` |
+   | Intel | `DNS-Inspector-2.0.0-macOS-x64.dmg` |
 
 2. Open the DMG and drag **DNS Inspector** to **Applications**.
 3. Open **DNS Inspector** from Applications. If macOS asks, allow access to the Desktop, where the data
    folder is, or choose another folder in the application.
 
-Gatekeeper blocks packages that Apple has not notarised. Do not turn it off; wait for a signed package.
+Gatekeeper blocks the application at first, because Apple has not notarised it. If you trust the source and the
+[checksum](docs/USER_GUIDE.md#check-a-download) matches, choose **System Settings > Privacy & Security > Open Anyway** for this
+one application. Do not turn Gatekeeper off.
+
+### Update from an earlier version
+
+Install the new version over the old one. At the first start the application asks before it **updates your saved data**, and makes
+a backup first. **Versions before 2.0.0 cannot open the updated data.** See [the user guide](docs/USER_GUIDE.md#updated-data-format).
 
 Updating, uninstalling and checking a download are in the [user guide](docs/USER_GUIDE.md#install).
 
@@ -108,16 +122,20 @@ Updating, uninstalling and checking a download are in the [user guide](docs/USER
 | **Custom Analysis** | Does this domain fit my own rules? |
 | **Resolver Comparison** | What differs between the resolvers, and how? |
 
+**Direct Access** is a tool of its own in the sidebar: create a profile, enter your applications with their origins, choose
+**Run Inspection…**, check the plan and confirm that you are authorised to test them.
+
 > [!IMPORTANT]
 > A match shows that DNS points to a configured network or provider. It does not prove that web traffic
-> passes through a WAF or that protection is active.
+> passes through a WAF or that protection is active. In Direct Access, a timeout, a refused connection, HTTP 403 or a TLS
+> failure does not prove that a firewall allowlist is correct.
 
 The [user guide](docs/USER_GUIDE.md) explains every page, status and setting.
 
 ## Run from source
 
 For developers. You need [Git](https://git-scm.com/downloads) and
-[Python](https://www.python.org/downloads/) 3.12 or newer. Version 1.2.0 was tested with Python 3.13.
+[Python](https://www.python.org/downloads/) 3.12 or newer. Version 2.0.0 was tested with Python 3.13.
 
 ### Windows
 
@@ -184,7 +202,8 @@ More in the [development guide](docs/DEVELOPMENT.md).
 - **One local folder.** The default is `DNS Inspector` on your Desktop. It is created at the first start and
   holds your profiles, history, logs and reports. You can choose another folder then, or later in **Settings**.
 - **Updates keep your data.** Uninstalling keeps it too.
-- **No account, no telemetry, no cloud service.** The application only sends DNS queries.
+- **No account, no telemetry, no cloud service.** The application sends DNS queries, and requests
+  to your own applications only when you start a Direct Access inspection.
 - **Public DNS servers need your consent.** You are asked before every run that uses one.
 
 If the folder is synchronised, for example by OneDrive, copies of your data also go to that service. The
@@ -205,6 +224,7 @@ The [build guide](docs/BUILD_GUIDE.md) has the setup, signing and GitHub Actions
 
 | Document | Content |
 |---|---|
+| [Release notes](docs/releases/2.0.0.md) | What is new in 2.0.0, and known limitations |
 | [User guide](docs/USER_GUIDE.md) | Installation, all features, troubleshooting |
 | [Build guide](docs/BUILD_GUIDE.md) | Packages, signing, automated builds |
 | [Development guide](docs/DEVELOPMENT.md) | Tests, code checks, practical notes |
@@ -213,13 +233,14 @@ The [build guide](docs/BUILD_GUIDE.md) has the setup, signing and GitHub Actions
 
 ## Release status
 
-Version 1.2.0 is a test version. There is no public release.
+Version 2.0.0. The packages wait for the final review of the owner.
 
 | System | Package | Tested | Signed |
 |---|---|---|---|
-| Windows 11, x64 | Installer and portable ZIP | On the development computer; acceptance on other computers is pending | No |
+| Windows 11, x64 | Installer and portable ZIP | On the development computer, and by scripts on Windows Server 2025 | No |
 | Windows 10 | Same packages, version 1809 or newer | Not tested | No |
-| macOS 14 or newer, Apple Silicon and Intel | Not built yet | Not tested | No |
+| macOS 15 or newer, Apple Silicon | DMG and ZIP | By scripts on a macOS 15 build computer, not by a person | No |
+| macOS 15 or newer, Intel | DMG and ZIP | By scripts on a macOS 15 build computer, not by a person | No |
 
 ## License
 

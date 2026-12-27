@@ -7,7 +7,8 @@ python -m pytest tests/unit   # one group; the groups can run at the same time
 
 Tests never use the user's data: the remembered storage location and the clipboard are replaced.
 
-No automated test sends a DNS query: `FakeRunner` in `tests/conftest.py` stands in for `nslookup`.
+No automated test sends a DNS query: `FakeRunner` in `tests/conftest.py` stands in for `nslookup`. `FakeCurl` stands in for `curl`;
+only `tests/integration/test_curl.py` starts the real one, against servers on 127.0.0.1.
 `runner.calls` lists every process that would have started, which proves that an analysis starts none.
 
 | Group | Covers |
@@ -21,6 +22,9 @@ No automated test sends a DNS query: `FakeRunner` in `tests/conftest.py` stands 
 - `python scripts/smoke_real_nslookup.py` sends five queries for public example names. With `--public` it
   also compares the system server with all built-in public servers (27 queries).
 - `python scripts/screenshots.py OUTPUT_FOLDER` renders all pages in both themes.
+
+- `python scripts/direct_screenshots.py OUTPUT_FOLDER light|dark` renders Direct Access with every detail tab and filter, and `python scripts/direct_samples.py
+  OUTPUT_FOLDER` writes a report of every format. Both use made-up data and send nothing.
 
 ## Results and open checks
 

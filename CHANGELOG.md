@@ -3,9 +3,31 @@
 User-facing changes by version. Work items are in
 [TASKS.md](docs/project-memory/TASKS.md).
 
-## Unreleased
+## 2.0.0
 
-Numbered 1.2.0 in the source. No version has been released.
+2026-12-27. See the [release notes](docs/releases/2.0.0.md). The saved data gets a new format after a question and a backup.
+**Versions before 2.0.0 cannot open the updated data.**
+
+- **Direct Access** in the sidebar: for authorised applications, compares the answer of the public address with the answer of
+  each origin. It has its own profiles, inventory (table, Excel, CSV, template), results per origin, manual assessments, retests, raw logs,
+  history, and reports for Excel, PowerPoint, TXT, JSON, CSV and an evidence ZIP. Every run shows its plan first and needs a confirmation
+- Direct Access shows a **Combined Result**: which applications already lead to the Cloud WAF but can still be reached directly at an
+  origin. It is in the overview by provider, in the filters and in all reports, with an export of exactly these applications
+- Direct Access shows the expected and the detected provider with the rules and logos of Cloud WAF Analysis, a route status, coloured
+  HTTP responses, filters that also apply to exports, and the command, result and raw output of every tool
+- **Hosts File** page: edit the Hosts file like a spreadsheet or as text. Paste addresses, hostnames and comments from Excel, undo
+  and redo, and choose Save Changes. Every save makes a backup first and reads the file again. Windows or macOS asks for
+  administrator rights only when they are needed
+- **Backup History** on the same page: select a backup to see its content beside the list, compare it with the current Hosts file, export, delete or restore it
+- Domains with an active Hosts file entry are marked **Hosts Override** in DNS Results. The details show the Hosts file, the
+  system and each DNS server apart
+- Packages for macOS 15 or newer, for Apple Silicon and for Intel. They are not signed
+- Lists of DNS results with thousands of rows open, filter and sort much faster
+- Fixed: the names of public DNS servers were cut off on macOS in the smallest window
+
+## Earlier development versions
+
+These were never published.
 
 ### 1.2.0
 

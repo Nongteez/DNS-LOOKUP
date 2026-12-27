@@ -12,7 +12,7 @@ Windows 11, x64. The installer refuses versions before Windows 10 1809; Windows 
 3. Start **DNS Inspector** from the Desktop or the Start menu.
 
 If Windows says that the publisher is unknown, the package is an unsigned test build. Install it only if you
-got it directly from the project owner, and compare its [checksum](#check-a-download). If Smart App Control or
+got it from the project owner or the Releases page of the project, and compare its [checksum](#check-a-download). If Smart App Control or
 your organisation blocks it, do not switch off the protection: ask the owner for a signed package.
 
 **Portable:** unpack the whole `Portable.zip` to a folder and start `DNS Inspector.exe` there. It uses the same
@@ -21,18 +21,26 @@ data folder as the installed application. To keep the data somewhere else for on
 
 ### macOS
 
-macOS 14 or newer. Not built or tested yet; these are the planned steps.
+macOS 15 or newer. The packages are built and checked by scripts on macOS 15; nobody has used them on a Mac yet.
 
-1. Open the DMG: `arm64` for Apple Silicon, `x64` for Intel.
-2. Drag **DNS Inspector** to **Applications** and open it from there. Keep it in the Dock if you like.
-3. macOS asks for access to the Desktop, because the default data folder is there. If you refuse, the
+1. Choose the DMG for your processor. **Apple menu > About This Mac** shows it.
+   - **Apple Silicon** (chip M1 or newer): `DNS-Inspector-VERSION-macOS-arm64.dmg`
+   - **Intel**: `DNS-Inspector-VERSION-macOS-x64.dmg`
+2. Open the DMG and drag **DNS Inspector** to **Applications**. Keep it in the Dock if you like. The ZIP holds the same
+   application.
+3. Open it. macOS says that it cannot check the application, because the package is not signed by a registered developer and not
+   notarised by Apple. Compare the [checksum](#check-a-download). If you trust the source, open **System Settings > Privacy &
+   Security**, scroll to **Security**, and choose **Open Anyway** for DNS Inspector. macOS then asks for your password. Do this
+   for this one application only, and do not switch Gatekeeper off. A managed Mac may not offer it.
+4. macOS asks for access to the Desktop, because the default data folder is there. If you refuse, the
    application suggests another folder. To allow it later, open **System Settings > Privacy & Security > Files
    and Folders**.
 
 ### Update
 
 Close DNS Inspector and install the new version over the old one. Profiles, results, reports and settings are
-in the data folder and stay as they are. For the portable version, replace the unpacked folder.
+in the data folder. For the portable version, replace the unpacked folder. After some updates, the application asks to
+[update your saved data](#updated-data-format).
 
 ### Uninstall
 
@@ -43,10 +51,10 @@ The data folder stays. Delete it yourself if you no longer need it.
 
 ### Check a download
 
-The owner sends `SHA256SUMS.txt` with the package. In PowerShell, compare the result with the line in it:
+`SHA256SUMS.txt` comes with the packages. In PowerShell, compare the result with the line in it:
 
 ```powershell
-Get-FileHash .\DNS-Inspector-1.2.0-Windows-x64-Setup.exe
+Get-FileHash .\DNS-Inspector-2.0.0-Windows-x64-Setup.exe
 ```
 
 ### If something goes wrong
@@ -84,8 +92,15 @@ Close the earlier version before copying. If you chose a folder with a name of y
 ### Updated data format
 
 After an update the application may ask to **update your saved data**. It saves a backup first and
-removes nothing. An older version of the application cannot open the updated data. If you choose
-Cancel, the application closes and changes nothing.
+removes nothing. If you choose Cancel, the application closes and changes nothing.
+
+Version 2.0.0 does this for data of every earlier version, because Direct Access needs new tables. Profiles, inspections,
+analyses, resolvers and logos stay as they are. **Versions before 2.0.0 cannot open the updated data**; they say that it
+was created by a newer version. If the update fails, nothing is changed, and you can try again.
+
+To return to an earlier version: close DNS Inspector, install the earlier version, and replace `data/inspector.db` in the data
+folder with a copy of the newest `backups/inspector_…_before-migration.db`. What you did after the update is not in it. Keep a copy
+of the replaced file.
 
 ## Workflow
 
@@ -333,6 +348,148 @@ never shown as a removed address.
 The lower table lists the analyses of the selected inspection. **View** opens one with its rules. You can
 apply other rules to an old inspection at any time, or compare two analyses of the same module.
 
+## Direct Access
+
+**Normal access and direct access.** *Normal access* is a request to the public name, as every visitor sends it. DNS decides where
+it goes, usually to the Cloud WAF. *Direct access* is the same request for the same name, sent straight to an origin address that you
+entered. If the origin answers it with the application, somebody who knows the address can go around the WAF. The inspection
+does both and compares the answers.
+
+Checks whether the origin servers of your applications answer without the Cloud WAF. **Use it only for applications
+that you are authorised to test**, from a network outside the origin's allowlist. It has its own profiles; a DNS inspection is not needed.
+
+1. Open **Direct Access** and create a profile, for example one for each customer.
+2. **Configuration:** enter applications with name, domain and origin addresses. Separate several origins with a comma; add a
+   protocol or port where needed, for example `http://192.0.2.10:8080`. Empty fields use HTTPS, 443 and `/`. You can paste cells
+   from Excel, import XLSX or CSV, and save a template. Enter the origin, not the address of the Cloud WAF. Under **Inspection
+   Settings** choose the **Expected provider**; an application can name another one in its own column.
+3. **Run Inspection…** shows every planned request, warnings and invalid entries. Confirm the authorization to start. **Cancel** keeps
+   what is finished.
+4. **Overview** and **Results** show the outcome. Click a number, provider or bar in the overview to see these applications.
+   Open an application to see its evidence.
+5. **Assess…** records your judgement, remarks, recommendation and the state of the correction. The evidence stays unchanged.
+6. **Retest:** choose applications and test them again after a correction. A retest is stored apart and never changes the original.
+7. **Reports:** Excel and PowerPoint for the customer. Raw log, JSON and the evidence ZIP are for your own records. A report can use
+   reviewed retests; it then says so.
+
+**Providers and route.** The providers, rules and logos are those of Cloud WAF Analysis, with your own ones from all profiles. To add
+a provider, create a reference there. An inspection keeps the rules that it used.
+
+| Route Status | Meaning |
+|---|---|
+| Routed | DNS matches the expected provider. This does not prove that requests pass through it |
+| Other Provider | DNS matches another known provider |
+| Not Routed | DNS leads directly to an origin that you entered |
+| Unverified | Nothing known matches, or the evidence is not clear. **This does not mean Not Routed** |
+| DNS Failed, Not Tested | No address, or no lookup |
+
+**Filter** in Results combines providers, route, responses and assessment. An application is shown when one of its origins
+matches; that origin is marked. **Export…** uses the ticked applications, or else what the filter shows. The colours of
+responses are those of HTTP: a green direct response means that the origin answered, not that this is good.
+
+**Details of an application.** Each tool has its own tab. **Parsed Result** shows the command, the answer and the timing;
+**Raw Output** shows what was recorded, with search. You can copy the command, the output or everything, and save the log. With several
+origins, choose one above. Opening details never sends a request. "Not recorded" means that the inspection has no such evidence;
+the `curl` of Windows, for example, does not report certificate details.
+
+| Assessment | Meaning |
+|---|---|
+| Direct Access Confirmed | The origin returned the same content or page as the public address |
+| HTTP Response Observed | Something answered. It is not shown to be the application |
+| Review Required | The result needs a person, for example a certificate problem or an address of the Cloud WAF |
+| Inconclusive | The evidence is not enough |
+| Direct Access Unreachable | No connection from this network. **It does not show why**, and is no proof of an allowlist |
+| Not Tested | No origin is entered, or the request was not sent |
+
+**Combined Result** joins the route and the assessment of an application and of each origin. It answers the main question: which
+applications already lead to the Cloud WAF, but can still be reached directly?
+
+| Combined Result | Meaning |
+|---|---|
+| Routed — Direct Access Exposed | DNS leads to the expected provider, and at least one origin is confirmed as directly accessible |
+| Routed — Potential Exposure | An origin answered, but it is not shown to be the application. HTTP 200 or 403 alone decides nothing |
+| Routed — Origin Unreachable | No origin could be reached from this network. This is no proof of an allowlist |
+| Routed — Review Required | The result of an origin needs a person, for example after a certificate problem |
+| Routed — Direct Access Not Tested | No origin is entered, or none was tested |
+| Not Routed, Other Provider, Route Unverified | As in Route Status. **Assessment** says what the origins showed |
+| Inconclusive | The evidence is not enough, or DNS gave no address |
+
+To find and export them, open **Overview**. **Routed — Direct Access Exposed** at the top shows their number for each provider. Click
+a provider, such as Radware, to see its applications, then choose **Export…** in Results. **Export…** in the overview takes
+those of all providers.
+
+> [!IMPORTANT]
+> **No answer is not a proof of protection.** A timeout, a refused connection, HTTP 403 or a TLS failure does not show that the
+> allowlist of a firewall is correct. The cause can be a wrong address, a server that is down, a network between you and the
+> origin, or a rule of the application itself. A result is valid for the network and the moment of the test. Check the rules of the
+> firewall itself.
+
+- Requests are ordinary `GET` requests by the system's `curl`, without login. Redirects are recorded, not followed. Certificates are checked.
+- The Hosts file is not changed. If it or a proxy affects the test, the plan and the results say so.
+- Page contents are not stored, only size, title and checksum. Cookies and credentials are removed from logs.
+- Deleting a profile deletes its inspections; deleting an inspection deletes its retests.
+
+## Hosts file
+
+The **Hosts File** page shows the file with which this computer maps names to addresses before it asks DNS.
+
+- **Parsed Entries** lists every mapping, also commented ones, and lines that cannot be read. **Raw File Content** shows the text.
+- A name is a **duplicate** when it has the same address more than once, and a **conflict** when it has different addresses of
+  the same type. An IPv4 and an IPv6 address together are normal.
+- Changes that you save in another program appear by themselves within a few seconds.
+- **Open Folder** shows the file selected in File Explorer or Finder.
+- **Open Notepad as Admin** (Windows) or **Open Editor as Admin** (macOS, `nano` in Terminal) is optional. It opens the saved
+  file with administrator rights. What you save there appears here.
+
+**Editing in the table.** Use it like a spreadsheet:
+
+- **Add Entry**, above or below the table, adds a row at the end. Type or paste at once.
+- Double-click a cell, press F2, or type. IP Address, Hostnames and Comment can be changed; the other columns are calculated.
+- Tab and Shift+Tab go to the next and previous cell, Enter and Shift+Enter down and up. Ctrl+Tab leaves the table.
+- Paste from Excel into the selected cell: a column of addresses, a column of hostnames, or several columns. Missing rows are
+  added. One value fills all selected cells. If there are more columns than fit, the page tells you.
+- Copy and cut give cells that Excel can paste. Delete clears cells. Click a line number to select the whole row.
+- The **On** box, Space, or **Disable** turns an entry into a comment and back. **Remove** deletes the rows.
+- Undo and redo work for the table and the raw text together. A paste is one step.
+- Wrong cells are red. Rows can stay unfinished while you work, but must be completed or removed before saving. Empty rows are ignored.
+- Sorting and searching never change the order of the file.
+
+You can also type in **Raw File Content**. Both show the same working copy. While the page shows **Unsaved changes**, the file
+on the computer is not changed, and other programs do not use your changes.
+
+- **Save Changes** (Ctrl+S) checks the text, makes a backup, writes the file and reads it again. If DNS Inspector may not
+  write the file, Windows or macOS asks for permission now. You do not have to start DNS Inspector as administrator, and it
+  never sees your password. If you refuse, your changes stay on the page, and you can try again.
+- **Discard Changes** shows the file as it is on the computer.
+- If another program changes the file while you edit, your changes are kept. **Review** shows the differences, **Reload File**
+  takes the new file, and Save Changes asks before it replaces the other version.
+- Unreadable lines that were in the file before do not prevent saving.
+
+**Backup History.** **Backup** saves an exact copy in `backups/hosts` of the storage folder. DNS Inspector also makes one before
+every save (**Auto Backup**) and before every restore (**Pre-Restore Backup**). They are never deleted automatically.
+
+- The backups are on the left, the newest first. Click one to see its content on the right, exactly as it was saved. Nothing can
+  be changed there, and no administrator rights are needed. Drag the space between both sides to change their widths.
+- **Parsed Entries** shows the same backup as a table. **Copy Content** copies the whole text. The information button shows or
+  hides type, integrity, source, storage location and checksum; a low window hides them at first.
+- **Compare**, **Restore** and **…** apply to the selected backup.
+- **Compare** shows what changed between the backup and the current Hosts file.
+- **Restore** shows what would change and asks. Then it backs up the current file, writes the backup and checks the result.
+  A backup that was changed after it was made is not restored.
+- **…** or a right-click offers copying the content, opening the file or its folder, exporting and deleting.
+- Backups from earlier versions show "Not recorded" for the details that were not stored.
+- DNS Inspector cannot create a Hosts file that is missing. Restore needs an existing file.
+
+In **DNS Results**, domains with an active entry are marked **Hosts Override**. The details show the results by source:
+
+| Source | Meaning |
+|---|---|
+| Hosts File Mapping | The entry in the file now |
+| System Resolution | What other programs on this computer get now, with the Hosts file and cache. Asked only when you choose Check System Resolution; this can send a DNS query to the system's DNS server |
+| Local, Google, Cloudflare, Custom … DNS Lookup | The stored answers of `nslookup`, which never reads the Hosts file |
+
+The first two describe this computer at this moment, also when you open an old inspection. They are not stored or exported.
+
 ## Export
 
 Reports go to `exports/<profile>/` in the storage folder and never overwrite a file. If raw output is
@@ -355,7 +512,7 @@ the old folder and its exported reports stay where they are.
 ## Shortcuts
 
 Ctrl+N new profile, Ctrl+O import, Ctrl+F search, F5 or Ctrl+R run, Ctrl+. cancel, Esc close details,
-Ctrl+1/2/3 main pages, Enter open. On macOS use Command instead of Ctrl; all commands are in the menu bar.
+Ctrl+1/2/3 Profiles, History and Settings, Ctrl+4 Hosts File, Ctrl+5 Direct Access, Ctrl+S save the Hosts file, Enter open. On macOS use Command instead of Ctrl; all commands are in the menu bar.
 
 ## VPN and DNS behaviour
 
@@ -375,11 +532,15 @@ Ctrl+1/2/3 main pages, Enter open. On macOS use Command instead of Ctrl; all com
   `scutil --dns` and asks the matching server. This is not yet tested on a real Mac.
 - **Windows in other languages:** addresses and CNAMEs are read correctly by layout, but translated
   error messages cannot be recognised. Such lookups show "Unrecognised output" with the raw text.
-- The hosts file, proxies and DNS over HTTPS are not considered.
+- DNS lookups do not consider the Hosts file; it is shown beside them. Proxies and DNS over HTTPS are not considered.
+- **Direct Access** connects directly. In a network that allows the web only through a proxy it shows connection errors.
 - If this computer itself uses a public DNS server, System default sends names there without asking.
 - Do not open the same storage folder on two computers at once through a synchronised folder.
 - **Provider logos:** a database backup does not contain the logos you added. Copy the folder `assets/providers` as well
   when you restore on another computer; otherwise a general icon is shown. Logos that are no longer used are kept,
   because earlier analyses may show them.
+- **Radware is recognised by CNAME only.** Radware publishes no list of its address ranges that DNS Inspector could use. A domain
+  that leads to Radware by an A or AAAA record, or whose CNAME your DNS server does not show, is **Unverified** or **Insufficient
+  Data**, never Not Routed. If Radware gave you addresses for your service, add them to a provider of your own.
 - **Presets** can become outdated and do not cover every service, special cloud region or address of a provider.
 - Imports are limited to 20 MB and 50,000 rows.

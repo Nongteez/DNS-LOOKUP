@@ -6,7 +6,7 @@ Limitations that concern users are explained in the
 | ID | Issue | Component | Severity | Status | Task |
 |---|---|---|---|---|---|
 | ISS-001 | Unsigned Windows package can be blocked | Packaging | High | Open | PKG-001 |
-| ISS-002 | macOS is unverified | Platform | High | Open | MAC-001 |
+| ISS-002 | macOS was checked only by scripts on build computers, never by a person | Platform | High | Open | MAC-001 |
 | ISS-003 | Company name in tests | Tests | Medium | Fixed 2026-12-25 | TEST-002 |
 | ISS-004 | Low contrast on selected and hovered rows | UI | Medium | Fixed 2026-12-25 | UI-001 |
 | ISS-005 | No version control | Repository | High | Fixed 2026-12-25 | REPO-001 |
@@ -25,11 +25,17 @@ Limitations that concern users are explained in the
 | ISS-018 | Letters such as "ß" were changed to another domain name | Validation | Low | Fixed 2026-12-25 | TEST-004 |
 | ISS-019 | Closing during an export or analysis could cut it off | Storage | Low | Fixed 2026-12-25 | ANA-001 |
 | ISS-020 | `nslookup` does not always show the whole CNAME chain | DNS engine | Low | Limitation | None |
-| ISS-021 | The speed test with 10,000 rows can exceed its limit of one second | Tests | Low | Open | None |
+| ISS-021 | The speed test with 10,000 rows can exceed its limit of one second | Tests | Low | Fixed 2026-12-27 | PKG-006 |
 | ISS-022 | A database backup does not contain the images of reference profiles | Storage | Low | Limitation | None |
 | ISS-023 | Provider presets are incomplete and can become outdated | Analysis | Low | Limitation | None |
 | ISS-024 | Unsaved edits of a reference profile exist only in memory | UI | Low | Limitation | None |
 | ISS-026 | Without access to the Desktop, the first start failed; a choice that could not be saved locked the folder | Storage | Medium | Fixed 2026-12-25 | PKG-003 |
+| ISS-027 | Hosts File: the macOS actions were tested only with simulated calls | Platform | Medium | Open | HOST-002 |
+| ISS-028 | Hosts File: saving from a package with the real UAC question was not tested; its helper refuses a wrong checksum | Platform | Medium | Open | HOST-004 |
+| ISS-029 | Unsaved changes of the Hosts file exist only in memory; leaving the page and closing ask first | UI | Low | Limitation | None |
+| ISS-030 | A missing Hosts file cannot be created or restored by the application | Platform | Low | Limitation | None |
+| ISS-031 | A change of only the permissions (Windows ACL) is noticed with Refresh or when saving | Platform | Low | Limitation | None |
+| ISS-032 | Raw text above 200,000 characters has no colours; at 1000 × 640 the table shows few rows | UI | Low | Limitation | None |
 | ISS-025 | A profile made in Custom Analysis was analysed as Custom Analysis from the Cloud WAF tab | UI | Medium | Fixed 2026-12-25 | ANA-003 |
 
 ### ISS-001
@@ -98,6 +104,8 @@ Limitations that concern users are explained in the
   earlier that day; the speed of the computer changes. It passed again
   later. The limit was not raised.
 - For UI-008 it failed 2 of 12 times with commit `b6639fd` and 4 of 12 times with the new code, run in turn.
+- Cause: every comparison of a sort read two cells through the general model function. Fixed on 2026-12-27 with prepared sort values
+  and without sorting for the stored order. On battery with a slow processor: opening 1.7 s before, 0.05 s after.
 
 ### ISS-022
 

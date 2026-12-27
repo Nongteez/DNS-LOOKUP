@@ -7,12 +7,12 @@ owner's approval.
 A package is built on the system it is made for; PyInstaller cannot cross-compile. Users of a package need
 no Python. All builds use one folder instead of one file (ADR-035).
 
-| Package | Built on | Command | State on 2026-12-25 |
+| Package | Built on | Command | State on 2026-12-27 |
 |---|---|---|---|
 | Windows x64 installer and portable ZIP | Windows x64 | `scripts\windows\build.ps1` | Built and tested, unsigned |
-| macOS arm64 DMG and ZIP | Apple Silicon Mac | `scripts/macos/package.command` | Never run |
-| macOS x64 DMG and ZIP | Intel Mac | `scripts/macos/package.command` | Never run |
-| All of them | GitHub Actions | `.github/workflows/build.yml` | Never run |
+| macOS arm64 DMG and ZIP | Apple Silicon Mac | `scripts/macos/package.command` | Built and checked by GitHub Actions, unsigned |
+| macOS x64 DMG and ZIP | Intel Mac | `scripts/macos/package.command` | Built and checked by GitHub Actions, unsigned |
+| All of them | GitHub Actions | `.github/workflows/build.yml` | In use |
 
 ## Results
 
@@ -69,7 +69,7 @@ Never change the `AppId` in `packaging/installer.iss`: updates find the installe
 
 Unsigned files are reported by SmartScreen and blocked by Smart App Control and similar policies. That
 happened on the build computer with version 1.0.0 (Code Integrity events 3033 and 3077). Smart App Control
-was off there when 1.2.0 was tested, so this problem is **not solved**. Never switch off a protection, and
+was off there when 1.2.0 and 2.0.0 were tested, so this problem is **not solved**. Never switch off a protection, and
 never ask users to.
 
 1. Get a code-signing certificate that Windows trusts, and install it in the certificate store of the user.
@@ -85,8 +85,12 @@ and the uninstaller. The signing part was written but never run, because there i
 
 ## macOS
 
-Needed: macOS 14 or newer (the pinned Qt version asks for it), Python 3.12 or newer from python.org or
-Homebrew. The build is for the processor of the Python that runs it. These steps have not been run on a Mac.
+macOS uses PySide6 6.11 and Windows 6.12, see `packaging/constraints.txt`: the Python parts of PySide6 6.12 are built for macOS 26,
+those of 6.11 for macOS 15. `test_package.command` names every file that needs a newer system than the bundle says.
+
+Needed: macOS 15 or newer, Python 3.12 or newer from python.org or
+Homebrew. The build is for the processor of the Python that runs it. These steps ran only on the build
+computers of GitHub.
 
 ```sh
 ./scripts/macos/setup.command --dev
@@ -120,8 +124,8 @@ result has only a local signature and is a test build.
 ## GitHub Actions
 
 `.github/workflows/build.yml` tests and builds all packages. Start it by hand (**Actions > Build packages >
-Run workflow**, where you can choose one system) or push a tag such as `v1.2.0`, which must equal the version.
-A push to the branch `build/macos` builds only the macOS packages. It publishes nothing. The macOS packages are built on macOS 15 and also get `test_package.command`; its log,
+Run workflow**, where you can choose one system) or push a tag such as `v2.0.0`, which must equal the version.
+A push to the branch `build/macos` builds only the macOS packages, a push to `build/release` builds all. It publishes nothing. The macOS packages are built on macOS 15 and also get `test_package.command`; its log,
 a screenshot and the signature are kept as `evidence-macos-ARCH`.
 
 Optional repository secrets for signing. Without them the run makes test builds.
@@ -136,10 +140,20 @@ To get the packages: open the finished run, download **DNS-Inspector-all-package
 it into `dist/` and compare the checksums. In a public repository everyone who is signed in to GitHub can
 download these files.
 
+### Draft release
+
+`.github/workflows/draft-release.yml` makes a **draft** of a GitHub release; it cannot publish one (ADR-042):
+
+1. Push the release commit to `build/release` and wait until the run has succeeded.
+2. Push the same commit to `release/draft`. The workflow takes the packages of that run, checks that all of them come from this
+   commit and fit their checksums, and makes the draft with the text of `docs/releases/VERSION.md`. An earlier draft of the same
+   version is replaced. A published release is never changed.
+3. The owner reviews the draft on GitHub. Publishing it by hand also makes the tag.
+
 ## Checksums
 
 ```powershell
-Get-FileHash .\DNS-Inspector-1.2.0-Windows-x64-Setup.exe
+Get-FileHash .\DNS-Inspector-2.0.0-Windows-x64-Setup.exe
 ```
 
 ```sh

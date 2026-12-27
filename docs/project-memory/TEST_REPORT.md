@@ -1,15 +1,154 @@
 # Test report
 
-The latest verification, for the release packages (PKG-003) and all uncommitted changes. The smoke test, copy, update, theme speed and results checks are from
-REPO-003, ANA-001 and UI-003 to UI-008 on the same day. Earlier results are in the [session logs](sessions/).
+The latest verification comes first. Earlier results are in the [session logs](sessions/).
 
-| | |
+## Release 2.0.0 (PKG-006, 2026-12-27)
+
+Windows 11 Home, build 10.0.26300, Python 3.13.13, Qt 6.12.1. Only made-up data. The results of the published packages, with run
+addresses, sizes and checksums, are added below this table after the build.
+
+| Check | Result |
 |---|---|
-| Date | 2026-12-25 |
-| Version | 1.2.0, from source and as a Windows package |
-| System | Windows 11 Home, build 10.0.26300 |
-| Python and Qt | Python 3.13.13, Qt 6.12.1 |
-| Command | `python -m pytest`, split into parts that ran in parallel |
+| Data written by the code of 1.2.0 (database version 3), opened with the packaged 2.0.0 | Asked first, backup made, every stored value equal; only the window position was new |
+| The same data after the update, opened with 1.2.0 | Refused with "created by a newer version" |
+| Failed update, then a second try | Passed, `test_storage.py` |
+| Installer with test names: install, shortcuts, start, update, refusal while open, uninstall | 20 of 20 passed; the data folder was kept |
+| Hosts helper of the package with a wrong checksum, and without arguments | Refused with codes 6 and 5; the real Hosts file unchanged |
+| 500 applications with 1,000 origins, processor slowed by battery operation | Plan 0.08 s, open 2.1 s, search, filter and tabs up to 0.02 s, details 0.14 s, Excel 15 s, PowerPoint 1.5 s, ZIP 18 s |
+| All pages in both themes, normal and smallest window, running, cancelled, dialogs | Screenshots reviewed |
+
+## Combined result of route and direct access (DAC-003, 2026-12-27)
+
+Windows 11, from source. Full run of 1253 tests: 1251 passed, 2 skipped (a Mac; the permission to create links),
+0 failed. Small changes to reports, the filter width and the speed of the endpoint check followed; the Direct Access, unit and
+provider tests were run again after them, not the whole suite. Ruff clean. Only made-up data and fakes.
+
+| Check | Result |
+|---|---|
+| Each of the nine values from route and assessment; one confirmed origin of several decides | Passed, `test_direct_probe.py` |
+| 200 with another page, 403, TLS failure, another endpoint, refusal and timeout are neither exposure nor protection | Passed |
+| An address of a Cloud WAF in the inventory is not confirmed, and a real origin beside it still is | Passed, `test_direct_runs.py` |
+| Overview counts open the same applications; exposed by provider; export of exactly these | Passed, `test_direct_access.py` |
+| Excel, PowerPoint, CSV and JSON fields; stored totals equal the counted cells | Passed, `test_direct_reports.py` |
+| English and Thai samples in the real Excel and PowerPoint | Opened; recalculated totals equal those of the application |
+| Both themes, two window sizes | Screenshots reviewed |
+| 500 applications with 1,000 origins | Opening 0.95 s while tests ran beside it, before the endpoint check was made faster; filter and details below 0.05 s |
+| Real applications, proxy or VPN, macOS, packages | **Not tested** |
+
+## Providers, filters and tool details in Direct Access (DAC-002, 2026-12-27)
+
+Windows 11, from source, not committed. Full run of 1227 tests: 1225 passed, 2 skipped (a Mac; the permission to create links),
+0 failed. Ruff clean. Only made-up data and fakes.
+
+| Check | Result |
+|---|---|
+| Mapping with built-in and custom rules and logos, expected and detected provider, whole CNAME chain, several providers, hosting, missing CNAME, known origin, DNS failure | Passed, `test_direct_routes.py` |
+| A rule deleted later changes neither the stored route nor its logo | Passed |
+| Combined filters, several origins, counts, selection, filtered export, no rules of other customers in JSON | Passed |
+| Details of every tool: exact command and output, origins apart, copy, export, redaction, retest, lost log; no request on opening | Passed, `test_direct_access.py` |
+| Excel and PowerPoint in English and Thai in the real programs | Opened; recalculated totals equal those of the application |
+| Both themes, 1360 × 860 and 1000 × 640, every detail tab | `test_everything_fits_the_smallest_window`; screenshots reviewed |
+| Cloud WAF Analysis against commit `830fa5f` | Same pixels except the time of the analysis |
+| 500 applications with 1,000 origins | Opening 0.6 s; filter, details and tabs below 0.05 s; Excel 4.2 s in the background |
+| Real applications, certificate details of a `curl` that reports them, proxy or VPN, macOS, packages | **Not tested** |
+
+## Direct Access (DAC-001, 2026-12-27)
+
+Windows 11, from source, not committed. Full run of 1187 tests: 1184 passed, 2 skipped (a Mac; the permission to create links),
+1 failed: the list test with 10,000 rows took 1.08 s, limit 1 s (ISS-021). It passed in the full run before. In four rounds in turn
+with commit `830fa5f`, the commit failed once and this version never. Ruff clean. Only made-up data, fakes and servers on 127.0.0.1.
+
+| Check | Result |
+|---|---|
+| Profiles, inventory, paste, import with mapping, template, undo, preflight, authorization, public DNS, runs, cancellation, results, assessments, retest, logs, history, reports | Passed with fakes |
+| Real `curl` of Windows: certificate errors, redirects, timeout, refused connection, Host and SNI at a chosen address, limits, cancellation | Passed against local servers |
+| Reports in English and Thai in real Excel and PowerPoint | Opened without a repair question; the totals equal those of the application |
+| Both themes, 1360 × 860 and 1000 × 640 | Screenshots reviewed; `test_everything_fits_the_smallest_window` |
+| 500 applications with 1,000 origins | Preflight 0.05 s; run 17 s without network and pauses; opening 1.1 s; details 0.1 s; Excel 8.5 s and ZIP 8.7 s in the background |
+| Real applications, proxy or VPN, macOS, packages | **Not tested** |
+
+Found on the way: the pages needed 1144 of 1000 pixels in the smallest window, and building them at the start slowed down the
+application. Both are fixed.
+
+## Split view of Backup History (HOST-005, 2026-12-27)
+
+Windows 11, from source, not committed. Full run of 1026 tests: 1022 passed, 2 skipped (a Mac; the permission to
+create links), 2 failed: the speed tests with 10,000 rows (ISS-021). In turn with commit `830fa5f`, the list test failed in the
+same two of three rounds with both versions, the other test once and only with this version (3.2 s, limit 3 s). In the third
+round the computer was fast again and both versions passed both tests. After that run one correction and one test were added
+(1027 tests); the 104 Hosts page and design tests then passed. Ruff clean.
+Temporary files only.
+
+| Check | Result |
+|---|---|
+| Newest backup shown on opening; one click or arrow key shows another; exact content of each file, not the current file or unsaved edits | Passed |
+| Quick change of the selection while a slow file is read | Passed: the last selection wins |
+| Preview changes neither the backup nor the Hosts file (bytes and time) | Passed |
+| Search, type and date filter, no match, no backups | Passed |
+| Missing, too large and changed backup; older backup without details | Passed |
+| Compare, restore, copy, open, show in folder, export, delete | Passed; administrator rights simulated |
+| 40/60 at 1280 × 820, dragging the divider, 1000 × 640, no sideways scrolling in the list | Passed; screenshots in both themes reviewed |
+| macOS, packages, restore of the real file | **Not tested** |
+
+Found by the tests: the visible details raised the smallest height of the window above 640 pixels, and a narrow list cut off the type.
+
+## Hosts file table and Backup History (HOST-004, 2026-12-27)
+
+Windows 11, from source, not committed. 1018 tests: 1014 passed, 2 skipped (one needs a Mac, one the permission to
+create links), 2 failed. The two are the speed tests with 10,000 rows (ISS-021). They had passed in the full run before the last
+correction. In turn with commit `830fa5f` on the same, then slow computer they failed with both: 2.6 to 2.9 s with the commit, 2.6 to
+2.8 s now, limit 1 s. Ruff clean. All tests use temporary files; administrator rights are simulated.
+
+| Check | Result |
+|---|---|
+| Typing in cells, Add Entry, Tab, Enter, ranges, whole rows, check box, undo and redo | Passed, with simulated keys and mouse |
+| Pasting one, two and three columns, LF and CRLF, CSV, into a filtered table, copying ranges | Passed, with text as Excel writes it. Excel itself was **not used** |
+| Backups: types, details, search, preview, comparison, export, deleting, changed and missing files, paths outside the folder | Passed |
+| Restore: exact bytes, Pre-Restore Backup, cancelled, refused rights, external change, unsaved edits | Passed on temporary files. A real file with the UAC question: **not tested** (HOST-004) |
+| 100,000 lines | One cell 0.1 s until the window reacts again; pasting 1,000 rows first took 14 s, after a correction 4 s in a run in which the computer was about three times slower |
+| Page, preview, comparison and restore question in both themes, 1280 × 820 and 1000 × 640 | Screenshots reviewed |
+| macOS, packages | **Not tested** (HOST-002, HOST-004) |
+
+Found by the existing tests: the window was 15 pixels wider than allowed, and `test_self_check` waited for an answer to the question
+about unsaved changes, although nothing was edited. Qt reports new colours as a changed text, and the hidden raw text was still
+empty. The page now ignores a raw text that is older than the working copy. During the search the question was once open
+on the real screen for about 30 s, in a separate process with its own storage folder. The real Hosts file did not change (size and time).
+
+## Editing the Hosts file (HOST-003, 2026-12-27)
+
+Windows 11, from source, not committed. 931 tests: 929 passed, 2 skipped (one needs a Mac, one the permission to create links). The
+two speed tests with 10,000 rows ran alone: with 12 groups in parallel both exceeded their limits, and
+`test_large_list_stays_responsive` also failed once right after that run. In turn with commit `830fa5f` it then passed five of five
+runs with each (ISS-021). Ruff clean.
+
+| Check | Result |
+|---|---|
+| Add, edit, enable, disable, remove, raw text, discard, external change, closing | Passed |
+| Direct save, backup, reading again, restoring after a failed write | Passed |
+| Helper as a real process through `ShellExecuteEx`, without elevation | Passed, also when the file changed in between |
+| The shell script for macOS, run with the shell of Git for Windows | Passed; macOS itself **not tested** (HOST-002) |
+| Real Hosts file, by the owner on 2026-12-27 | Two saves; the application log says "saved and verified" for both, about 3 s after the backup, which fits an answered UAC question. This was before the last two corrections (late read, marks in the raw text) |
+| Refused UAC question, start as administrator, a package | **Not tested** for real (HOST-003); refusal and direct writing passed with temporary files |
+| Page in both themes, 1280 × 820 and 1000 × 640 | Screenshots reviewed |
+
+## Hosts File page (HOST-001, 2026-12-27)
+
+Windows 11, from source, not committed. 858 tests: 856 passed, 2 skipped (one needs a Mac, one the permission to create links).
+In the parallel run `test_large_list_stays_responsive` failed; run alone in turn with commit `830fa5f` it failed once in five runs with
+each (ISS-021). One group exceeded the time limit of the script and passed when it was split. Ruff clean.
+
+| Check on the real computer | Result |
+|---|---|
+| Path, system, permissions and counts of the real file | Correct; write permission "No" for a normal user |
+| Backup | Same bytes; Hosts file unchanged (time and size) |
+| File Explorer | Opened with the file selected |
+| `ShellExecuteEx` with `runas` and a missing program | Returned error 2, as expected |
+| Edit as Admin with the real UAC question | Works, reported by the owner; the single steps were not recorded |
+| Any macOS action | **Not tested** (HOST-002) |
+| 150,000 lines | Read in 2.6 s in the background, shown in 0.3 s |
+| Pages in both themes, 1280 × 820 and 1000 × 640 | Screenshots reviewed |
+
+The sections below are from 2026-12-25.
 
 ## Automated tests
 

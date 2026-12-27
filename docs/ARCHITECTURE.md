@@ -97,6 +97,79 @@ A reference is judged by what the answer holds. CNAME rules match when one name 
 matches. Address rules compare every address. Different outcomes give Mixed. An answer without the kind
 of record that the rules need gives Insufficient Data.
 
+## Hosts file
+
+| Part | Responsibility |
+|---|---|
+| `platform/hosts_file.py` | Location, reading, permission check, file manager, external editor, start through UAC |
+| `platform/hosts_writer.py` | Checked writing, the elevated helper of Windows and the script for macOS |
+| `core/hosts_parser.py` | Text to entries, exact name matches, duplicates and conflicts |
+| `core/hosts_document.py` | The working copy: encoding, line endings, changes of cells, unfinished rows, undo history, validation |
+| `core/cell_text.py` | Cells on the clipboard, read and written as spreadsheets do |
+| `core/hosts_compare.py` | Differences between two versions |
+| `services/hosts_service.py` | Snapshot with explained failures, checked saving and restoring, actions, question to the system |
+| `services/hosts_backups.py` | Backups: create, list, read, check, export, delete |
+| `workers/hosts_monitor.py` | Compares time, size and file ID every second and reads in the background after a change |
+| `ui/pages/hosts_page.py` | The page. It applies every change to the working copy |
+| `ui/components/hosts_sheet.py`, `hosts_editor.py`, `hosts_history.py` | Table with cells, raw text, Backup History |
+| `ui/dialogs/hosts_compare_dialog.py` | Comparison, and the question before a restore |
+| `ui/components/source_comparison.py` | "Results by source" in the details of DNS Results |
+
+- The table and the raw text change one `HostsDocument`. Unchanged lines keep their bytes. `HostsMonitor.snapshot` is always
+  the saved file: Hosts Override uses it, and it never replaces unsaved changes.
+- The text is the truth. Only a row whose values do not make a valid line yet is also kept as cells (`drafts`), because the
+  text cannot tell an address without a name from a name without an address. The history holds both.
+- The table shows changes with inserted, removed and changed rows, never with a reset, so an open field and the selection stay.
+  From 200,000 characters on, changed rows are shown at once and the file is parsed in the background, without colours.
+- A backup is `hosts_<time>.txt` with the exact bytes and `hosts_<time>.json` with type, origin, counts and SHA-256. Without
+  the second file the backup is listed as "Not recorded". `HostsBackups.path` accepts only files directly in the folder.
+- Restoring uses the same path as saving, with the bytes of the backup.
+- Saving: compare the checksum with the version that was edited, back up, write in place, read again. Without write
+  permission, Windows starts the application again with `--write-hosts` through UAC, and macOS runs a fixed script through
+  its own dialog. `__main__.py` and `packaging/launcher.py` start the helper before Qt is loaded. It has no argument
+  for a target and checks the content and the current file by checksum.
+- The snapshot is compared with stored results while they are shown, so an old
+  inspection shows the Hosts file of today. Nothing of it is stored or exported.
+- A failed read is shown after three attempts, because editors lock or remove a file while they save. Refresh shows it at once.
+- `tests/conftest.py` replaces the location and blocks started programs and the system resolver in every test.
+
+## Direct Access
+
+```text
+inventory -> preflight plan -> DNS, normal access, each origin -> stored evidence -> assessment -> reports
+```
+
+| Part | Responsibility |
+|---|---|
+| `models/direct_access.py` | Applications, targets, origins, evidence, assessments, inspections |
+| `core/direct_inventory.py` | Validation, duplicates, combining rows, columns of a file |
+| `core/http_probe.py`, `platform/curl.py` | One request with the system's `curl`, and what its output says |
+| `core/direct_assessment.py` | Conclusions from evidence. Pure functions, the only place with these rules |
+| `services/direct_route.py` | `RouteJudge`: the route status, with the provider rules of Cloud WAF Analysis |
+| `core/direct_filter.py` | Groups of responses, filters and counts for the results, the overview and filtered reports |
+| `core/log_sections.py` | Reads a stored log back into command, output, headers, certificate and timing |
+| `core/redaction.py` | Removes session values and credentials from headers, addresses and logs |
+| `platform/proxy_settings.py` | Whether the system uses a proxy, for a warning |
+| `services/direct_inspector.py` | `DirectPlanner` checks everything before a run, `DirectInspector` runs one application |
+| `services/direct_service.py`, `storage/direct_repository.py` | Profiles, inspections, assessments, comparison |
+| `services/direct_report.py`, `direct_text.py` | Content of all reports, and its words in English and Thai |
+| `services/direct_xlsx.py`, `direct_pptx.py`, `pptx_file.py`, `direct_export.py` | Files |
+| `workers/direct_controller.py` | Runs a plan: bounded workers, one rate limiter, progress, cancellation |
+| `ui/direct/` | Page, seven tabs, dialogs |
+
+- `DirectController.start` refuses a plan without `authorized=True`, and one that asks a public DNS server without
+  `public_confirmed=True`. The UI alone is not the protection.
+- `AppRow.combined` and `OriginRow.combined` join route and assessment (ADR-041). They are calculated, never stored.
+- `edge_finder` in `direct_route.py` says whether a connected address belongs to a Cloud WAF, with the stored rules.
+- An inspection holds a copy of its targets. Changes of the inventory never reach history, retests or reports.
+- `Loaded` calculates every count that the UI and all reports show, so they cannot differ.
+- An inspection also holds a copy of the provider rules it was judged with. Editing references later changes no stored route.
+- `ui/direct/evidence.py` turns stored evidence into texts, `ui/direct/details.py` shows them. Neither can send a request.
+- `AppRow.final` is the manual assessment, or else the automatic one. An origin that is confirmed by evidence stays visible.
+- `curl` runs with `-q` as first argument, so the user's `.curlrc` cannot add a proxy or turn off the certificate check.
+- `tests/unit/test_design.py` checks that nothing else can reach `curl`.
+- `ui/components/sheet.py` is the table with cells for the Hosts file and the inventory.
+
 ## Details that are easy to break
 
 - `validators.domain_from_input` is the only place that reads host names from web addresses. The editor, import,
@@ -132,10 +205,13 @@ The reasons behind the design, and accepted deviations from the specification, a
 
 - Processes start from an argument list without a shell. Domains and server addresses are validated
   again when the command is built, and a domain can never start with `-`.
+- Only a separate program gets administrator rights: `notepad.exe` from the system directory through UAC, or `sudo nano` in
+  Terminal from a fixed script. The application does not see the password.
 - Domains reach a public DNS server only with `public_confirmed=True`, for every run and retry. This
   covers servers the application is told to ask. If the computer itself uses a public DNS server,
   System default uses it without a question.
-- The system copy of `nslookup` is preferred over `PATH`.
+- The system copy of `nslookup` is preferred over `PATH`; `curl` is used only from the system folder.
+- Direct Access connects only to endpoints of the inventory, keeps no page content, and limits time, size and rate.
 - SQL uses parameters. Imports have limits for file size, unpacked size, rows and columns.
 - CSV cells that could be formulas get a leading apostrophe; Excel cells are stored as text.
 - User text is shown as plain text, also in tooltips, where Qt would otherwise render HTML.

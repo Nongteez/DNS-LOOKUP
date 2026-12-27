@@ -121,6 +121,57 @@ Changed by the owner on 2026-12-25: subnets belong to the Internal WAF analysis,
 | CMP-11 | The resolver cards of DNS Comparison show the logo of each resolver, like the configuration |
 | CMP-12 | Check boxes on the resolver cards of DNS Comparison choose which stored answers are compared: columns, statuses, counts, search and export. All are selected at first, at least two stay selected, and nothing is looked up |
 
+### Hosts file
+
+| ID | Requirement |
+|---|---|
+| HST-01 | Find the Hosts file of Windows and macOS without a setting; show system, path, physical path when different, availability, permissions and time of the last change |
+| HST-02 | Show parsed entries and the raw content: IPv4, IPv6, several names, inline comments, commented mappings; count active, commented, duplicate and conflicting entries; search |
+| HST-03 | Open the folder with the file selected, copy the path, refresh, and back up the file |
+| HST-04 | Optional: open the file with administrator rights in a separate program (Notepad with UAC, `sudo nano` in Terminal). The application is not elevated, never sees a password, and handles refusal and cancelling |
+| HST-05 | Follow external changes, replacement, deletion, recreation and temporary errors by itself |
+| HST-06 | Mark looked-up domains that have an active entry with "Hosts Override" |
+| HST-07 | Show Hosts file mapping, system resolution and the answer of each DNS server apart. An `nslookup` answer is never presented as resolution through the Hosts file |
+| HST-08 | The application changes the Hosts file only when the user chooses Save Changes or confirms Restore Backup (changed by the owner on 2026-12-27; before: never) |
+| HST-09 | Edit in the application: add, edit, remove, enable and disable entries, and change the raw text. Both views show one working copy |
+| HST-10 | Show unsaved changes; Save Changes and Discard Changes; ask before unsaved changes are lost |
+| HST-11 | Before saving: validate, look for external changes, make an exact backup. After saving: read the file again and compare |
+| HST-12 | Save directly when the process may write. Otherwise ask for administrator rights at that moment, only for the write (Windows and macOS) |
+| HST-13 | Edit IP address, hostnames and comment in the cells of the table. Add rows above and below the table. Unfinished rows are allowed while editing and never saved; the wrong cell is marked |
+| HST-14 | Copy, cut and paste cells and ranges with spreadsheets, from the selected cell on, with rows added as needed. Calculated columns are skipped. Invalid values stay visible, and values that do not fit are reported |
+| HST-15 | Select cells, ranges and rows; use the table with the keyboard; one undo history for the table and the raw text |
+| HST-16 | Colours for addresses, hostnames and comments in the raw text |
+| HST-17 | After an external change with unsaved edits: review the differences, reload the file, or replace it after a question. Ask before the page is left with unsaved changes |
+| HST-18 | Backup History: every backup with time, type, mappings and size, the newest first; search and filters. Origin, integrity, storage location and checksum of the selected one. Unknown details of older backups are shown as not recorded |
+| HST-19 | Selecting a backup shows its exact raw content beside the list, read-only and without administrator rights; also as entries. The newest one is selected on opening. Copy, open, show in its folder, export, and delete after a question |
+| HST-20 | Compare a backup with the current file: added, removed, modified, enabled and disabled lines |
+| HST-21 | Restore a backup: check it, show the differences, ask, back up the current file, write the exact bytes, read again. A failure keeps the file and unsaved edits |
+| HST-22 | Backups are never deleted automatically, and only files in the backup folder can be deleted |
+
+### Direct Access
+
+| ID | Requirement |
+|---|---|
+| DAC-01 | Standalone module in the sidebar with its own profiles, inventories, inspections, logs, history and reports |
+| DAC-02 | Inventory with several origins per application, each with an optional protocol and port; table, paste, XLSX and CSV import with column mapping, template, undo, bulk editing. Invalid entries are kept and marked |
+| DAC-03 | A preflight shows every request before it is sent. Invalid entries are corrected or left out, and the authorization is confirmed for every run |
+| DAC-04 | Three stages stored apart: DNS verification, normal access, direct request to each origin with unchanged URL, Host and SNI |
+| DAC-05 | Read-only requests with certificate check, no redirects followed, no credentials, limited rate, time, size and retries; cancellation keeps finished results |
+| DAC-06 | Evidence and conclusion are separate. A response is not a confirmed origin without the same content; a failed connection is not a verified block |
+| DAC-07 | Manual assessments and remediation status with history; they never change evidence or hide a confirmed origin |
+| DAC-08 | Overview and results with separate counts for applications and origins |
+| DAC-09 | Retests from the stored copy, stored apart, compared with the original, never changing its totals |
+| DAC-10 | Raw logs by category with search, copy and export; secrets removed, size limited |
+| DAC-11 | History with filters, reopening and comparison |
+| DAC-12 | Reports: Excel, PowerPoint, TXT, raw log, JSON, CSV, evidence ZIP; English and Thai, logos, period, time zone, scope |
+| DAC-13 | Warnings for a Hosts file entry, a proxy, an unexpected endpoint and an origin inside a documented Cloud WAF range |
+| DAC-14 | Expected provider per profile with an override per application; detected providers with the rules, custom rules and logos of Cloud WAF Analysis |
+| DAC-15 | Route status with reason and matched rule. No match is never "Not Routed", and general hosting is no evidence of a WAF. Rules are stored with the inspection |
+| DAC-16 | Filters by text, providers, route, normal and direct response and assessment, with counts; combined; selection of what is shown; filtered export |
+| DAC-17 | Overview with routes, providers and responses; every number opens the matching results |
+| DAC-18 | Details per tool: command, parsed result, raw output and execution, each origin apart, with copy, search and export. Missing evidence is named; opening details sends nothing |
+| DAC-19 | Combined result of route and direct access for each application and origin, in nine values. One confirmed origin decides the application. Filter, clickable counts, exposed applications by provider with export, and fields in every report |
+
 ### Execution
 
 | ID | Requirement |
@@ -202,4 +253,6 @@ None.
 | PROP-10 | Cloud WAF with several providers | Requested by the owner on 2026-12-25; now ANA-21 to ANA-25 |
 | PROP-11 | Rules of a Cloud WAF provider in the panel; resolver logos in DNS Comparison | Requested by the owner on 2026-12-25; now ANA-26, ANA-27 and CMP-11 |
 | PROP-12 | Choose the resolvers in DNS Comparison | Requested by the owner on 2026-12-25; now CMP-12 |
+| PROP-14 | Hosts File page and comparison | Requested by the owner on 2026-12-27; now HST-01 to HST-08; editing requested on the same day, HST-09 to HST-17; backup history HST-18 to HST-22 |
+| PROP-15 | Direct Access module | Requested by the owner on 2026-12-27; now DAC-01 to DAC-18. Approved on the same day. DAC-19 was asked for afterwards and approved on the same day too |
 | PROP-13 | Release packages for Windows and macOS | Requested by the owner on 2026-12-25; now PKG-03, PKG-04, STO-06 and STO-07 |

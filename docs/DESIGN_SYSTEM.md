@@ -36,6 +36,19 @@ column.
 | Identical (comparison) | circle-check | `success` |
 | Different (comparison) | git-compare-arrows | `warning`. Values that differ have the same colour |
 | Insufficient Data (comparison) | circle-dashed | `neutral` |
+| Hosts entry: Active / Commented / Invalid / Incomplete | circle-check / circle-minus / circle-alert / circle-dashed | `success` / `neutral` / `error` / `info` |
+| Hosts comparison: Added / Removed / Modified / Enabled / Disabled | plus / trash-2 / pencil / circle-check / circle-minus | `success` / `danger` / `warning` / `success` / `neutral`, with the soft colour behind the row |
+| Backup: Verified / Changed / Not recorded / Unreadable | circle-check / triangle-alert / circle-question-mark / circle-alert | `success` / `warning` / `neutral` / `error` |
+| Unsaved changes (Hosts File) | pencil | `warning` |
+| Hosts Override | file-text | `info`: worth knowing, not a problem |
+| Direct Access: Direct Access Confirmed | circle-alert | `error` |
+| Direct Access: HTTP Response Observed, Review Required | globe, triangle-alert | `warning` |
+| Direct Access: Unreachable | circle-minus | `info`. Never green: no connection is no proof of protection |
+| Direct Access: Inconclusive, Not Tested | circle-question-mark, circle-dashed | `neutral` |
+| Route: Routed / Other Provider / Not Routed | circle-check / arrow-left-right / circle-x | `success` / `warning` / `danger` |
+| Route: Unverified / DNS Failed / Not Tested | circle-question-mark / circle-alert / circle-dashed | `neutral` / `error` / `neutral` |
+| HTTP response: 2xx / 3xx / 4xx / 5xx | circle-check / arrow-left-right / triangle-alert / circle-x | `success` / `info` / `warning` / `danger`. Colours of the protocol, never a judgement |
+| No response: Timeout, Refused, Cancelled, Not Tested / TLS Failed / DNS Failed | clock, circle-minus, … | `neutral` / `warning` / `error` |
 | Pending / Running / Cancelled | clock / loader-circle / ban | `text_muted` / `info` / `text_muted` |
 
 ## Components
@@ -65,9 +78,15 @@ column.
 | `FilterPanel` | Filter menu of an analysis: check boxes in sections, with status icons or logos. Stays open while selecting, scrolls, and ends with "Show all" |
 | `ReferenceDialog` | Create or edit a reference profile, with a logo preview |
 | `DataTable` | Row selection, Enter to open, hovered row marked |
+| `CellSheet` | The base of `HostsSheet` and the Direct Access inventory: cells, ranges, clipboard |
+| `HostsSheet` | A `DataTable` with cells instead of rows: editing, ranges, clipboard. The current cell has a `focus` outline, a wrong cell `danger_soft`. It is as high as its rows, with Add Entry below |
+| `HostsEditor` | A `LineEditor` for the Hosts file: address `info`, hostnames `success`, comments `text_muted`, found text `warning_soft` |
+| `HostsHistory` | Backups with filters on the left (40 %), the content of the selected one on the right (60 %), with a movable divider. A narrow list leaves out Mappings; a low preview hides the details until the information button is pressed |
+| `DiffView` | Two versions side by side in one table. The headings name the versions |
 | `PinnedTable` | A `DataTable` whose first column stays visible while the others scroll sideways |
 | `ResolverStrip` | DNS servers of an inspection: configured and reported address. Scrolls sideways |
 | `ComparisonDetails` | Records of one domain, one column per DNS server. Differences have a soft amber background and an icon |
+| `SourceComparison` | "Results by source" in the details of DNS Results: Hosts file, system resolution, then each DNS server. Its Hosts Override mark is beside the status |
 | `RawOutput` | Unchanged `nslookup` output with a copy button |
 | `ElidedLabel` | Ellipsis and full text as tooltip |
 | `Dialog` | Title, text, content, buttons. Cancel is the default for destructive actions |
@@ -123,6 +142,20 @@ def details_facts(self) -> list[FactGroup]: ...  # its part of Inspection Detail
 - The Provider column follows the domain. It shows a logo only when a stored match proves it, never from the selected
   reference alone. Manual rules never have a logo. A logo is no status and does not say that a site is protected.
 - Every analysis shows the module's note about what the result does not prove.
+
+## Direct Access
+
+- The list of profiles and the page of one profile look like Profiles and its results. Tabs: Configuration, Overview, Results,
+  Retest, Raw Logs, History, Reports. The button that sends requests is always in the header.
+- The overview starts with the combined result: bars on the left, and on the right the exposed applications by provider with
+  Show Applications and Export. The combined result uses the icons and colours of the assessment or the route, and is never green.
+- Below them it has one row of cards for the route, the provider breakdown of Cloud WAF Analysis, and bars for responses and
+  assessments. Applications and origins are always named apart. Cards, providers and bars open the results with that filter.
+- Provider logos are drawn by `paint_logos` in tables and `ProviderLogo` elsewhere, in the sizes of Cloud WAF Analysis.
+- Details have a tab for each tool, with Parsed Result and Raw Output. The origin selector is shown where an origin matters.
+- `TabBar(tight=True)` lets tabs without icons give up space in a narrow panel.
+- Beside open details the results table shows only the columns that the details do not repeat.
+- Raw Logs follow the pattern of Backup History: list on the left, content on the right.
 
 ## Brand
 
