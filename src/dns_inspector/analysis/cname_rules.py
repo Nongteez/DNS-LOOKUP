@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 
 from dns_inspector.core.errors import ValidationError
 from dns_inspector.core.validators import normalize_domain, split_lines
@@ -28,6 +29,7 @@ class CnameRule:
         return " > ".join(self.parts)
 
 
+@lru_cache(maxsize=32)  # the same rules judge every application
 def parse_cname_rules(
     text: str,
 ) -> tuple[tuple[CnameRule, ...], tuple[LineIssue, ...], tuple[LineIssue, ...]]:

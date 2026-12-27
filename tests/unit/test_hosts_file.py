@@ -144,7 +144,9 @@ def test_write_permission_is_checked_without_changing_the_file(service, hosts_pa
     hosts_path.chmod(stat.S_IREAD)
     try:
         snapshot = service.read()
-        assert snapshot.is_available and not snapshot.writable and snapshot.locked
+        assert snapshot.is_available and not snapshot.writable
+        # Only Windows has a read-only mark that also stops administrators.
+        assert snapshot.locked is (sys.platform == "win32")
     finally:
         hosts_path.chmod(stat.S_IREAD | stat.S_IWRITE)
     assert hosts_path.stat().st_mtime_ns == before

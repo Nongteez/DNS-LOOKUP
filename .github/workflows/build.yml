@@ -158,6 +158,10 @@ jobs:
             text="$(tail -n 60 "$file" | tail -c 3500 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
             echo "::notice title=$(basename "$file" .txt)::$text"
           done
+          # Every failed test with its reason, because the end of the output can hide some of them.
+          text="$(grep -E '^(FAILED|ERROR) |^E   [A-Za-z]' "$RUNNER_TEMP/2-tests.txt" | cut -c1-240 |
+            tail -c 3800 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')" || true
+          [ -z "$text" ] || echo "::notice title=Failed tests::$text"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

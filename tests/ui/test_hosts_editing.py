@@ -2,7 +2,7 @@
 
 import pytest
 from PySide6.QtCore import QEvent, QPoint, Qt
-from PySide6.QtGui import QCloseEvent, QKeyEvent, QTextCursor
+from PySide6.QtGui import QCloseEvent, QKeyEvent, QKeySequence, QTextCursor
 from PySide6.QtWidgets import QApplication
 
 from dns_inspector.models.hosts import EntryStatus
@@ -320,7 +320,7 @@ def test_delete_clears_cells_and_undo_brings_them_back(qtbot, page):
     assert names(page)[:2] == ["", ""] and grid(page)[0][0] == "192.0.2.10"
     qtbot.keyClick(page.table, Key.Key_Z, CTRL)
     assert names(page)[0] == "h0.example.com" and not page.has_changes
-    qtbot.keyClick(page.table, Key.Key_Y, CTRL)
+    qtbot.keySequence(page.table, QKeySequence(QKeySequence.StandardKey.Redo))
     assert names(page)[0] == "" and not page.redo_button.isEnabled()
 
 

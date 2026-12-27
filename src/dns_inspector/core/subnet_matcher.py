@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from collections.abc import Iterable
+from functools import lru_cache
 
 from dns_inspector.core.validators import split_lines
 from dns_inspector.models.subnet import IPNetwork, LineIssue, SubnetAnalysis, SubnetRule
@@ -12,6 +13,7 @@ from dns_inspector.models.subnet import IPNetwork, LineIssue, SubnetAnalysis, Su
 _LINE = re.compile(r"(?P<net>[^\s,;#]+)[\s,;#]*(?P<label>.*)")
 
 
+@lru_cache(maxsize=32)  # the same rules judge every application
 def parse_subnets(text: str) -> SubnetAnalysis:
     """Read one subnet or address per line, each with an optional label after it."""
     rules: list[SubnetRule] = []

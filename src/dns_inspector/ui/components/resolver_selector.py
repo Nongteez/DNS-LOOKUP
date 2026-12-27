@@ -136,7 +136,7 @@ class ResolverRow(OptionFrame):
         for part in (*parts, self.name):
             part.ensurePolished()
         name = self.name.fontMetrics().horizontalAdvance(self.resolver.name) + 1
-        return name + sum(p.sizeHint().width() for p in parts) + 5 * Space.SM
+        return name + sum(max(p.sizeHint().width(), p.minimumWidth()) for p in parts) + 5 * Space.SM
 
     @property
     def choice(self) -> ResolverChoice:

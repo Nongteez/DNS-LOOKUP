@@ -493,7 +493,7 @@ class ResultsTab(QWidget):
         self.splitter.addWidget(self.details)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setSizes([520, 480])
-        self.tree.setMinimumWidth(220)
+        self.tree.setMinimumWidth(190)  # the wider font of macOS needs the room beside it
         body = QWidget()
         self._stack = QStackedLayout(body)
         self._stack.addWidget(self.splitter)

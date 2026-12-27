@@ -167,7 +167,9 @@ class HostsBackups:
         """Only a file directly in the backup folder; never the Hosts file or a link to it."""
         folder = self.folder
         path = folder / backup.name
-        safe = Path(backup.name).name == backup.name and path.suffix == ".txt"
+        # macOS takes a backslash as a part of the name. No backup has one.
+        safe = Path(backup.name).name == backup.name and "\\" not in backup.name
+        safe = safe and path.suffix == ".txt"
         try:
             safe = safe and path.resolve().parent == folder.resolve() and not path.is_symlink()
             safe = safe and not (path.exists() and path.samefile(self._hosts_file))

@@ -418,8 +418,10 @@ def test_names_of_public_servers_fit_the_smallest_window(qtbot, window, page):
     window.resize(1000, 640)
     qtbot.wait(30)
     for resolver in PUBLIC_RESOLVERS:
-        name = row(page, resolver.name).name
-        assert name.fontMetrics().horizontalAdvance(resolver.name) <= name.width()
+        line = row(page, resolver.name)
+        needed = line.name.fontMetrics().horizontalAdvance(resolver.name)
+        parts = [line.check, line.logo, line.address, line, page.side_area, page]
+        assert needed <= line.name.width(), [(p.sizeHint().width(), p.width()) for p in parts]
 
 
 def test_custom_dns_button_is_beside_the_heading(window, page):

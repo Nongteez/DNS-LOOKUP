@@ -533,7 +533,7 @@ class HostsPreview(QWidget):
         self.search.setPlaceholderText("Search content")
         self.search.setAccessibleName("Search the content of this backup")
         self.search.setClearButtonEnabled(True)
-        self.search.setMinimumWidth(96)
+        self.search.setMinimumWidth(64)  # the wider font of macOS needs the room
         self.search.setMaximumWidth(180)
         row.addWidget(self.search)
         self.copy_button = Button(_COPY, "copy", tooltip="Copies the whole content of this backup")
