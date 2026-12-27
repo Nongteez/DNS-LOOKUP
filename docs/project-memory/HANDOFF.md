@@ -10,15 +10,15 @@ builds on 2026-12-27, but **not** publishing: the draft release waits for the ow
 
 - Released parts: DNS analysis, Hosts File with Backup History (ADR-036 to 038), Direct Access with providers, details and combined
   result (ADR-039 to 041). Database version 4.
-- Packages: all come from one run of `build.yml` on the branch `build/release`. The draft is made by `draft-release.yml`. Names,
-  sizes, checksums and run addresses are in the [test report](TEST_REPORT.md).
+- Packages: only Windows is built, in `dist/2.0.0`; see the [test report](TEST_REPORT.md). `main` is not pushed and there is no draft
+  release. For all systems, push to `build/release`, then to `release/draft` (ADR-042).
 - **Never done by a person:** use on a Mac, saving the Hosts file through the macOS dialog, saving from an installed package with the
   real UAC question (HOST-004), Direct Access with real applications, a VPN.
 - **Never run:** signing on both systems.
 
 ## Next task
 
-The owner reviews the draft release and decides about publishing. After that: certificates (PKG-001, PKG-002) and the license (LIC-001).
+The owner tries the Windows package and decides about the push, the macOS packages and the draft release. After that: certificates (PKG-001, PKG-002) and the license (LIC-001).
 
 ## Commands
 

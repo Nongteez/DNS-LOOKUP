@@ -4,8 +4,13 @@ The latest verification comes first. Earlier results are in the [session logs](s
 
 ## Release 2.0.0 (PKG-006, 2026-12-27)
 
-Windows 11 Home, build 10.0.26300, Python 3.13.13, Qt 6.12.1. Only made-up data. The results of the published packages, with run
-addresses, sizes and checksums, are added below this table after the build.
+Windows 11 Home, build 10.0.26300, Python 3.13.13, Qt 6.12.1. Only made-up data. The owner then asked for one
+package only, so only Windows was built from the final commit: `dist/2.0.0`, revision `568f9cd94ebc`, unsigned.
+
+| Package | Bytes | SHA-256 |
+|---|---|---|
+| `DNS-Inspector-2.0.0-Windows-x64-Setup.exe` | 25,206,819 | `7d3847a34443d104cda9d38242150d743c413694604c883db3b6eab62d8bbe1b` |
+| `DNS-Inspector-2.0.0-Windows-x64-Portable.zip` | 32,696,432 | `6b61fa536a6f082181367e315b92fc9e75a131682da2236855c0b58f2755329e` |
 
 | Check | Result |
 |---|---|
@@ -15,6 +20,8 @@ addresses, sizes and checksums, are added below this table after the build.
 | Installer with test names: install, shortcuts, start, update, refusal while open, uninstall | 20 of 20 passed; the data folder was kept |
 | Hosts helper of the package with a wrong checksum, and without arguments | Refused with codes 6 and 5; the real Hosts file unchanged |
 | 500 applications with 1,000 origins, processor slowed by battery operation | Plan 0.08 s, open 2.1 s, search, filter and tabs up to 0.02 s, details 0.14 s, Excel 15 s, PowerPoint 1.5 s, ZIP 18 s |
+| Full run of 1258 tests, commit `1c81971` | 1253 passed, 2 skipped (a Mac; the permission to create links), **3 failed**: the three speed tests, also when run alone. A fixed calculation was several times slower than usual on the laptop (battery, 1.2 GHz). To be repeated on mains power |
+| Direct Access in a trial package of the same day, against a server on this computer | Plan, confirmation, run and evidence correct: one origin confirmed, two refused |
 | All pages in both themes, normal and smallest window, running, cancelled, dialogs | Screenshots reviewed |
 
 ## Combined result of route and direct access (DAC-003, 2026-12-27)
