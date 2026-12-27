@@ -100,10 +100,10 @@ def _may_open(path: Path) -> bool:
     return not needs_upgrade(layout.database) or confirm(
         None,
         "Update your saved data?",
-        f"{path}\n\nThis version keeps DNS results and WAF analyses apart, so the database "
-        "has to be updated once. Your WAF subnets and earlier matching results move to the "
-        "Internal WAF analysis. A backup is saved in the backups folder first, and no profile or "
-        "inspection is removed. An older version of the application cannot open the updated data.",
+        f"{path}\n\nThis version stores more than the one that made this data, so the database "
+        "has to be updated once. A backup is saved in the backups folder first. Your profiles, "
+        "inspections, analyses and settings are kept. An older version of the application cannot "
+        "open the updated data.",
         "Update Data",
     )
 

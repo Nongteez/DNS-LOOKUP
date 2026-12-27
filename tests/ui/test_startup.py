@@ -98,6 +98,7 @@ def test_old_data_is_only_updated_with_consent(qapp, tmp_path):
     said = answer_dialog(press("Cancel"))
     assert app_main.open_storage(root) is None
     assert any("backup is saved" in text for text in said)
+    assert not any("WAF" in text for text in said)  # that was about version 1
     assert path.read_bytes() == before and not (root / "backups").exists()
     answer_dialog(press("Update Data"))
     storage = app_main.open_storage(root)
