@@ -94,6 +94,8 @@ def test_nothing_uses_a_shell_or_the_network():
         )
         # Taking a web address apart is allowed; opening one (urllib.request) is not.
         modules = set(_imports(path)) - {"urllib.parse"}
+        if path.name == "system_resolver.py":
+            modules -= {"socket"}  # asks the operating system for one name on request (ADR-036)
         used = {m for m in modules if m in forbidden or m.split(".")[0] in forbidden}
         assert not used, (path, used)
 
@@ -105,6 +107,23 @@ def test_analyses_cannot_start_a_lookup():
     for path in paths:
         used = {part for module in _imports(path) for part in module.split(".")}
         assert not used & lookups, path
+
+
+def test_only_the_hosts_service_asks_the_system_resolver():
+    users = {p.name for p in PACKAGE.rglob("*.py") if "system_resolver" in p.read_text("utf-8")}
+    assert users == {"hosts_service.py"}
+
+
+def test_only_direct_access_can_send_requests():
+    """curl is reached through the planner and the controller of Direct Access, nowhere else."""
+
+    def users(module):
+        return {p.name for p in PACKAGE.rglob("*.py") if f"dns_inspector.{module}" in _imports(p)}
+
+    assert users("platform.curl") == {"http_probe.py"}
+    probe = users("core.http_probe")
+    probe -= {"direct_assessment.py", "direct_route.py", "evidence.py"}  # only compare addresses
+    assert probe == {"app.py", "direct_inspector.py", "direct_controller.py"}
 
 
 def test_icons_are_used_and_exist():

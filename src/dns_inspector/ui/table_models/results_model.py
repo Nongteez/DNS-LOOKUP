@@ -9,14 +9,16 @@ from typing import Any
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
 
 from dns_inspector.core.clock import local_text
+from dns_inspector.models.hosts import HostsSnapshot
 from dns_inspector.models.lookup_result import LookupResult, LookupState
 from dns_inspector.models.resolver import DnsTarget
-from dns_inspector.ui.status_style import LOOKUP_STYLE
+from dns_inspector.ui.status_style import LOOKUP_STYLE, OVERRIDE_STYLE
 from dns_inspector.ui.table_models.list_model import SORT_ROLE
 from dns_inspector.ui.text import tooltip
 from dns_inspector.ui.themes.theme import theme
 
 _EMPTY = QModelIndex()
+OVERRIDE = "Hosts Override"
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +35,8 @@ COLUMNS = (
     Column("domain", "Domain", 230, lambda r: r.domain),
     Column("resolver", "Requested DNS Resolver", 176, lambda r: r.target.label),
     Column("dns", "DNS Status", 144, lambda r: r.dns_status.label),
+    # Filled by the model: it describes this computer now, not the stored lookup.
+    Column("hosts", "Hosts File", 130, lambda _: ""),
     Column("ipv4", "Resolved IPv4", 170, lambda r: ", ".join(r.ipv4)),
     Column("ipv6", "Resolved IPv6", 170, lambda r: ", ".join(r.ipv6)),
     Column("cname", "CNAME", 180, lambda r: r.cname_text),
@@ -55,6 +59,8 @@ class ResultsModel(QAbstractTableModel):
     def __init__(self) -> None:
         super().__init__()
         self._rows: list[LookupResult] = []
+        self._hosts: HostsSnapshot | None = None
+        self._keys: dict[int, list[Any]] = {}  # per column that was sorted, in the order of rows
         theme().changed.connect(self._repaint)
 
     @property
@@ -64,15 +70,55 @@ class ResultsModel(QAbstractTableModel):
     def set_results(self, results: Sequence[LookupResult]) -> None:
         self.beginResetModel()
         self._rows = list(results)
+        self._keys.clear()
         self.endResetModel()
 
     def update_result(self, result: LookupResult) -> None:
         """Rows are stored by position, so an update is a direct replacement."""
         if 0 <= result.position < len(self._rows):
             self._rows[result.position] = result
+            for column, keys in self._keys.items():
+                keys[result.position] = self._sort_key(result, column)
             self.dataChanged.emit(
                 self.index(result.position, 0), self.index(result.position, len(COLUMNS) - 1)
             )
+
+    def set_hosts(self, hosts: HostsSnapshot) -> None:
+        self._hosts = hosts
+        self._keys.pop(COLUMN_INDEX["hosts"], None)
+        self._repaint()
+
+    def _sort_key(self, result: LookupResult, column: int) -> Any:
+        shown = COLUMNS[column]
+        if shown.key == "hosts":
+            return self._hosts_data(result, SORT_ROLE)
+        return shown.sort(result) if shown.sort else shown.text(result).casefold()
+
+    def sort_keys(self, column: int) -> list[Any]:
+        """Prepared once per column: a long list needs more than 50,000 comparisons."""
+        if column not in self._keys:
+            self._keys[column] = [self._sort_key(result, column) for result in self._rows]
+        return self._keys[column]
+
+    def _hosts_data(self, result: LookupResult, role: int) -> Any:
+        found = self._hosts.mappings_of(result.domain) if self._hosts else ()
+        if role == SORT_ROLE:
+            return 0 if found else 1  # overrides first
+        if not found:
+            return "" if role == Qt.ItemDataRole.DisplayRole else None
+        if role == Qt.ItemDataRole.DisplayRole:
+            return OVERRIDE
+        if role == Qt.ItemDataRole.DecorationRole:
+            return theme().icon(*OVERRIDE_STYLE)
+        if role == Qt.ItemDataRole.ForegroundRole:
+            return theme().color(OVERRIDE_STYLE[1])
+        if role == Qt.ItemDataRole.ToolTipRole:
+            lines = "\n".join(f"{m.address} (line {m.line})" for m in found)
+            return tooltip(
+                f"The Hosts file of this computer maps this name now:\n{lines}\n"
+                "The DNS results come from nslookup, which does not read that file."
+            )
+        return None
 
     def _repaint(self) -> None:
         if self._rows:
@@ -95,10 +141,12 @@ class ResultsModel(QAbstractTableModel):
         if not index.isValid():
             return None
         result, column = self._rows[index.row()], COLUMNS[index.column()]
+        if column.key == "hosts":
+            return self._hosts_data(result, role)
         if role == Qt.ItemDataRole.DisplayRole:
             return column.text(result)
         if role == SORT_ROLE:
-            return column.sort(result) if column.sort else column.text(result).casefold()
+            return self._sort_key(result, index.column())
         if role == Qt.ItemDataRole.DecorationRole:
             if column.key == "dns":
                 return theme().icon(*LOOKUP_STYLE[result.state])
@@ -160,6 +208,15 @@ class ResultsFilter(QSortFilterProxyModel):
         if not self._needle:
             return True
         return any(self._needle in text.casefold() for text in result.search_text)
+
+    def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
+        # The rows are stored in this order already, so nothing has to be compared.
+        stored = column == COLUMN_INDEX["no"] and order == Qt.SortOrder.AscendingOrder
+        super().sort(-1 if stored else column, order)
+
+    def lessThan(self, left: QModelIndex, right: QModelIndex) -> bool:
+        keys = self._model.sort_keys(left.column())
+        return keys[left.row()] < keys[right.row()]
 
     def result_at(self, row: int) -> LookupResult:
         return self._model.results[self.mapToSource(self.index(row, 0)).row()]

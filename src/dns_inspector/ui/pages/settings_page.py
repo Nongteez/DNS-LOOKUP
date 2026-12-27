@@ -84,7 +84,8 @@ class SettingsPage(QWidget):
         box.addWidget(
             label(
                 "Profiles, DNS results, reports and logs stay in this folder. The application has "
-                "no telemetry and sends nothing except the DNS queries you start.",
+                "no telemetry. It sends only what you start: DNS queries, and Direct Access "
+                "requests to the endpoints you entered.",
                 "secondary",
                 wrap=True,
             )
@@ -156,7 +157,7 @@ class SettingsPage(QWidget):
         theme().apply(mode)
 
     def _blocked(self) -> bool:
-        if self._context.inspections.is_running:
+        if self._context.inspections.is_running or self._context.direct_runs.is_running:
             show_error(self, "Wait for the running inspection or cancel it first.", "Not now")
             return True
         return False

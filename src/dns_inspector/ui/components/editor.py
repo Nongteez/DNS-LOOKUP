@@ -15,6 +15,7 @@ from PySide6.QtGui import (
     QPaintEvent,
     QResizeEvent,
     QTextCursor,
+    QTextDocument,
     QTextFormat,
 )
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QWidget
@@ -24,6 +25,7 @@ from dns_inspector.ui.themes.theme import theme
 from dns_inspector.ui.themes.tokens import Space
 
 _MAX_MARKS = 300
+_MAX_FOUND = 500
 
 
 class _Gutter(QWidget):
@@ -150,3 +152,52 @@ class LineEditor(QPlainTextEdit):
             self.file_dropped.emit(path)
         else:
             super().dropEvent(event)
+
+
+class SearchEditor(LineEditor):
+    """Marks every place of a searched text."""
+
+    def __init__(self, name: str, placeholder: str) -> None:
+        self._needle = ""
+        super().__init__(name, placeholder)
+
+    @property
+    def content(self) -> str:
+        # toPlainText() would replace non-breaking spaces, also in lines nobody touched.
+        return self.document().toRawText().replace("\u2029", "\n")
+
+    # -- search ------------------------------------------------------------------------
+
+    def search(self, needle: str) -> int:
+        """Mark all places and go to the first one; returns how many there are."""
+        self._needle = needle
+        self._apply_marks()
+        found = self.content.casefold().count(needle.casefold()) if needle else 0
+        if found:
+            cursor = self.textCursor()
+            cursor.setPosition(cursor.selectionStart())
+            self.setTextCursor(cursor)
+            self.find_next()
+        return found
+
+    def find_next(self) -> None:
+        if self._needle and not self.find(self._needle):
+            self.moveCursor(QTextCursor.MoveOperation.Start)  # start again at the top
+            self.find(self._needle)
+
+    def _apply_marks(self) -> None:
+        super()._apply_marks()
+        if not self._needle:
+            return
+        found = self.extraSelections()
+        cursor = QTextCursor(self.document())
+        for _ in range(_MAX_FOUND):
+            cursor = self.document().find(self._needle, cursor, QTextDocument.FindFlag(0))
+            if cursor.isNull():
+                break
+            selection = QTextEdit.ExtraSelection()
+            selection.format.setBackground(QColor(theme().color("warning_soft")))
+            selection.format.setForeground(QColor(theme().color("text")))
+            selection.cursor = cursor
+            found.append(selection)
+        self.setExtraSelections(found)

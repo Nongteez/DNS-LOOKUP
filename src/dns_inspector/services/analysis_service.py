@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 
+from dns_inspector.analysis.cloud_waf import CloudWafAnalyzer
 from dns_inspector.analysis.provider_statistics import domain_statistics
 from dns_inspector.analysis.providers import PRESETS, analyze_references, names_providers
 from dns_inspector.analysis.registry import RULE_MODULES, rule_module
@@ -24,6 +25,7 @@ from dns_inspector.models.analysis_result import (
     AnalysisRow,
     AnalysisSession,
     Reference,
+    same_rules,
 )
 from dns_inspector.models.inspection import InspectionSession, SessionStatus
 from dns_inspector.models.lookup_result import LookupResult
@@ -112,6 +114,34 @@ class AnalysisService:
             for p in PRESETS
             if p.id in ids
         ]
+
+    def provider_references(self) -> tuple[list[Reference], list[str]]:
+        """Every rule that names a provider: the built-in ones and those of the user, of all
+        profiles. Also the names of the user's references that cannot be used as they are."""
+        module = rule_module(CloudWafAnalyzer.id)
+        found = [Reference(c.id, c.name, c.values) for c in self.presets(module.id)]
+        unusable = []
+        ids = [m.id for m in RULE_MODULES if m.provider_ids]
+        for config in self._analyses.all_configurations(ids):
+            if config.is_manual:
+                continue  # rules without a provider
+            values = {"provider": rule_module(config.module_id).default_provider, **config.values}
+            reference = Reference(config.id, config.name, values)
+            try:
+                checks = module.validate(values)
+            except ValidationError:
+                unusable.append(config.name)
+                continue
+            is_known = any(
+                r.name.casefold() == reference.name.casefold()
+                and r.values.get("provider") == values["provider"]
+                and r.values.get("logo", "") == values.get("logo", "")
+                and same_rules(r.values, values)
+                for r in found
+            )
+            if any(c.rules for c in checks.values()) and not is_known:
+                found.append(reference)
+        return found, unusable
 
     def create_configuration(
         self,

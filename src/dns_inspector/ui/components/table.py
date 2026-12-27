@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QTableView,
 )
 
+from dns_inspector.ui.table_models.list_model import TINT_ROLE
 from dns_inspector.ui.themes.theme import theme
 from dns_inspector.ui.themes.tokens import Size
 
@@ -23,7 +24,11 @@ class RowHover(QStyledItemDelegate):
     row = -1
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
-        if index.row() == self.row and not option.state & QStyle.StateFlag.State_Selected:
+        selected = option.state & QStyle.StateFlag.State_Selected
+        tint = None if selected else index.data(TINT_ROLE)
+        if tint:
+            painter.fillRect(option.rect, theme().color(tint))
+        elif index.row() == self.row and not selected:
             painter.fillRect(option.rect, theme().color("hover"))
         super().paint(painter, option, index)
 

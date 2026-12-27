@@ -18,6 +18,7 @@ from dns_inspector.models.analysis_result import (
     EvidenceKind,
     RuleMatch,
 )
+from dns_inspector.models.direct_access import RouteProvider
 from dns_inspector.models.lookup_result import DnsStatus
 
 STATUS, PROVIDER, DNS_STATUS = "status", "provider", "dns"
@@ -31,7 +32,9 @@ type Choice = Mapping[str, Collection[Hashable]]  # selected option keys by cate
 class FilterOption:
     key: Hashable
     label: str
-    provider: ProviderMatch | None = None  # its logo is shown beside the label
+    provider: ProviderMatch | RouteProvider | None = None  # its logo is shown beside the label
+    icon: tuple[str, str] | None = None  # name and colour
+    count: int | None = None  # shown after the label; an option without a result is disabled
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +42,7 @@ class FilterCategory:
     key: str
     title: str
     options: tuple[FilterOption, ...]
+    everything: str = ""  # an option that is selected while no other one is
 
 
 class ResultFilter:

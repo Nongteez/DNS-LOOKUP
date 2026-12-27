@@ -15,6 +15,7 @@ from dns_inspector.analysis.providers import (
     selected_providers,
 )
 from dns_inspector.models.analysis_result import AnalysisRow, AnalysisSession, AnalysisStatus
+from dns_inspector.models.direct_access import RouteProvider
 from dns_inspector.models.lookup_result import DnsStatus
 
 
@@ -23,7 +24,8 @@ class ProviderCount:
     name: str
     domains: int
     total: int
-    provider: ProviderMatch | None = None  # None: "Not used", which is no provider
+    # None: "Not used", which is no provider
+    provider: ProviderMatch | RouteProvider | None = None
 
     @property
     def share(self) -> str:

@@ -295,7 +295,7 @@ def test_analyses_from_before_providers_still_open(context, inspection):
     assert old.more == () and old.values == {"addresses": "10.0.0.0/8"}
     data = AnalysisData(old, service.rows(old))
     assert "10.0.14.1 -> 10.0.0.0/8" in str(analysis_report(inspection, data).tables[0].rows)
-    assert context.storage.db.version == 3 and done.id == old.id
+    assert context.storage.db.version == 4 and done.id == old.id
 
 
 def test_copying_a_profile_keeps_its_references(context):

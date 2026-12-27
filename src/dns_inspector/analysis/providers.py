@@ -35,6 +35,8 @@ class ProviderPreset:
     addresses: tuple[str, ...]
     source: str
     updated: str  # when the data was last checked against the source
+    # Services above that host anything. Their names are no evidence of a Cloud WAF or a CDN.
+    hosting: tuple[str, ...] = ()
 
     @property
     def values(self) -> dict[str, str]:
@@ -109,6 +111,7 @@ PRESETS: tuple[ProviderPreset, ...] = (
         (),
         "docs.aws.amazon.com: CloudFront Developer Guide, Elastic Load Balancing user guides",
         "2026-12-25",
+        ("Elastic Load Balancing",),
     ),
     ProviderPreset(
         "azure",
@@ -124,6 +127,7 @@ PRESETS: tuple[ProviderPreset, ...] = (
         (),
         "learn.microsoft.com: Front Door endpoints, App Service domains, Public IP addresses",
         "2026-12-25",
+        ("App Service", "Public IP DNS"),
     ),
 )
 _BY_ID = {preset.id: preset for preset in PRESETS}
@@ -203,6 +207,15 @@ class ProviderMatch:
         documented = {pattern for pattern, _ in preset.cnames} if preset else set()
         labels = (m.label for m in self.evidence if m.rule in documented and m.label)
         return list(dict.fromkeys(labels))
+
+
+def is_hosting(provider: ProviderMatch) -> bool:
+    """Only names of general hosting were found, such as a load balancer."""
+    preset = provider_preset(provider.provider_id)
+    if preset is None or not provider.evidence:
+        return False
+    patterns = {pattern for pattern, service in preset.cnames if service in preset.hosting}
+    return all(m.rule in patterns for m in provider.evidence)
 
 
 def names_providers(session: AnalysisSession) -> bool:

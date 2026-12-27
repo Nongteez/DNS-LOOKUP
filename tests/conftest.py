@@ -5,8 +5,9 @@ import time
 
 import pytest
 
+from dns_inspector import app
 from dns_inspector.core.dns_resolver import NslookupResolver
-from dns_inspector.platform import desktop_path
+from dns_inspector.platform import curl, desktop_path, hosts_file, hosts_writer, system_resolver
 from dns_inspector.platform.command_runner import CommandOutput
 from dns_inspector.services.profile_service import ProfileService
 from dns_inspector.storage.database import Database
@@ -67,6 +68,36 @@ def pointer_file(tmp_path, monkeypatch):
     monkeypatch.setattr(desktop_path, "_config_dir", lambda: tmp_path / "config")
     monkeypatch.setattr(desktop_path, "_desktop", lambda: tmp_path / "Desktop")
     return tmp_path / "config" / "DNS Inspector" / "location.json"
+
+
+@pytest.fixture(autouse=True)
+def hosts_path(tmp_path, monkeypatch):
+    """The real Hosts file can hold internal names; tests must not read, show or edit it."""
+    path = tmp_path / "etc" / "hosts"
+    path.parent.mkdir()
+    path.write_text("127.0.0.1 localhost\n", "utf-8")
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("A test reached the operating system")
+
+    location = hosts_file.HostsLocation("Test system", path)
+    monkeypatch.setattr(hosts_file, "locate", lambda: location)
+    monkeypatch.setattr(hosts_file, "_start", refuse)
+    monkeypatch.setattr(hosts_file, "_shell_execute", refuse)
+    monkeypatch.setattr(hosts_writer, "_run_authorised", refuse)
+    monkeypatch.setattr(system_resolver, "resolve", refuse)
+    return path
+
+
+@pytest.fixture(autouse=True)
+def no_requests(monkeypatch):
+    """A test that wants curl passes a runner of its own."""
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("A test started curl")
+
+    monkeypatch.setattr(curl.CurlRunner, "run", refuse)
+    monkeypatch.setattr(app, "configured_proxy", lambda: "")
 
 
 @pytest.fixture

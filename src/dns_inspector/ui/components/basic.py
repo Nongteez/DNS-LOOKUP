@@ -355,13 +355,17 @@ class TabBar(QWidget):
 
     changed = Signal(int)
 
-    def __init__(self, tabs: Sequence[tuple[str, str]], *, secondary: bool = False) -> None:
+    def __init__(
+        self, tabs: Sequence[tuple[str, str]], *, secondary: bool = False, tight: bool = False
+    ) -> None:
+        """`tight` lets tabs without icons give up some space in a narrow place too."""
         super().__init__()
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         self.buttons: list[Button] = []
         self._icons = [icon for _, icon in tabs]
+        self._gives_way = any(self._icons) or tight
         self._compact = False
         for index, (name, icon) in enumerate(tabs):
             button = Button(name, icon, "subtab" if secondary else "tab")
@@ -392,7 +396,7 @@ class TabBar(QWidget):
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
-        compact = any(self._icons) and self.width() < sum(self._widths(compact=False))
+        compact = self._gives_way and self.width() < sum(self._widths(compact=False))
         if compact != self._compact:
             self._compact = compact
             for button, icon in zip(self.buttons, self._icons, strict=True):

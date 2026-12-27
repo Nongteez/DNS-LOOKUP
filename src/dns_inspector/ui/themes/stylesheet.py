@@ -115,6 +115,7 @@ QLineEdit, QComboBox, QSpinBox {{ min-height: {inner}px; border-radius: {Radius.
 QPlainTextEdit {{ border-radius: {Radius.MD}px; border: 1px solid {p.border_control};
     background: {p.surface}; selection-background-color: {p.focus}; selection-color: {p.on_focus};
     font-family: {Font.MONO}; }}
+QPlainTextEdit[prose="true"] {{ font-family: {Font.FAMILY}; padding: 2px 4px; }}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QPlainTextEdit:focus {{
     border-color: {p.focus}; }}
 QPlainTextEdit[terminal="true"] {{ background: {p.terminal}; color: {p.terminal_text};
@@ -152,6 +153,8 @@ QFrame[surface="card"] {{ background: {p.surface}; border: 1px solid {p.border};
     border-radius: {Radius.LG}px; }}
 QFrame[surface="popover"] {{ background: {p.raised}; border: 1px solid {p.border_strong};
     border-radius: {Radius.LG}px; }}
+QFrame[clickable="true"]:hover {{ border-color: {p.border_control}; }}
+QFrame[clickable="true"]:focus {{ border-color: {p.focus}; }}
 QFrame[surface="chip"] {{ background: {p.background}; border: 1px solid {p.border};
     border-radius: {Radius.MD}px; }}
 QFrame[surface="drop"] {{ background: transparent; border: 1px dashed {p.border_control};
@@ -192,11 +195,32 @@ QSplitter::handle {{ background: transparent; }}
 QTableView {{ background: {p.surface}; border: 1px solid {p.border};
     border-radius: {Radius.LG}px; gridline-color: transparent; outline: none;
     selection-background-color: {p.selected}; selection-color: {p.text}; }}
+QTableView[inset="true"] {{ border: none; }}
+QTableView QLineEdit {{ border-radius: 0; border-color: {p.focus}; padding: 0 6px; }}
+QTableView::indicator, QTreeView::indicator {{ width: 14px; height: 14px;
+    border: 1px solid {p.border_control};
+    border-radius: {Radius.SM}px; background: {p.surface}; }}
+QTableView::indicator:checked, QTreeView::indicator:checked {{ background: {p.primary};
+    border-color: {p.primary};
+    image: url("{images["check"]}"); }}
 QTableView[pinned="true"] {{ border: none; border-right: 1px solid {p.border_strong};
     border-radius: 0; }}
 QTableView:focus {{ border-color: {p.focus}; }}
 QTableView::item {{ padding: 0 {Space.SM}px; border-bottom: 1px solid {p.border}; }}
 QTableView::item:selected {{ background: {p.selected}; }}
+QTreeView {{ background: {p.surface}; border: 1px solid {p.border};
+    border-radius: {Radius.LG}px; outline: none; show-decoration-selected: 1;
+    selection-background-color: {p.selected}; selection-color: {p.text}; }}
+QTreeView:focus {{ border-color: {p.focus}; }}
+QTreeView::item {{ height: {Size.ROW - 1}px; padding: 0 {Space.SM}px;
+    border-bottom: 1px solid {p.border}; }}
+QTreeView::item:hover {{ background: {p.hover}; }}
+QTreeView::item:selected {{ background: {p.selected}; }}
+QTreeView::branch {{ border-bottom: 1px solid {p.border}; }}
+QTreeView::branch:hover {{ background: {p.hover}; }}
+QTreeView::branch:selected {{ background: {p.selected}; }}
+QTreeView::branch:has-children:closed {{ image: url("{images["right"]}"); }}
+QTreeView::branch:has-children:open {{ image: url("{images["down"]}"); }}
 QHeaderView {{ background: transparent; border: none; }}
 QHeaderView::section {{ background: {p.surface}; color: {p.text_muted}; border: none;
     border-bottom: 1px solid {p.border_strong}; padding: 0 {Space.SM}px 0 11px; height: 32px;

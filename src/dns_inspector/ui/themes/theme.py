@@ -85,6 +85,7 @@ class Theme(QObject):
         for key, name, color in (
             ("down", "chevron-down", p.text_muted),
             ("up", "chevron-up", p.text_muted),
+            ("right", "chevron-right", p.text_muted),
             ("check", "check", p.on_primary),
         ):
             path = Path(self._images.name) / f"{key}-{suffix}.svg"

@@ -5,13 +5,16 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QKeyEvent, QMouseEvent, QResizeEvent
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from dns_inspector.ui.components.basic import DistributionBar, IconLabel, label, restyle
 from dns_inspector.ui.status_style import Part
+from dns_inspector.ui.text import tooltip
 from dns_inspector.ui.themes.tokens import Space
+
+PRESS_KEYS = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +26,8 @@ class Metric:
 
 class SummaryCard(QFrame):
     """Icon and number with the name below. A zero is muted, so it does not raise an alarm."""
+
+    clicked = Signal()
 
     def __init__(self, metric: Metric) -> None:
         super().__init__()
@@ -45,6 +50,28 @@ class SummaryCard(QFrame):
         self.title = label(metric.name, "caption")
         layout.addWidget(self.title)
         self.set_value(0)
+
+    def make_clickable(self, hint: str) -> None:
+        """For the mouse and the keyboard, like a button."""
+        self.setProperty("clickable", True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip(tooltip(hint))
+        self.setAccessibleName(f"{self.title.text()}. {hint}")
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if (
+            self.property("clickable")
+            and event.button() is Qt.MouseButton.LeftButton
+            and self.rect().contains(event.position().toPoint())
+        ):
+            self.clicked.emit()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if self.property("clickable") and event.key() in PRESS_KEYS:
+            self.clicked.emit()
+            return
+        super().keyPressEvent(event)
 
     def set_value(self, value: int) -> None:
         self.value.setText(f"{value:,}")

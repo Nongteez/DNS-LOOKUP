@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QWidget
@@ -27,6 +28,7 @@ class LogoPicker:
         name: str = "",
         fallback: str = "cloud",
     ) -> None:
+        self.changed: Callable[[], object] = lambda: None  # an image was chosen or removed
         self._logos = logos
         self._provider, self._name = provider, name
         self._stored, self._new = logo_id, b""
@@ -42,9 +44,10 @@ class LogoPicker:
         self.row.setSpacing(Space.SM)
         self.row.addWidget(self.upload)
         self.row.addWidget(self.remove)
-        self.row.addWidget(
-            label(f"Optional. PNG, JPG or SVG, up to {MAX_BYTES // 1024 // 1024} MB", "caption")
+        self.hint = label(
+            f"Optional. PNG, JPG or SVG, up to {MAX_BYTES // 1024 // 1024} MB", "caption"
         )
+        self.row.addWidget(self.hint)
         self.row.addStretch()
         self._show()
 
@@ -72,12 +75,14 @@ class LogoPicker:
         else:
             self._explain("")
             self._show()
+            self.changed()
 
     def remove_image(self) -> None:
         """Only the owner forgets the image; what already refers to it still shows it."""
         self._stored, self._new = "", b""
         self._explain("")
         self._show()
+        self.changed()
 
     def _explain(self, text: str) -> None:
         self.error.setText(text)

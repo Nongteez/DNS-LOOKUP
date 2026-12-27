@@ -360,6 +360,32 @@ def test_large_list_stays_responsive(qtbot, window, context, profile):
         assert time.perf_counter() - began < 1.0
 
 
+def test_sorting_follows_updates(window):
+    """Prepared sort values must not outlive the rows or the Hosts file they came from."""
+    page = window.workspace.results.dns
+    ascending, descending = Qt.SortOrder.AscendingOrder, Qt.SortOrder.DescendingOrder
+
+    def shown(column=1):
+        rows = range(page.filter.rowCount())
+        return [page.filter.data(page.filter.index(row, column)) for row in rows]
+
+    def result(position, domain, ms=1):
+        return LookupResult(position, domain, domain, DnsStatus.RESOLVED, duration_ms=ms)
+
+    page.model.set_results([result(0, "b.example.com"), result(1, "A.example.com")])
+    assert shown() == ["b.example.com", "A.example.com"]  # the order of the inspection
+    page.table.sortByColumn(1, ascending)
+    assert shown() == ["A.example.com", "b.example.com"]
+    page.model.update_result(result(1, "c.example.com"))
+    assert shown() == ["b.example.com", "c.example.com"]
+    page.model.set_results([result(i, f"{n}.example.com") for i, n in enumerate("zyx")])
+    assert shown() == ["x.example.com", "y.example.com", "z.example.com"]
+    page.table.sortByColumn(0, descending)
+    assert shown(0) == ["3", "2", "1"]
+    page.table.sortByColumn(0, ascending)
+    assert shown(0) == ["1", "2", "3"]
+
+
 def test_user_text_is_never_markup(qtbot, window, context, tmp_path):
     hostile = '<img src="//198.51.100.1/x">'
     context.profiles.create(hostile)

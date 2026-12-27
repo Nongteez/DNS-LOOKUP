@@ -50,7 +50,7 @@ class ResultDetails(QFrame):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(Space.LG, Space.MD, Space.SM, Space.LG)
         outer.setSpacing(Space.SM)
-        top = QHBoxLayout()
+        top = self._top = QHBoxLayout()
         self._icon = IconLabel("clock", "text_muted")
         top.addWidget(self._icon)
         self._status = label("", "strong")
@@ -75,12 +75,22 @@ class ResultDetails(QFrame):
         self._content.setSpacing(Space.SM)
         self._facts = QWidget()
         self._content.addWidget(self._facts)
+        self._sections = QVBoxLayout()  # what a view adds; empty in most of them
+        self._sections.setSpacing(Space.SM)
+        self._content.addLayout(self._sections)
         self._content.addWidget(line())
         self._output = RawOutput()
         self._output.copied.connect(self.copied)
         self.raw, self.copy_raw = self._output.edit, self._output.copy_button
         self._content.addWidget(self._output, 1)
         outer.addWidget(scroll(self._body), 1)
+
+    def add_section(self, widget: QWidget, mark: QWidget) -> None:
+        """Show more about a result above the raw output, and a mark beside its status."""
+        self._top.insertSpacing(2, Space.MD)
+        self._top.insertWidget(3, mark)
+        self._sections.addWidget(line())
+        self._sections.addWidget(widget)
 
     def set_targets(self, targets: Sequence[DnsTarget]) -> None:
         """Offer a choice of resolvers when an inspection compared several."""

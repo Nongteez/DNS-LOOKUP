@@ -11,6 +11,7 @@ import logging
 import re
 import uuid
 from collections.abc import Callable
+from importlib import resources
 from pathlib import Path
 from xml.etree.ElementTree import Element, ParseError, tostring
 
@@ -20,6 +21,7 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, QSize, Qt
 from PySide6.QtGui import QImage, QImageReader, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
+from dns_inspector.analysis.providers import provider_preset
 from dns_inspector.core.errors import ImportFileError, StorageError
 
 log = logging.getLogger(__name__)
@@ -73,6 +75,13 @@ class LogoService:
             raise StorageError(f"The logo could not be saved: {exc.strerror or exc}") from exc
         return logo_id
 
+    def provider(self, provider_id: str, logo_id: str) -> bytes:
+        """The image that the user added for a provider, or else the built-in one, as PNG."""
+        if logo_id and (data := self.load(logo_id)):
+            return data
+        preset = provider_preset(provider_id)
+        return _packaged(preset.logo) if preset else b""
+
     def load(self, logo_id: str) -> bytes | None:
         """None when the ID is not one of ours or the file is missing or damaged."""
         if not _ID.fullmatch(logo_id):
@@ -85,6 +94,15 @@ class LogoService:
             log.warning("A logo of a reference profile is missing or damaged")
             return None
         return data
+
+
+def _packaged(file: str) -> bytes:
+    """A built-in logo as PNG, for reports. Files of the application need no check."""
+    try:
+        data = resources.files("dns_inspector").joinpath("assets", "providers", file).read_bytes()
+    except OSError:
+        return b""
+    return data if file.endswith(".png") else _png(_draw_svg(data))
 
 
 def _read_pixels(data: bytes, kind: bytes) -> QImage:

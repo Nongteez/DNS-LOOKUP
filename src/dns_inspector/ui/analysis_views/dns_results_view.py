@@ -13,6 +13,7 @@ from dns_inspector.services.reports import dns_report
 from dns_inspector.ui.actions import Notify
 from dns_inspector.ui.analysis_views.base_view import ResultsView, checkable_menu
 from dns_inspector.ui.components.basic import Button
+from dns_inspector.ui.components.source_comparison import SourceComparison
 from dns_inspector.ui.components.summary import Metric, SummaryCards
 from dns_inspector.ui.components.table import DataTable
 from dns_inspector.ui.status_style import LOOKUP_STYLE, summary_parts
@@ -84,7 +85,11 @@ class DnsResultsView(ResultsView):
             self.table.setColumnHidden(COLUMN_INDEX[column.key], column.key in hidden)
         self.search.textChanged.connect(self._search_changed)
         layout.addWidget(self._split(self._table_and_empty_state(), self.details), 1)
+        self.sources = SourceComparison(context)
+        self.details.add_section(self.sources, self.sources.mark)
         self.details.hide()
+        context.hosts_monitor.changed.connect(self._hosts_changed)
+        self._hosts_changed()
 
     # -- content ---------------------------------------------------------------------
 
@@ -109,6 +114,15 @@ class DnsResultsView(ResultsView):
             self.status_button.menu().insertAction(self._menu_end, action)
         self.clear_status_filter()
         self.refresh()
+
+    def _hosts_changed(self) -> None:
+        self.model.set_hosts(self._context.hosts_monitor.snapshot)
+        self.sources.refresh()
+
+    def _show_in_details(self, result: LookupResult) -> None:
+        super()._show_in_details(result)
+        same = [r for r in self.results if r.domain_label == result.domain_label]
+        self.sources.show_lookups(result.domain, same)
 
     def update_result(self, result: LookupResult) -> None:
         self.model.update_result(result)

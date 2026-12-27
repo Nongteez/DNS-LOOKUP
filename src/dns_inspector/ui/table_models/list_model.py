@@ -13,6 +13,7 @@ from dns_inspector.ui.themes.theme import theme
 
 SORT_ROLE = Qt.ItemDataRole.UserRole + 1
 LOGO_ROLE = Qt.ItemDataRole.UserRole + 2
+TINT_ROLE = Qt.ItemDataRole.UserRole + 3  # colour token for the background of a cell
 _EMPTY = QModelIndex()
 
 
@@ -27,6 +28,7 @@ class ListColumn[T]:
     # For a column that shows logos: what they stand for, and the text that explains them.
     logos: Callable[[T], Sequence[Any]] | None = None
     tip: Callable[[T], str] | None = None
+    tint: Callable[[T], str | None] | None = None
 
 
 class ListModel[T](QAbstractTableModel):
@@ -67,6 +69,8 @@ class ListModel[T](QAbstractTableModel):
             return column.sort(row) if column.sort else column.text(row).casefold()
         if role == Qt.ItemDataRole.ToolTipRole:
             return tooltip(column.tip(row) if column.tip else column.text(row))
+        if role == TINT_ROLE and column.tint:
+            return column.tint(row)
         if role == LOGO_ROLE and column.logos:
             return column.logos(row)
         if role == Qt.ItemDataRole.AccessibleTextRole and column.logos:

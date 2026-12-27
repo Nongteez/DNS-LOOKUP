@@ -29,7 +29,9 @@ location.json
 *.log
 *_DNS_Report_*
 *_NSLookup_Raw_*
+*_Direct_Access_*
 *.xlsx
+*.pptx
 *.csv
 
 # Local environment, credentials and secrets

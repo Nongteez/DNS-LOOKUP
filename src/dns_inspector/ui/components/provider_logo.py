@@ -21,6 +21,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QLabel, QStyleOptionViewItem
 
 from dns_inspector.analysis.providers import NOT_USED, ProviderMatch, provider_preset
+from dns_inspector.models.direct_access import RouteProvider
 from dns_inspector.services.logo_service import LogoService
 from dns_inspector.ui.components.table import DataTable, RowHover
 from dns_inspector.ui.table_models.list_model import LOGO_ROLE
@@ -222,6 +223,60 @@ class ProviderLogo(QLabel):
             )
 
 
+def fitting_logos(count: int, width: int) -> int:
+    """How many logos fit; when not all do, there is room for a number after them."""
+    step = Size.LOGO_CELL + _GAP
+    room = width - 2 * Space.SM + _GAP
+    if count * step <= room:
+        return count
+    return max(1, (room - Space.XL) // step)
+
+
+def paint_logos(
+    painter: QPainter,
+    option: QStyleOptionViewItem,
+    found: Sequence[ProviderMatch | RouteProvider],
+    images: LogoImages,
+    *,
+    names: bool,
+    nothing: str = NO_PROVIDER,
+) -> None:
+    """The providers of one cell. `nothing` is shown when there is none."""
+    area = option.rect.adjusted(Space.SM, 0, -Space.SM, 0)
+    middle = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+    painter.save()
+    painter.setPen(theme().color("text_muted"))
+    if not found and nothing == NOT_USED:
+        top = area.top() + (area.height() - Size.ICON) // 2
+        left = area.left() + (Size.LOGO_CELL - Size.ICON) // 2
+        icon = theme().icon("minus", "text_secondary")
+        icon.paint(painter, QRect(left, top, Size.ICON, Size.ICON))
+        painter.setPen(theme().color("text_secondary"))
+        text = area.adjusted(Size.LOGO_CELL + _GAP, 0, 0, 0)
+        painter.drawText(text, middle, NOT_USED)
+    elif not found:
+        painter.drawText(area, middle, nothing)
+    shown = fitting_logos(len(found), option.rect.width())
+    side = Size.LOGO_CELL
+    for position, provider in enumerate(found[:shown]):
+        pixmap = images.pixmap(provider.provider_id, provider.logo, side)
+        left = area.left() + position * (side + _GAP)
+        top = area.top() + (area.height() - side) // 2
+        painter.drawPixmap(QRect(left, top, side, side), pixmap)
+    if len(found) > shown:
+        rest = area.adjusted(shown * (side + _GAP), 0, 0, 0)
+        painter.setPen(theme().color("text_secondary"))
+        painter.drawText(rest, middle, f"+{len(found) - shown}")
+    elif found and names:
+        rest = area.adjusted(shown * (side + _GAP), 0, 0, 0)
+        text = ", ".join(p.name for p in found)
+        if rest.width() >= _NAME_ROOM:
+            shape = option.fontMetrics.elidedText(text, Qt.TextElideMode.ElideRight, rest.width())
+            painter.setPen(theme().color("text"))
+            painter.drawText(rest, middle, shape)
+    painter.restore()
+
+
 class LogoCells(RowHover):
     """Logos, and after them the names if wanted. Tooltip and copied text always have names."""
 
@@ -233,14 +288,7 @@ class LogoCells(RowHover):
     def row(self) -> int:
         return self._table.hovered_row
 
-    @staticmethod
-    def fitting(count: int, width: int) -> int:
-        """How many logos fit; when not all do, there is room for a number after them."""
-        step = Size.LOGO_CELL + _GAP
-        room = width - 2 * Space.SM + _GAP
-        if count * step <= room:
-            return count
-        return max(1, (room - Space.XL) // step)
+    fitting = staticmethod(fitting_logos)
 
     def initStyleOption(
         self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
@@ -251,47 +299,14 @@ class LogoCells(RowHover):
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
         super().paint(painter, option, index)
         found: Sequence[ProviderMatch] = index.data(LOGO_ROLE) or ()
-        area = option.rect.adjusted(Space.SM, 0, -Space.SM, 0)
-        middle = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
-        painter.save()
-        painter.setPen(theme().color("text_muted"))
-        if not found and index.data() == NOT_USED:
-            top = area.top() + (area.height() - Size.ICON) // 2
-            left = area.left() + (Size.LOGO_CELL - Size.ICON) // 2
-            icon = theme().icon("minus", "text_secondary")
-            icon.paint(painter, QRect(left, top, Size.ICON, Size.ICON))
-            painter.setPen(theme().color("text_secondary"))
-            text = area.adjusted(Size.LOGO_CELL + _GAP, 0, 0, 0)
-            painter.drawText(text, middle, NOT_USED)
-        elif not found:
-            painter.drawText(area, middle, NO_PROVIDER)
-        shown = self.fitting(len(found), option.rect.width())
-        side = Size.LOGO_CELL
-        for position, provider in enumerate(found[:shown]):
-            pixmap = self._images.pixmap(provider.provider_id, provider.logo, side)
-            left = area.left() + position * (side + _GAP)
-            top = area.top() + (area.height() - side) // 2
-            painter.drawPixmap(QRect(left, top, side, side), pixmap)
-        if len(found) > shown:
-            rest = area.adjusted(shown * (side + _GAP), 0, 0, 0)
-            painter.setPen(theme().color("text_secondary"))
-            painter.drawText(rest, middle, f"+{len(found) - shown}")
-        elif found and self._names:
-            rest = area.adjusted(shown * (side + _GAP), 0, 0, 0)
-            names = ", ".join(p.name for p in found)
-            if rest.width() >= _NAME_ROOM:
-                shape = option.fontMetrics.elidedText(
-                    names, Qt.TextElideMode.ElideRight, rest.width()
-                )
-                painter.setPen(theme().color("text"))
-                painter.drawText(rest, middle, shape)
-        painter.restore()
+        nothing = NOT_USED if index.data() == NOT_USED else NO_PROVIDER
+        paint_logos(painter, option, found, self._images, names=self._names, nothing=nothing)
 
     def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:
         return QSize(Size.LOGO_CELL + 2 * Space.SM, Size.ROW)
 
 
-def provider_tooltip(found: Sequence[ProviderMatch]) -> str:
+def provider_tooltip(found: Sequence[ProviderMatch | RouteProvider]) -> str:
     """What the icon-only cell does not say."""
     blocks = []
     for provider in found:

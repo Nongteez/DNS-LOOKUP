@@ -264,7 +264,7 @@ def test_manual_rules_are_stored_and_copied(qapp, tmp_path, resolver):
         found = service.manual("custom_cidr", owner)
         assert (found.name, found.values["cnames"]) == ("Manual rules", "a.example.net")
         assert len(service.configurations("custom_cidr", owner)) == 1
-    assert context.storage.db.version == 3
+    assert context.storage.db.version == 4
     context.close()
 
 

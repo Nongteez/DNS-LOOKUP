@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict
 from functools import wraps
 
@@ -321,6 +321,16 @@ class AnalysisRepository:
                    AND (profile_id = ? OR profile_id IS NULL)
                ORDER BY updated_at DESC, name_key""",
             (module_id, profile_id),
+        )
+        return [self._config_from_row(r) for r in rows]
+
+    def all_configurations(self, module_ids: Sequence[str]) -> list[AnalysisConfiguration]:
+        """Those of every profile, for a module that belongs to none."""
+        marks = ", ".join("?" * len(module_ids))
+        rows = self._db.query(
+            f"SELECT * FROM analysis_configs WHERE module_id IN ({marks}) "  # noqa: S608
+            "ORDER BY name_key, updated_at DESC",
+            tuple(module_ids),
         )
         return [self._config_from_row(r) for r in rows]
 

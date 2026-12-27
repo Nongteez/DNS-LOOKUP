@@ -54,6 +54,16 @@ class DnsTarget:
         return f"{self.name} ({self.server})" if self.server else self.name
 
     @property
+    def lookup_title(self) -> str:
+        """Names the origin of an answer. A custom server is never shown as a provider."""
+        if not self.server:
+            return "Local DNS Lookup"
+        for known in PUBLIC_RESOLVERS:
+            if self.name == known.name and self.server in (known.primary, known.secondary):
+                return f"{known.name.removesuffix(' Public DNS')} DNS Lookup"
+        return "Custom DNS Lookup"
+
+    @property
     def is_public(self) -> bool:
         """True for an address on the internet, whatever the resolver is called."""
         if not self.server:

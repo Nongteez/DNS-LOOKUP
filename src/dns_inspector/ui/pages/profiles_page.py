@@ -38,16 +38,42 @@ from dns_inspector.ui.themes.tokens import Size, Space
 _WIDTHS = {"Domains": 76, "Last inspection": 150, "Last result": 230}
 
 
-class ProfileRow(QFrame):
+class ClickRow(QFrame):
+    """A row that opens something, with the mouse or the keyboard."""
+
     opened = Signal()
     menu_requested = Signal(QPoint)
 
-    def __init__(self, item: ProfileOverview) -> None:
+    def __init__(self) -> None:
         super().__init__()
         self.setProperty("surface", "row")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedHeight(56)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() is Qt.MouseButton.LeftButton and self.rect().contains(event.pos()):
+            self.opened.emit()
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        self.menu_requested.emit(event.globalPos())
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.opened.emit()
+        elif event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+            step = 1 if event.key() == Qt.Key.Key_Down else -1
+            rows = self.parentWidget().findChildren(ClickRow)
+            target = rows.index(self) + step
+            if 0 <= target < len(rows):
+                rows[target].setFocus(Qt.FocusReason.TabFocusReason)
+        else:
+            super().keyPressEvent(event)
+
+
+class ProfileRow(ClickRow):
+    def __init__(self, item: ProfileOverview) -> None:
+        super().__init__()
         profile = item.profile
         layout = QHBoxLayout(self)
         layout.setContentsMargins(Space.MD, 0, Space.SM, 0)
@@ -91,25 +117,6 @@ class ProfileRow(QFrame):
         self.setAccessibleName(
             f"{profile.name}, {profile.domain_count} domains, last inspection {run}, {text}"
         )
-
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        if event.button() is Qt.MouseButton.LeftButton and self.rect().contains(event.pos()):
-            self.opened.emit()
-
-    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
-        self.menu_requested.emit(event.globalPos())
-
-    def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
-            self.opened.emit()
-        elif event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Up):
-            step = 1 if event.key() == Qt.Key.Key_Down else -1
-            rows = self.parentWidget().findChildren(ProfileRow)
-            target = rows.index(self) + step
-            if 0 <= target < len(rows):
-                rows[target].setFocus(Qt.FocusReason.TabFocusReason)
-        else:
-            super().keyPressEvent(event)
 
 
 class ProfilesPage(QWidget):

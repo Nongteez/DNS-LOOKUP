@@ -1,7 +1,8 @@
 """Render every page in both themes with synthetic data, for visual review.
 
-Usage: python scripts/screenshots.py OUTPUT_FOLDER [light|dark]
-Without a theme both are rendered; two processes with one theme each are faster.
+Usage: python scripts/screenshots.py OUTPUT_FOLDER [light|dark [hosts]]
+With `hosts` only the Hosts File page is rendered. Without a theme both are rendered; two
+processes with one theme each are faster.
 No DNS query is sent: a fake runner returns fixed answers for example domains.
 """
 
@@ -12,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QPainter
+from PySide6.QtGui import QGuiApplication, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -35,6 +36,7 @@ from dns_inspector.models.resolver import (  # noqa: E402
     ResolverChoice,
 )
 from dns_inspector.platform.command_runner import CommandOutput  # noqa: E402
+from dns_inspector.platform.hosts_file import HostsLocation  # noqa: E402
 from dns_inspector.services.storage_service import StorageService  # noqa: E402
 from dns_inspector.ui.components.inspection_status import DetailsPopover  # noqa: E402
 from dns_inspector.ui.dialogs.base import NameDialog  # noqa: E402
@@ -50,11 +52,39 @@ from dns_inspector.ui.dialogs.resolver_dialog import (  # noqa: E402
 )
 from dns_inspector.ui.dialogs.review_dialog import ReviewDialog  # noqa: E402
 from dns_inspector.ui.dialogs.storage_dialog import StorageDialog  # noqa: E402
-from dns_inspector.ui.main_window import HISTORY, PROFILES, SETTINGS, MainWindow  # noqa: E402
+from dns_inspector.ui.main_window import (  # noqa: E402
+    HISTORY,
+    PROFILES,
+    SETTINGS,
+    MainWindow,
+)
+from dns_inspector.ui.main_window import HOSTS as HOSTS_PAGE  # noqa: E402
 from dns_inspector.ui.themes.theme import theme  # noqa: E402
 
+
+class Clipboard:
+    text = staticmethod(lambda: "")
+
+    def setText(self, text: str) -> None:
+        self.text = lambda: text
+
+
+clipboard = Clipboard()
 NAMES = ("portal", "medical", "careers", "sso", "api", "cdn", "erp", "vpn", "mail", "docs", "crm",
          "assets", "billing", "reports", "status")  # fmt: skip
+
+
+HOSTS = """# Synthetic Hosts file
+127.0.0.1       localhost
+::1             localhost
+192.0.2.10      portal.example.com portal-admin.example.com   # test server
+192.0.2.10      portal.example.com
+192.0.2.20      sso.example.com
+192.0.2.21      sso.example.com   # second address
+# 192.0.2.30    docs.example.com   # switched off
+2001:db8::15    api.example.com
+not-an-address  crm.example.com
+"""
 
 
 def alias(domain: str, target: str, address: str) -> CommandOutput:
@@ -71,8 +101,12 @@ def main() -> None:
     folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
     storage = StorageService(Path(folder.name) / "s", remember_location=False)
     runner = FakeRunner()
+    hosts = Path(folder.name) / "hosts"
+    hosts.write_text(HOSTS, "utf-8")
     context = AppContext(
-        storage, lambda: NslookupResolver(runner, system="win32", executable="nslookup")
+        storage,
+        lambda: NslookupResolver(runner, system="win32", executable="nslookup"),
+        HostsLocation("Windows 11", hosts),
     )
     theme().apply("light")
     window = MainWindow(context)
@@ -109,6 +143,92 @@ def main() -> None:
             QTest.qWait(10)
         QTest.qWait(20)
 
+    def hosts_shots(mode: str) -> None:
+        page = window.hosts
+        theme().apply(mode)
+        window.resize(1280, 820)
+        window.navigate(HOSTS_PAGE)
+        QTest.qWait(200)
+        shot(f"{mode}-hosts")
+        page.table.select_block([0, 1], [3])
+        QGuiApplication.clipboard = lambda: clipboard  # the real one belongs to the user
+        page.add_entry()
+        clipboard.setText("192.0.2.61\tapp.example.com\n192.0.2.62\tuat.example.com\tpasted")
+        page.paste()
+        page.table.go_to(2, 3)
+        page.toggle_entries()
+        page.add_entry()
+        page.model.cell_edited.emit(page.model.rows[-1].line, "address", "192.0.2.999")
+        page.table.go_to(9, 5)
+        page.table.setFocus()
+        shot(f"{mode}-hosts-edited")
+        window.resize(1000, 640)
+        shot(f"{mode}-small-hosts")
+        window.resize(1280, 820)
+        page.show_view(1)
+        shot(f"{mode}-hosts-raw")
+        page.show_view(0)
+        lines = page.document.text
+        page.forget_changes()
+        page.backup()
+        QTest.qWait(150)
+        page.document.type_text(lines.replace("192.0.2.999", "192.0.2.63\tdev.example.com"))
+        page.refresh()
+        page._parse()
+        page.save()
+        while page.saving:
+            QTest.qWait(20)
+        old = context.hosts.backups.folder / "hosts_2026-03-02_101500_000000.txt"
+        old.write_text("127.0.0.1 localhost\n192.0.2.10 portal.example.com\n", "utf-8")
+        page.show_view(2)
+        while len(page.history.model.rows) < 3:
+            QTest.qWait(20)
+        QTest.qWait(200)
+        shot(f"{mode}-backups")
+        window.resize(1000, 640)
+        shot(f"{mode}-small-backups")
+        window.resize(1280, 820)
+        page.history.table.selectRow(2)
+        page.history.preview.search.setText("example")
+        QTest.qWait(250)
+        shot(f"{mode}-backup-older")
+        page.history.table.selectRow(1)
+        page.history.preview.search.clear()
+        page.history.preview.show_mode(1)
+        QTest.qWait(250)
+        shot(f"{mode}-backup-parsed")
+        page.history.preview.show_mode(0)
+        backup = page.history.selected
+        for name, run in (("compare", page.compare_backup), ("restore", page.prepare_restore)):
+            seen = []
+
+            def grab(name=name, seen=seen) -> None:
+                dialog = QApplication.activeModalWidget()
+                if dialog is None:
+                    QTimer.singleShot(30, grab)
+                    return
+                QTest.qWait(80)
+                dialog.grab().save(str(out / f"{mode}-backup-{name}.png"))
+                seen.append(1)
+                dialog.reject()
+
+            QTimer.singleShot(0, grab)
+            run(backup)
+            while not seen:
+                QTest.qWait(20)
+        page.show_view(0)
+        hosts.write_text(HOSTS, "utf-8")
+        for path in context.hosts.backups.folder.iterdir():
+            path.unlink()
+        page.read_again()
+        QTest.qWait(200)
+
+    if sys.argv[3:4] == ["hosts"]:
+        for mode in (sys.argv[2],):
+            hosts_shots(mode)
+        window.close()
+        context.close()
+        return
     shot("01-empty")
     for name in ("Head office", "Regional sites"):
         context.profiles.create(name)
@@ -220,6 +340,9 @@ def main() -> None:
         results.dns.table.selectRow(5)
         results.dns.open_details()
         shot(f"{mode}-details")
+        results.dns.table.selectRow(0)
+        shot(f"{mode}-details-override")
+        results.dns.table.selectRow(5)
         popover_shot(f"{mode}-results-popover")
         results.dns.close_details()
         window.workspace.show_session(second, analysis)
@@ -287,6 +410,7 @@ def main() -> None:
         window.navigate(HISTORY)
         window.history.table.selectRow(0)
         shot(f"{mode}-history")
+        hosts_shots(mode)
         window.navigate(SETTINGS)
         window.settings.folder.setText("C:/Users/you/Documents/DNS Inspector")
         shot(f"{mode}-settings")

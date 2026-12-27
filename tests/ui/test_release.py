@@ -107,7 +107,7 @@ def test_log_tells_the_story_without_customer_data(qtbot, window, context, profi
         ExportService().export(blocked, ExportFormat.CSV, report)
     text = (context.storage.layout.logs / "app.log").read_text("utf-8")
     for part in (
-        f"DNS Inspector {__version__} (source)", "Database created, version 3",
+        f"DNS Inspector {__version__} (source)", "Database created, version 4",
         "Inspection started: 6 lookups", "Inspection ended: COMPLETED, 6 results",
         "Analysis radware_cwaf stored for 6 lookups", "Export to csv failed",
     ):  # fmt: skip
@@ -122,7 +122,7 @@ def test_database_update_and_failure_are_logged(tmp_path):
     StorageService(layout.root, remember_location=False).close()
     log = layout.logs / "app.log"
     assert "Updating the database from version 1" in log.read_text("utf-8")
-    assert "Database updated, version 3" in log.read_text("utf-8")
+    assert "Database updated, version 4" in log.read_text("utf-8")
     layout.database.write_bytes(b"not a database" * 100)
     with pytest.raises(StorageError):
         StorageService(layout.root, remember_location=False)
