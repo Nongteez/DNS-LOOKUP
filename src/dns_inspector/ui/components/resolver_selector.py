@@ -130,6 +130,14 @@ class ResolverRow(OptionFrame):
         self.address.currentIndexChanged.connect(self._changed)
         self._show_state()
 
+    def full_width(self) -> int:
+        """What the row needs to show its whole name beside the address box."""
+        parts = (self.check, self.logo, self.address)
+        for part in (*parts, self.name):
+            part.ensurePolished()
+        name = self.name.fontMetrics().horizontalAdvance(self.resolver.name) + 1
+        return name + sum(p.sizeHint().width() for p in parts) + 5 * Space.SM
+
     @property
     def choice(self) -> ResolverChoice:
         return ResolverChoice(self.resolver, self.address.use)
@@ -181,6 +189,11 @@ class ResolverSelector(QWidget):
             row.changed.connect(self.changed)
             self._list.addWidget(row)
             self.rows[resolver.key] = row
+
+    def full_width(self) -> int:
+        """Room for the names of the public servers. Names that users typed may be shortened."""
+        known = [row for row in self.rows.values() if not row.resolver.is_custom]
+        return max((row.full_width() for row in known), default=0)
 
     def config(self) -> DnsConfig:
         return DnsConfig.of(r.choice for r in self.rows.values() if r.check.isChecked())

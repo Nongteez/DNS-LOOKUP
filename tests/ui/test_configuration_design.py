@@ -1,5 +1,6 @@
 """Import row, counts, duplicates, command preview and overview of the configuration."""
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -222,9 +223,11 @@ def test_preview_follows_the_configuration(qtbot, page, runner, clipboard):  # n
     page.domains.setPlainText("bad entry\nfirst.example.com\nsecond.example.com")
     choose(page, "System default", "Google Public DNS")
     page.spins["timeout_s"].setValue(30)
+    types = [""] if sys.platform == "win32" else [" -type=A", " -type=AAAA"]
     assert page.preview.commands == [
-        "nslookup -timeout=10 -retry=1 first.example.com.",
-        "nslookup -timeout=10 -retry=1 first.example.com. 8.8.8.8",
+        f"nslookup -timeout=10 -retry=1{kind} first.example.com.{server}"
+        for server in ("", " 8.8.8.8")
+        for kind in types
     ]
     text = page.preview.text()
     assert "System default" in text and "Google Public DNS (8.8.8.8)" in text

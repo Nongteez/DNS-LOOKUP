@@ -83,7 +83,9 @@ while IFS= read -r file; do
         fail "It needs a library from outside: $file"
     fi
     needs="$(otool -l "$file" | awk '/minos/ && !found {print $2; found = 1}')"
-    [ -z "$needs" ] || NEWEST="$(printf '%s\n%s\n' "$NEWEST" "$needs" | sort -t. -k1,1n -k2,2n | tail -1)"
+    [ -n "$needs" ] || continue
+    LATER="$(printf '%s\n%s\n' "$NEWEST" "$needs" | sort -t. -k1,1n -k2,2n | tail -1)"
+    [ "$LATER" = "$NEWEST" ] || { NEWEST="$LATER"; echo "    ${file#"$APP/"} needs macOS $needs"; }
 done < <(find "$APP" -type f)
 [ "$COUNT" -gt 20 ] || fail "Only $COUNT program files were found."
 [ "$NEWEST" = "$MINIMUM" ] || fail "A part needs macOS $NEWEST, but the bundle says $MINIMUM."

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
+from dns_inspector.analysis.providers import PRESETS
 from dns_inspector.app import AppContext
 from dns_inspector.core.clock import utc_now
 from dns_inspector.core.dns_resolver import NslookupResolver
@@ -20,6 +21,7 @@ from dns_inspector.models.lookup_result import DnsStatus, LookupResult
 from dns_inspector.models.profile import ExecutionSettings
 from dns_inspector.models.resolver import DnsConfig
 from dns_inspector.platform.command_runner import find_nslookup
+from dns_inspector.platform.curl import find_curl
 from dns_inspector.services.export_service import ExportFormat
 from dns_inspector.services.import_service import read_table
 from dns_inspector.services.reports import dns_report
@@ -43,7 +45,12 @@ def run_self_check(window: MainWindow, context: AppContext, domain: str = "") ->
         problems.append("The icons are missing")
     if not context.storage.layout.database.is_file():
         problems.append("The database was not created")
+    missing = [p.name for p in PRESETS if not context.logos.provider(p.id, "")]
+    if missing:
+        problems.append(f"Provider logos are missing: {', '.join(missing)}")
     problems += _check_reports(context)
+    if not find_curl():
+        problems.append("curl was not found, so Direct Access cannot send requests")
     if not find_nslookup():
         problems.append("nslookup was not found")
     elif domain:

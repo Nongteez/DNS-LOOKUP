@@ -61,6 +61,8 @@ _SETTINGS = (
     ("retry_delay_ms", "Retry delay", " ms", 100, "Extra wait before a retry"),
 )
 _INSTANT_LINES = 2000
+SIDE_WIDTH = 340
+SIDE_FRAME = 42  # the margins and the border around a resolver
 _CHIPS = (
     Chip("domains", "Domain", "Domains", "globe", hint="Different valid domains"),
     Chip(
@@ -112,7 +114,7 @@ class ConfigurationPage(QWidget):
         column.addWidget(self._settings_panel())
         column.addStretch()
         self.side_area = scroll(side)
-        self.side_area.setMinimumWidth(340)
+        self.side_area.setMinimumWidth(SIDE_WIDTH)
         layout.addWidget(self.side_area, 2)
 
     # -- construction ----------------------------------------------------------
@@ -297,6 +299,8 @@ class ConfigurationPage(QWidget):
         # Older profiles say whether they compare; now this follows from the servers.
         profile.dns = profile.dns.with_resolvers(resolvers).normalized()
         self.resolvers.load(profile.dns, resolvers)
+        # The font and the controls of macOS are wider than those of Windows.
+        self.side_area.setMinimumWidth(max(SIDE_WIDTH, self.resolvers.full_width() + SIDE_FRAME))
         for key, spin in self.spins.items():
             spin.setValue(getattr(profile.settings, key))
         self.dedupe.setChecked(profile.settings.remove_duplicates)

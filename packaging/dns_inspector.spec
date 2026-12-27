@@ -107,7 +107,7 @@ if MAC:
             "CFBundleShortVersionString": VERSION,
             "CFBundleVersion": VERSION,
             "LSApplicationCategoryType": "public.app-category.developer-tools",
-            "LSMinimumSystemVersion": "14.0",  # the pinned Qt version needs it
+            "LSMinimumSystemVersion": "15.0",  # the pinned PySide6 version is built for it
             "NSHighResolutionCapable": True,
             "NSHumanReadableCopyright": "Copyright (c) 2026 The DNS Inspector authors",
             # macOS shows this when the application first uses its default storage folder.

@@ -1,5 +1,6 @@
 """Resolver selection, consent for public DNS and the comparison view."""
 
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -82,7 +83,9 @@ def test_mode_follows_from_the_selection(window, context, page):
     assert page.mode_count.text() == "2 resolvers selected"
     assert page.mode_lookups.text() == "12 lookups"
     row(page, "Lab").address.set_use(AddressUse.BOTH)
-    assert len(page.resolvers.config().targets) == 3 == len(page.preview.commands)
+    assert len(page.resolvers.config().targets) == 3
+    # Outside Windows, nslookup needs one command for IPv4 and one for IPv6.
+    assert len(page.preview.commands) == (3 if sys.platform == "win32" else 6)
     assert page.mode_count.text() == "2 resolvers selected, 3 servers"
     assert page.overview["Planned lookups"].text() == "18"
     choose(page, "Lab")  # both addresses of one resolver are still a comparison

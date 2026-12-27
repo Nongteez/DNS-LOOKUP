@@ -219,6 +219,81 @@ def test_version_2_waf_data_becomes_an_analysis(tmp_path):
         assert c.execute("SELECT COUNT(*) FROM results WHERE waf_status = 'mixed'").fetchone()[0]
 
 
+def contents(path):
+    """Every row of every table, and how the tables were made."""
+    with closing(sqlite3.connect(path)) as db:
+        tables = dict(db.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'"))
+        return {
+            n: (sql, db.execute(f'SELECT * FROM "{n}"').fetchall()) for n, sql in tables.items()
+        }
+
+
+@pytest.fixture
+def version_3(tmp_path):
+    """What the 1.2.0 test build stored: inspections, analyses, a logo and a resolver."""
+    path, backups = tmp_path / "i.db", tmp_path / "b"
+    write_version_2(path, backups)
+    old = Database(path, backups, load_migrations()[:3])
+    with old.transaction() as tx:
+        values = '{"cnames":"*.waf.example.net","provider":"custom","logo":"0123456789abcdef"}'
+        tx.execute(
+            "INSERT INTO analysis_configs VALUES"
+            " ('c','cloud_waf',NULL,'Mine','mine',?,'2026-12-25','2026-12-25')",
+            (values,),
+        )
+        tx.execute(
+            "INSERT INTO dns_presets VALUES ('custom:1','Lab','lab','192.0.2.53','192.0.2.54')"
+        )
+    old.close()
+    for backup in backups.glob("*.db"):
+        backup.unlink()
+    return path, backups
+
+
+def test_version_3_data_is_kept_exactly(version_3):
+    path, backups = version_3
+    before = contents(path)
+    assert needs_upgrade(path) and all(before[n][1] for n in ("results", "analysis_results"))
+    db = Database(path, backups)
+    assert db.version == 4 and db.query("PRAGMA foreign_key_check") == []
+    assert db.query("PRAGMA integrity_check")[0][0] == "ok"
+    names = {c.name: c.values for c in AnalysisRepository(db).configurations("cloud_waf", None)}
+    assert names["Mine"]["logo"] == "0123456789abcdef"
+    db.close()
+    after = contents(path)
+    assert {name: after[name] for name in before if name != "sqlite_sequence"} == {
+        name: rows for name, rows in before.items() if name != "sqlite_sequence"
+    }
+    assert all(not after[name][1] for name in after.keys() - before.keys())
+    (backup,) = backups.glob("*before-migration.db")
+    assert contents(backup) == before
+    # The earlier application refuses the updated file, and can use the backup again.
+    with pytest.raises(StorageError, match="newer version"):
+        Database(path, backups, load_migrations()[:3])
+    restored = Database(backup, backups, load_migrations()[:3])
+    assert restored.version == 3
+    restored.close()
+
+
+def test_a_failed_update_of_version_3_can_be_repeated(version_3, tmp_path):
+    path, backups = version_3
+    before = contents(path)
+    broken = [*load_migrations()[:3], (4, "CREATE TABLE direct_profiles (id); NOT SQL;")]
+    with pytest.raises(StorageError):
+        Database(path, backups, broken)
+    assert contents(path) == before and needs_upgrade(path)
+
+    blocked = tmp_path / "file"
+    blocked.write_text("not a folder")
+    with pytest.raises(StorageError, match="backup"):  # no backup, no update
+        Database(path, blocked)
+    assert contents(path) == before
+
+    db = Database(path, backups)
+    assert db.version == 4 and len(db.query("SELECT * FROM results")) == len(before["results"][1])
+    db.close()
+
+
 def test_needs_upgrade_ignores_missing_and_foreign_files(tmp_path):
     assert not needs_upgrade(tmp_path / "none.db")
     (tmp_path / "x.db").write_text("no database")

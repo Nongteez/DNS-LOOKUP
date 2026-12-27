@@ -1,5 +1,5 @@
 # Tests the source and builds the packages for Windows and macOS. Start it by hand (Actions > Build
-# packages > Run workflow) or push a version tag. It never publishes a release: the packages are
+# packages > Run workflow), push a version tag, or push to one of the branches below. It never publishes a release: the packages are
 # artifacts of the run, which people with access to the repository can download.
 name: Build packages
 
@@ -12,7 +12,9 @@ on:
         options: [all, macos, windows]
         default: all
   push:
-    branches: [build/macos]  # builds only the macOS packages
+    branches:
+      - build/macos  # builds only the macOS packages
+      - build/release  # builds all packages from one commit
     tags: ["v*"]
 
 permissions:
@@ -90,7 +92,7 @@ jobs:
           - { arch: arm64, runner: macos-15 }
           - { arch: x64, runner: macos-15-intel }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 120  # the tests alone take more than half an hour on the Intel Mac
     defaults:
       run:
         shell: bash  # with pipefail, so that tee does not hide a failure
@@ -191,6 +193,11 @@ jobs:
             rmdir "$folder"
           done
           python3 packaging/release_info.py checksums dist
+          text="$(awk '{printf "%s%%0A", $0}' dist/checksums/SHA256SUMS.txt)"
+          echo "::notice title=SHA256SUMS::$text"
+          text="$(cd dist && stat -c '%s  %n' */DNS-Inspector-* | awk '{printf "%s%%0A", $0}')"
+          echo "::notice title=Sizes in bytes::$text"
+          grep -h "Source revision" dist/*/BUILD-INFO*.txt | sort -u
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: DNS-Inspector-all-packages

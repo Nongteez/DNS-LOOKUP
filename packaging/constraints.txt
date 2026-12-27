@@ -15,11 +15,14 @@ pluggy==1.7.0
 Pygments==2.21.1
 pyinstaller==6.22.3
 pyinstaller-hooks-contrib==2026.11
-PySide6_Essentials==6.12.1
+# macOS: the Python parts of PySide6 6.12 are built for macOS 26, those of 6.11 for macOS 15.
+PySide6_Essentials==6.12.1; sys_platform != "darwin"
+PySide6_Essentials==6.11.3; sys_platform == "darwin"
 pytest==9.2.0
 pytest-qt==4.5.0
 pywin32-ctypes==0.2.3
 ruff==0.17.8
 setuptools==84.2.1
-shiboken6==6.12.1
+shiboken6==6.12.1; sys_platform != "darwin"
+shiboken6==6.11.3; sys_platform == "darwin"
 typing_extensions==4.16.0
