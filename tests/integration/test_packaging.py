@@ -13,7 +13,10 @@ from dns_inspector import __version__
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGING = ROOT / "packaging"
-WORKFLOW = (ROOT / ".github" / "workflows" / "build.yml").read_text("utf-8")
+WORKFLOW, DRAFT = (
+    (ROOT / ".github" / "workflows" / name).read_text("utf-8")
+    for name in ("build.yml", "draft-release.yml")
+)
 
 
 @pytest.fixture(scope="module")
@@ -72,8 +75,23 @@ def test_mac_entitlements_are_minimal():
 def test_workflow_publishes_nothing_and_pins_its_actions():
     assert "contents: read" in WORKFLOW and "write" not in WORKFLOW.split("jobs:")[0]
     assert not re.search(r"gh release|action-gh-release|create-release|pull_request", WORKFLOW)
-    uses = re.findall(r"uses: (\S+)", WORKFLOW)
+    uses = re.findall(r"uses: (\S+)", WORKFLOW + DRAFT)
     assert uses and all(re.fullmatch(r"actions/[\w-]+@[0-9a-f]{40}", u) for u in uses)
+
+
+def test_the_release_workflow_only_makes_a_draft():
+    """Publishing is a decision of the owner, made by hand on GitHub."""
+    assert "contents: read" in DRAFT.split("jobs:")[0]
+    commands = re.findall(r"gh release (\w+)", DRAFT)
+    assert commands.count("create") == 1 and set(commands) == {"view", "delete", "create"}
+    assert "gh release create" in DRAFT and " --draft --target " in DRAFT
+    assert not re.search(r"draft=|--latest|git push|git tag|tags:|pull_request", DRAFT)
+    assert "branches: [release/draft]" in DRAFT
+
+
+def test_there_are_release_notes_for_this_version():
+    notes = (ROOT / "docs" / "releases" / f"{__version__}.md").read_text("utf-8")
+    assert f"DNS-Inspector-{__version__}-Windows-x64-Setup.exe" in notes
 
 
 def test_scripts_switch_off_no_protection():

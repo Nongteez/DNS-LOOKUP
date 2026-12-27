@@ -1,0 +1,57 @@
+# Puts the packages of a finished build into a draft release. A draft is visible only to people who
+# can change the repository, and it makes no tag. This never publishes: the owner does that by hand.
+# Start it by pushing the commit that was built on build/release to the branch release/draft.
+name: Draft release
+
+on:
+  push:
+    branches: [release/draft]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: draft-release
+
+jobs:
+  draft:
+    name: Draft release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write  # to create the draft
+      actions: read  # to read the packages of the build
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the packages that were built from this commit
+        run: |
+          run="$(gh run list --workflow build.yml --branch build/release --commit "$GITHUB_SHA" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          [ -n "$run" ] || { echo "No finished build of $GITHUB_SHA was found."; exit 1; }
+          gh run download "$run" --name DNS-Inspector-all-packages --dir packages
+          echo "RUN=$run" >> "$GITHUB_ENV"
+      - name: Check revision, number and checksums
+        run: |
+          version="$(python3 packaging/release_info.py version)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          [ "$(cat packages/*/BUILD-INFO*.txt | tr -d '\r' | grep -c "Source revision: ${GITHUB_SHA:0:12}$")" = 3 ]
+          mkdir assets
+          cp packages/windows/DNS-Inspector-"$version"-* packages/macos/DNS-Inspector-"$version"-* \
+            packages/checksums/SHA256SUMS.txt assets/
+          [ "$(find assets -type f | wc -l)" = 7 ]
+          cd assets && sha256sum --check --strict SHA256SUMS.txt
+      - name: Create the draft
+        run: |
+          notes="docs/releases/$VERSION.md"
+          { cat "$notes"; printf '\n## Checksums (SHA-256)\n\n```text\n'; cat assets/SHA256SUMS.txt
+            printf '```\n\nBuilt from `%s` by run %s.\n' "$GITHUB_SHA" "$RUN"; } > notes.md
+          state="$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          [ "$state" != false ] || { echo "v$VERSION is published already."; exit 1; }
+          [ "$state" != true ] || gh release delete "v$VERSION" --yes  # an earlier draft
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" \
+            --title "DNS Inspector $VERSION" --notes-file notes.md assets/*
+          gh release view "v$VERSION" --json isDraft,assets \
+            --jq '"draft: \(.isDraft)%0A" + ([.assets[] | "\(.size)  \(.digest)  \(.name)"] | join("%0A"))' |
+            sed 's/^/::notice title=Draft release::/'
